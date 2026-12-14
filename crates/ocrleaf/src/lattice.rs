@@ -231,6 +231,19 @@ pub(crate) fn segment(bits: &BitPage, frame: Frame, line: &FloatBox, scale: Scal
     Segmented { height, primitives }
 }
 
+/// The edge that holds the primitive at `index` alone.
+pub(crate) fn primitive_edge(index: usize, primitive: &Primitive) -> Edge {
+    Edge {
+        from: index as u32,
+        to: index as u32 + 1,
+        x0: primitive.x0,
+        x1: primitive.x1,
+        y0: primitive.y0,
+        y1: primitive.y1,
+        gap_squared: 0,
+    }
+}
+
 /// Every edge of the lattice: for each cut position, the runs of one to `MAX_SPAN` primitives
 /// that are not wider than a character and do not hold a gap wider than a stroke gap.
 pub(crate) fn edges(segmented: &Segmented, allow_joins: bool) -> Vec<Edge> {
@@ -240,15 +253,7 @@ pub(crate) fn edges(segmented: &Segmented, allow_joins: bool) -> Vec<Edge> {
     let widest_gap = height * MAX_JOIN_GAP_PERCENT / 100;
     let mut found = Vec::with_capacity(primitives.len() * 2);
     for (from, first) in primitives.iter().enumerate() {
-        let mut edge = Edge {
-            from: from as u32,
-            to: from as u32 + 1,
-            x0: first.x0,
-            x1: first.x1,
-            y0: first.y0,
-            y1: first.y1,
-            gap_squared: 0,
-        };
+        let mut edge = primitive_edge(from, first);
         found.push(edge);
         if !allow_joins {
             continue;

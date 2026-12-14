@@ -683,3 +683,158 @@ fn noisy_lines_above_the_text_do_not_starve_the_lines_below() {
     );
     assert_eq!(found, wanted);
 }
+
+fn dense_stripe_page(width: usize, height: usize, bar: usize, ink: usize, gap: usize) -> GrayImage {
+    let mut image = GrayImage::filled(width, height, 255);
+    let top = height / 2 - bar / 2;
+    for y in top..top + bar {
+        for x in 0..width {
+            if x % (ink + gap) < ink {
+                image.set(x, y, 0);
+            }
+        }
+    }
+    image
+}
+
+#[test]
+fn the_widest_page_with_one_dense_stripe_line_stays_within_the_heap_bound() {
+    let image = dense_stripe_page(65_535, 610, 20, 2, 1);
+    let lines = survives(&image);
+    println!(
+        "widest page lines {} longest {}",
+        lines.len(),
+        lines
+            .iter()
+            .map(|l| l.text.chars().count())
+            .max()
+            .unwrap_or(0)
+    );
+    assert!(!lines.is_empty());
+    assert!(lines.iter().any(|line| line.text.chars().count() > 10_000));
+}
+
+struct Lines {
+    bits: BitPage,
+    frame: Frame,
+    scale: Scale,
+    lines: Vec<Line>,
+    truth: String,
+}
+
+fn prepared(page: &str) -> Lines {
+    let case = find_case(page, "clean");
+    let (image, truth) = image_of(&case);
+    let spec = PageSpec {
+        width: image.width,
+        height: image.height,
+        dpi: 300,
+    };
+    let (bits, scale) = pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
+    let split = pipeline::find_components(&bits, scale);
+    let layout = pipeline::layout_of(&bits, &split, scale, 0);
+    Lines {
+        frame: layout_frame(&layout),
+        lines: layout.lines,
+        bits,
+        scale,
+        truth,
+    }
+}
+
+#[test]
+fn reading_in_windows_gives_the_text_of_reading_a_line_whole() {
+    let options = ReadOptions::default();
+    for page in ["en-report", "ko-minutes", "zh-hans-notice"] {
+        let mut reader = Reader::new().unwrap();
+        let page_lines = prepared(page);
+        let (mut whole, mut windowed) = (Vec::new(), Vec::new());
+        for line in &page_lines.lines {
+            let segmented = lattice::segment(
+                &page_lines.bits,
+                page_lines.frame,
+                &line.frame_box,
+                page_lines.scale,
+            );
+            if segmented.primitives.len() < 60 {
+                continue;
+            }
+            let mut budget = PageBudget::new();
+            let mut scored =
+                reader.score_edges(&page_lines.bits, page_lines.frame, &segmented, &mut budget);
+            whole.push(reader.decode_line(&segmented, &mut scored, options));
+            windowed.push(reader.read_windows(
+                &page_lines.bits,
+                page_lines.frame,
+                &segmented,
+                &mut PageBudget::new(),
+                options,
+                (160, 48),
+            ));
+        }
+        assert!(whole.len() > 5, "{page}: {}", whole.len());
+        let (whole, windowed) = (whole.join("\n"), windowed.join("\n"));
+        let rate = char_error_rate(&whole, &windowed);
+        println!("{page:16} windowed against whole {rate:.4}");
+        assert!(rate < 0.01, "{page}: {rate}");
+    }
+}
+
+#[test]
+fn a_page_over_the_budget_still_gives_text_for_every_line() {
+    let options = ReadOptions::default();
+    let mut reader = Reader::new().unwrap();
+    let page = prepared("en-report");
+    let (mut full, mut shapes) = (Vec::new(), Vec::new());
+    for line in &page.lines {
+        let mut budget = PageBudget::new();
+        full.push(reader.read_line(
+            &page.bits,
+            page.frame,
+            line,
+            page.scale,
+            &mut budget,
+            options,
+        ));
+        let mut spent = PageBudget::new();
+        spent.primitives = 0;
+        spent.edges = 0;
+        shapes.push(reader.read_line(
+            &page.bits, page.frame, line, page.scale, &mut spent, options,
+        ));
+        assert_eq!(spent.primitives, 0);
+    }
+    let silent = full
+        .iter()
+        .zip(&shapes)
+        .filter(|(full, shape)| !full.is_empty() && shape.is_empty())
+        .count();
+    assert_eq!(silent, 0);
+    let rate = char_error_rate(&page.truth, &shapes.join("\n"));
+    println!("shape-only cer {rate:.4}");
+    assert!(rate < 0.5, "{rate}");
+}
+
+#[test]
+fn a_page_with_more_primitives_than_the_budget_loses_no_line() {
+    let mut reader = Reader::new().unwrap();
+    let page = prepared("ko-minutes");
+    let mut budget = PageBudget::new();
+    budget.primitives = 200;
+    let empty = page
+        .lines
+        .iter()
+        .map(|line| {
+            reader.read_line(
+                &page.bits,
+                page.frame,
+                line,
+                page.scale,
+                &mut budget,
+                ReadOptions::default(),
+            )
+        })
+        .filter(|text| text.is_empty())
+        .count();
+    assert_eq!(empty, 0);
+}

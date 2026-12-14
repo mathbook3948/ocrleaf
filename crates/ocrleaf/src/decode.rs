@@ -49,7 +49,7 @@ impl Weights {
         i64::from(self.params.edge) + inner + broad
     }
 
-    fn reject(&self) -> i64 {
+    pub(crate) fn reject(&self) -> i64 {
         i64::from(self.params.reject)
     }
 }
@@ -165,6 +165,11 @@ fn otsu(gaps: &mut [i32]) -> Option<(i32, i32, i32)> {
     ))
 }
 
+/// The gap that separates words from letters when a line has too few gaps to tell them apart.
+pub(crate) fn fallback_gap(height: i32) -> i32 {
+    height * FALLBACK_GAP_PERCENT / 100
+}
+
 /// The gap that separates words from letters in a line, from the gaps between the characters of
 /// its first reading, or `None` when the gaps do not fall into two groups, so that text with no
 /// spaces gets none.
@@ -179,7 +184,7 @@ pub(crate) fn word_gap(scored: &[Scored], path: &[usize], height: i32) -> Option
         *gap = (*gap).min(ceiling);
     }
     if gaps.len() < MIN_GAPS_FOR_CLUSTERS {
-        return (!gaps.is_empty()).then_some((height * FALLBACK_GAP_PERCENT / 100).max(floor));
+        return (!gaps.is_empty()).then_some(fallback_gap(height).max(floor));
     }
     let (threshold, low, high) = otsu(&mut gaps)?;
     let separated = high >= 2 * low + 2 && high >= floor;
@@ -371,8 +376,21 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
 /// for one.
 pub(crate) fn text_of(reading: &Reading, linker: &Linker, char_of: &dyn Fn(u32) -> char) -> String {
     let mut out = String::new();
-    let mut previous: Option<(u32, i32)> = None;
-    for &(class, edge) in &reading.chars {
+    append_text(&mut out, None, &reading.chars, linker, char_of);
+    out
+}
+
+/// Appends characters to a text that ends in the character `previous` names, as its class and
+/// the right edge of its box, and returns the last character appended or `previous` if there is
+/// none.
+pub(crate) fn append_text(
+    out: &mut String,
+    mut previous: Option<(u32, i32)>,
+    chars: &[(u32, Edge)],
+    linker: &Linker,
+    char_of: &dyn Fn(u32) -> char,
+) -> Option<(u32, i32)> {
+    for &(class, edge) in chars {
         if let Some((last, last_x1)) = previous {
             let gap = (edge.x0 - last_x1).max(0);
             if linker.link(last, class, gap).1 {
@@ -382,7 +400,7 @@ pub(crate) fn text_of(reading: &Reading, linker: &Linker, char_of: &dyn Fn(u32) 
         out.push(char_of(class));
         previous = Some((class, edge.x1));
     }
-    out
+    previous
 }
 
 #[cfg(test)]

@@ -1,0 +1,405 @@
+use crate::bitmap::BitPage;
+use crate::features::FEATURE_DIM;
+use crate::features::Feature;
+use crate::features::RASTER_SIDE;
+use crate::features::Scratch;
+use crate::features::extract;
+use crate::template_file::TemplateError;
+use crate::template_file::Templates;
+use crate::trig::Frame;
+use crate::work;
+
+/// How many classes survive the coarse pass and are ranked with the full distance.
+pub(crate) const SHORTLIST: usize = 50;
+/// How many ranked candidates a recognition hands out.
+pub(crate) const OUTPUT: usize = 8;
+
+const EMBEDDED: &[u8] = include_bytes!("../data/templates.bin");
+const COARSE_CLAMP: i32 = 255;
+const SHAPE_TOLERANCE_MILLI: i64 = 120;
+const HEIGHT_WEIGHT: i64 = 30;
+const OFFSET_WEIGHT: i64 = 30;
+const WIDTH_WEIGHT: i64 = 10;
+const CALIBRATION_SAMPLE: usize = 24;
+const CALIBRATION_BASELINES: usize = 5;
+const CALIBRATION_EMS: usize = 15;
+const CALIBRATION_CANDIDATES: usize = 5;
+const EM_SCALE: i64 = 16;
+const RARE_RANGES: [(char, char); 5] = [
+    ('\u{FF10}', '\u{FF19}'),
+    ('\u{FF21}', '\u{FF3A}'),
+    ('\u{FF41}', '\u{FF5A}'),
+    ('\u{FF0E}', '\u{FF0E}'),
+    ('\u{30FB}', '\u{30FB}'),
+];
+const RARE_PENALTY_SIGMA_SQUARED: i64 = 80;
+
+/// One class and its squared distance to the glyph, in the units of the centroids.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Candidate {
+    pub(crate) class: u32,
+    pub(crate) distance: u32,
+}
+
+/// The tight box of the ink of a glyph in the deskewed frame, in whole frame pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct InkBox {
+    pub(crate) x0: i32,
+    pub(crate) y0: i32,
+    pub(crate) x1: i32,
+    pub(crate) y1: i32,
+}
+
+/// The em and baseline of a text line in the deskewed frame, in sixteenths of a pixel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LineContext {
+    pub(crate) em: i32,
+    pub(crate) baseline: i32,
+}
+
+/// What matching one glyph found: the shortlist ranked by shape alone, and where the ink was.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Recognition {
+    pub(crate) shortlist: [Candidate; SHORTLIST],
+    pub(crate) len: usize,
+    pub(crate) ink: InkBox,
+}
+
+/// The ranked candidates handed out for one glyph.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Ranked {
+    pub(crate) items: [Candidate; OUTPUT],
+    pub(crate) len: usize,
+}
+
+#[derive(Debug)]
+struct Buffers {
+    features: Scratch,
+    raster: [u8; RASTER_SIDE * RASTER_SIDE],
+    tight: [u8; RASTER_SIDE * RASTER_SIDE],
+    feature: Feature,
+    projected: [i32; 160],
+}
+
+/// Matches glyph images against the templates built into the crate.
+#[derive(Debug)]
+pub(crate) struct Recognizer {
+    templates: Templates<'static>,
+    rare: [(usize, usize); RARE_RANGES.len()],
+    buffers: Box<Buffers>,
+}
+
+fn as_signed(byte: u8) -> i32 {
+    i32::from(byte as i8)
+}
+
+fn insert_sorted(list: &mut [Candidate], len: &mut usize, candidate: Candidate) {
+    let capacity = list.len();
+    let mut at = if *len < capacity {
+        *len += 1;
+        *len - 1
+    } else if candidate.distance < list[capacity - 1].distance {
+        capacity - 1
+    } else {
+        return;
+    };
+    while at > 0 && list[at - 1].distance > candidate.distance {
+        list[at] = list[at - 1];
+        at -= 1;
+    }
+    list[at] = candidate;
+}
+
+impl Recognizer {
+    /// A recognizer over the embedded templates, with its work areas allocated once.
+    pub(crate) fn new() -> Result<Self, TemplateError> {
+        let templates = Templates::parse(EMBEDDED)?;
+        let mut rare = [(0, 0); RARE_RANGES.len()];
+        for (slot, &(first, last)) in rare.iter_mut().zip(RARE_RANGES.iter()) {
+            let after = char::from_u32(last as u32 + 1).unwrap_or(last);
+            *slot = (templates.lower_bound(first), templates.lower_bound(after));
+        }
+        Ok(Self {
+            templates,
+            rare,
+            buffers: Box::new(Buffers {
+                features: Scratch::new(),
+                raster: [0; RASTER_SIDE * RASTER_SIDE],
+                tight: [0; RASTER_SIDE * RASTER_SIDE],
+                feature: [0; FEATURE_DIM],
+                projected: [0; 160],
+            }),
+        })
+    }
+
+    pub(crate) fn templates(&self) -> &Templates<'static> {
+        &self.templates
+    }
+
+    fn sample(
+        &mut self,
+        bits: &BitPage,
+        frame: Frame,
+        region: InkBox,
+    ) -> Option<(usize, usize, InkBox)> {
+        let (width, height) = (
+            (region.x1 - region.x0).max(0) as usize,
+            (region.y1 - region.y0).max(0) as usize,
+        );
+        if width == 0 || height == 0 {
+            return None;
+        }
+        let step = width.max(height).div_ceil(RASTER_SIDE);
+        let (raster_width, raster_height) = (width.div_ceil(step), height.div_ceil(step));
+        let (sin, cos) = (i64::from(frame.sin_q16()), i64::from(frame.cos_q16()));
+        let buffers = &mut *self.buffers;
+        let (mut x0, mut y0, mut x1, mut y1) = (raster_width, raster_height, 0, 0);
+        for ry in 0..raster_height {
+            for rx in 0..raster_width {
+                let mut ink = 0u8;
+                'block: for dy in 0..step {
+                    for dx in 0..step {
+                        let fx = region.x0 as i64 + (rx * step + dx) as i64;
+                        let fy = region.y0 as i64 + (ry * step + dy) as i64;
+                        let x = (cos * (2 * fx + 1) - sin * (2 * fy + 1)).div_euclid(1 << 17);
+                        let y = (sin * (2 * fx + 1) + cos * (2 * fy + 1)).div_euclid(1 << 17);
+                        if x >= 0
+                            && y >= 0
+                            && (x as usize) < bits.width
+                            && (y as usize) < bits.height
+                            && bits.get(x as usize, y as usize)
+                        {
+                            ink = 1;
+                            break 'block;
+                        }
+                    }
+                }
+                buffers.raster[ry * raster_width + rx] = ink;
+                if ink != 0 {
+                    x0 = x0.min(rx);
+                    y0 = y0.min(ry);
+                    x1 = x1.max(rx + 1);
+                    y1 = y1.max(ry + 1);
+                }
+            }
+            work::add((raster_width * step * step) as u64);
+        }
+        if x1 == 0 {
+            return None;
+        }
+        let (tight_width, tight_height) = (x1 - x0, y1 - y0);
+        for ty in 0..tight_height {
+            let from = (y0 + ty) * raster_width + x0;
+            buffers.tight[ty * tight_width..(ty + 1) * tight_width]
+                .copy_from_slice(&buffers.raster[from..from + tight_width]);
+        }
+        let ink = InkBox {
+            x0: region.x0 + (x0 * step) as i32,
+            y0: region.y0 + (y0 * step) as i32,
+            x1: (region.x0 + (x1 * step) as i32).min(region.x1),
+            y1: (region.y0 + (y1 * step) as i32).min(region.y1),
+        };
+        Some((tight_width, tight_height, ink))
+    }
+
+    fn project(&mut self) {
+        let templates = self.templates;
+        let buffers = &mut *self.buffers;
+        for row in 0..templates.dim_full {
+            let weights = templates.projection_row(row);
+            let accumulated: i64 = weights
+                .iter()
+                .zip(buffers.feature.iter())
+                .map(|(&weight, &value)| i64::from(as_signed(weight)) * i64::from(value))
+                .sum();
+            let scaled = (accumulated * templates.multiplier + (1i64 << (templates.shift - 1)))
+                >> templates.shift;
+            buffers.projected[row] =
+                scaled.clamp(-i64::from(COARSE_CLAMP), i64::from(COARSE_CLAMP)) as i32;
+        }
+    }
+
+    /// Matches the glyph inside a region of the deskewed frame, sampling the page along the frame.
+    ///
+    /// The region only has to hold the glyph. The ink inside it is cropped tight, so a region a
+    /// pixel or two too large changes nothing unless it reaches the ink of a neighbour.
+    pub(crate) fn recognize(
+        &mut self,
+        bits: &BitPage,
+        frame: Frame,
+        region: InkBox,
+    ) -> Option<Recognition> {
+        let (width, height, ink) = self.sample(bits, frame, region)?;
+        {
+            let buffers = &mut *self.buffers;
+            extract(
+                &buffers.tight[..width * height],
+                width,
+                height,
+                &mut buffers.features,
+                &mut buffers.feature,
+            );
+        }
+        self.project();
+        let templates = self.templates;
+        let projected = &self.buffers.projected;
+        let coarse_width = templates.dim_coarse;
+        let mut shortlist = [Candidate::default(); SHORTLIST];
+        let mut len = 0;
+        for (class, centroid) in templates
+            .coarse_all()
+            .chunks_exact(coarse_width)
+            .enumerate()
+        {
+            let mut distance = 0i32;
+            for (&target, &stored) in projected[..coarse_width].iter().zip(centroid) {
+                let difference = target - as_signed(stored);
+                distance += difference * difference;
+            }
+            insert_sorted(
+                &mut shortlist,
+                &mut len,
+                Candidate {
+                    class: class as u32,
+                    distance: distance as u32,
+                },
+            );
+        }
+        work::add(templates.classes as u64);
+        for candidate in &mut shortlist[..len] {
+            let fine = templates.fine(candidate.class as usize);
+            let mut distance = candidate.distance as i32;
+            for (&target, &stored) in projected[coarse_width..templates.dim_full].iter().zip(fine) {
+                let difference = target - as_signed(stored);
+                distance += difference * difference;
+            }
+            candidate.distance = distance as u32;
+        }
+        shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
+        work::add(len as u64);
+        Some(Recognition {
+            shortlist,
+            len,
+            ink,
+        })
+    }
+
+    fn penalty(&self, class: usize, ink: InkBox, context: &LineContext) -> u32 {
+        let shape = self.templates.shape(class);
+        let em = i64::from(context.em).max(1);
+        let to_milli = |pixels16: i64| pixels16 * 1000 / em;
+        let height = to_milli(i64::from(ink.y1 - ink.y0) * EM_SCALE);
+        let width = to_milli(i64::from(ink.x1 - ink.x0) * EM_SCALE);
+        let center = i64::from(ink.y0 + ink.y1) * EM_SCALE / 2;
+        let offset = to_milli(i64::from(context.baseline) - center);
+        let term = |observed: i64, expected: i16, weight: i64| {
+            let difference = (observed - i64::from(expected))
+                .abs()
+                .min(3 * SHAPE_TOLERANCE_MILLI);
+            weight * difference * difference
+        };
+        let sigma_squared = term(height, shape.height, HEIGHT_WEIGHT)
+            + term(offset, shape.offset, OFFSET_WEIGHT)
+            + term(width, shape.width, WIDTH_WEIGHT);
+        let unit = i64::from(self.templates.unit_x256);
+        let scaled = sigma_squared * unit * unit
+            / (SHAPE_TOLERANCE_MILLI * SHAPE_TOLERANCE_MILLI * 256 * 256);
+        scaled.min(i64::from(u32::MAX / 2)) as u32
+    }
+
+    /// The best candidates of a recognition, ordered by distance plus, when a context is given,
+    /// the penalty for disagreeing with the size and position the line expects.
+    pub(crate) fn rank(&self, recognition: &Recognition, context: Option<&LineContext>) -> Ranked {
+        let mut ranked = Ranked {
+            items: [Candidate::default(); OUTPUT],
+            len: 0,
+        };
+        for candidate in &recognition.shortlist[..recognition.len] {
+            let class = candidate.class as usize;
+            let rare = self
+                .rare
+                .iter()
+                .any(|&(from, to)| (from..to).contains(&class));
+            let unit = i64::from(self.templates.unit_x256);
+            let prior = if rare {
+                (RARE_PENALTY_SIGMA_SQUARED * unit * unit / (256 * 256)) as u32
+            } else {
+                0
+            };
+            let extra =
+                prior + context.map_or(0, |context| self.penalty(class, recognition.ink, context));
+            insert_sorted(
+                &mut ranked.items,
+                &mut ranked.len,
+                Candidate {
+                    class: candidate.class,
+                    distance: candidate.distance.saturating_add(extra),
+                },
+            );
+        }
+        ranked
+    }
+
+    /// Estimates the em and baseline of a line from its glyphs. Every pair from a grid of ems and
+    /// observed baselines is scored by how well the best few shape candidates of a sample of the
+    /// glyphs agree with it, and the best pair wins. Returns `None` for a line without ink.
+    pub(crate) fn calibrate(&self, line: &[Recognition]) -> Option<LineContext> {
+        let glyphs: Vec<&Recognition> = line.iter().filter(|r| r.len > 0).collect();
+        if glyphs.is_empty() {
+            return None;
+        }
+        let step = glyphs.len().div_ceil(CALIBRATION_SAMPLE);
+        let sample: Vec<&Recognition> = glyphs.iter().step_by(step).copied().collect();
+        let mut heights: Vec<i32> = glyphs.iter().map(|r| r.ink.y1 - r.ink.y0).collect();
+        heights.sort_unstable();
+        let typical = i64::from(heights[heights.len() / 2].max(1));
+        let mut bottoms: Vec<i32> = glyphs.iter().map(|r| r.ink.y1).collect();
+        bottoms.sort_unstable();
+        let mut counted: Vec<(usize, i32)> = Vec::new();
+        for &bottom in &bottoms {
+            match counted.last_mut() {
+                Some((count, seen)) if *seen == bottom => *count += 1,
+                _ => counted.push((1, bottom)),
+            }
+        }
+        counted.sort_by_key(|&(count, bottom)| (std::cmp::Reverse(count), bottom));
+        let mut baselines: Vec<i32> = counted
+            .iter()
+            .take(CALIBRATION_BASELINES)
+            .map(|&(_, bottom)| bottom * EM_SCALE as i32)
+            .collect();
+        baselines.push(bottoms[bottoms.len() / 2] * EM_SCALE as i32);
+        let mut best: Option<(u64, LineContext)> = None;
+        for step in 0..CALIBRATION_EMS {
+            let em = (typical * EM_SCALE * (100 + 10 * step as i64) / 100) as i32;
+            for &baseline in &baselines {
+                let context = LineContext { em, baseline };
+                let mut total = 0u64;
+                for recognition in &sample {
+                    let nearest = recognition.shortlist
+                        [..recognition.len.min(CALIBRATION_CANDIDATES)]
+                        .iter()
+                        .map(|candidate| {
+                            u64::from(candidate.distance)
+                                + u64::from(self.penalty(
+                                    candidate.class as usize,
+                                    recognition.ink,
+                                    &context,
+                                ))
+                        })
+                        .min()
+                        .unwrap_or(0);
+                    total += nearest;
+                }
+                if best.is_none_or(|(score, _)| total < score) {
+                    best = Some((total, context));
+                }
+            }
+        }
+        best.map(|(_, context)| context)
+    }
+}
+
+#[cfg(test)]
+#[path = "recognizer.test.rs"]
+mod tests;

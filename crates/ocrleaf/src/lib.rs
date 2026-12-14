@@ -22,6 +22,7 @@ mod features;
 mod input;
 mod lines;
 mod pipeline;
+mod recognizer;
 mod rules;
 mod shapes;
 mod skew;

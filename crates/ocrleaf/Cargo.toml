@@ -17,5 +17,8 @@ workspace = true
 
 [dependencies]
 
+[dev-dependencies]
+corpus = { path = "../corpus" }
+
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu"]

@@ -1,0 +1,82 @@
+use crate::rect::Rect;
+
+const MATCH_IOU: f32 = 0.5;
+
+fn without_whitespace(text: &str) -> Vec<char> {
+    text.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+fn edit_distance(a: &[char], b: &[char]) -> usize {
+    let mut previous: Vec<usize> = (0..=b.len()).collect();
+    let mut current = vec![0; b.len() + 1];
+    for (i, &left) in a.iter().enumerate() {
+        current[0] = i + 1;
+        for (j, &right) in b.iter().enumerate() {
+            let substitution = previous[j] + usize::from(left != right);
+            current[j + 1] = substitution.min(previous[j + 1] + 1).min(current[j] + 1);
+        }
+        std::mem::swap(&mut previous, &mut current);
+    }
+    previous[b.len()]
+}
+
+/// Character error rate: the edit distance between the texts over the reference length.
+///
+/// Both texts lose all whitespace first and are compared by Unicode scalar value, with no
+/// Unicode normalization, so a full-width letter and its ASCII form count as different. An empty
+/// reference scores zero when the hypothesis is empty too, and one otherwise. The rate can pass one.
+pub fn char_error_rate(reference: &str, hypothesis: &str) -> f64 {
+    let reference = without_whitespace(reference);
+    let hypothesis = without_whitespace(hypothesis);
+    if reference.is_empty() {
+        return if hypothesis.is_empty() { 0.0 } else { 1.0 };
+    }
+    edit_distance(&reference, &hypothesis) as f64 / reference.len() as f64
+}
+
+/// Word accuracy: the share of reference words found in order in the hypothesis, as the longest
+/// common subsequence of the whitespace-separated words over the reference word count. A text
+/// with no words scores one.
+pub fn word_accuracy(reference: &str, hypothesis: &str) -> f64 {
+    let reference: Vec<&str> = reference.split_whitespace().collect();
+    let hypothesis: Vec<&str> = hypothesis.split_whitespace().collect();
+    if reference.is_empty() {
+        return 1.0;
+    }
+    let mut previous = vec![0usize; hypothesis.len() + 1];
+    let mut current = vec![0usize; hypothesis.len() + 1];
+    for &word in &reference {
+        for (j, &other) in hypothesis.iter().enumerate() {
+            current[j + 1] = if word == other {
+                previous[j] + 1
+            } else {
+                previous[j + 1].max(current[j])
+            };
+        }
+        std::mem::swap(&mut previous, &mut current);
+    }
+    previous[hypothesis.len()] as f64 / reference.len() as f64
+}
+
+/// Line box recall: the share of truth boxes that some predicted box overlaps with an
+/// intersection over union of at least one half. No truth boxes scores one.
+pub fn line_recall(truth: &[Rect], predicted: &[Rect]) -> f64 {
+    if truth.is_empty() {
+        return 1.0;
+    }
+    let found = truth
+        .iter()
+        .filter(|line| predicted.iter().any(|guess| line.iou(guess) >= MATCH_IOU))
+        .count();
+    found as f64 / truth.len() as f64
+}
+
+/// The absolute difference between two skew angles in degrees, where a half turn is no
+/// difference, so the result lies in 0 to 90.
+pub fn skew_error(truth_degrees: f32, predicted_degrees: f32) -> f32 {
+    ((truth_degrees - predicted_degrees + 90.0).rem_euclid(180.0) - 90.0).abs()
+}
+
+#[cfg(test)]
+#[path = "score.test.rs"]
+mod tests;

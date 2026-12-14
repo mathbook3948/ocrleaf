@@ -10,6 +10,7 @@ use corpus::GrayImage;
 use corpus::Page;
 use corpus::Rect;
 use corpus::Truth;
+use corpus::TruthChar;
 use corpus::TruthLine;
 
 pub const PAGE_WIDTH: usize = 2480;
@@ -131,6 +132,7 @@ struct Painter<'a> {
     fonts: &'a Fonts,
     image: GrayImage,
     lines: Vec<TruthLine>,
+    chars: Vec<TruthChar>,
     blocks: usize,
 }
 
@@ -182,7 +184,8 @@ impl<'a> Painter<'a> {
         let scaled = face.font.as_scaled(face.scale());
         let mut pen = x;
         let mut ink: Option<Rect> = None;
-        for c in text.chars() {
+        let line = self.lines.len();
+        for (index, c) in text.chars().enumerate() {
             let id = scaled.glyph_id(c);
             if c != ' ' {
                 let glyph = id.with_scale_and_position(face.scale(), point(pen, baseline));
@@ -191,6 +194,12 @@ impl<'a> Painter<'a> {
                     let (left, top) = (bounds.min.x as i64, bounds.min.y as i64);
                     let glyph_box =
                         Rect::new(bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y);
+                    self.chars.push(TruthChar {
+                        line,
+                        index,
+                        rect: glyph_box,
+                        ch: c,
+                    });
                     ink = Some(match ink {
                         None => glyph_box,
                         Some(seen) => Rect::new(
@@ -378,6 +387,7 @@ pub fn compose(spec: &PageSpec, fonts: &Fonts) -> Result<Page, String> {
         fonts,
         image: GrayImage::filled(PAGE_WIDTH, PAGE_HEIGHT, 255),
         lines: Vec::new(),
+        chars: Vec::new(),
         blocks: 0,
     };
     let content = PAGE_WIDTH as f32 - 2.0 * MARGIN;
@@ -392,6 +402,7 @@ pub fn compose(spec: &PageSpec, fonts: &Fonts) -> Result<Page, String> {
         image: painter.image,
         truth: Truth {
             lines: painter.lines,
+            chars: painter.chars,
         },
     })
 }

@@ -17,6 +17,10 @@ pub fn write(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
         let page = compose(spec, &fonts)?;
         corpus::write_png(&out.join(format!("{}.png", spec.name)), &page.image)?;
         fs::write(out.join(format!("{}.tsv", spec.name)), page.truth.to_tsv())?;
+        fs::write(
+            out.join(format!("{}.chars.tsv", spec.name)),
+            page.truth.chars_to_tsv(),
+        )?;
     }
     Ok(Vec::new())
 }

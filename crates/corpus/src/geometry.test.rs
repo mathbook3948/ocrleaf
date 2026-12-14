@@ -1,5 +1,6 @@
 use super::*;
 use crate::truth::BlockKind;
+use crate::truth::TruthChar;
 use crate::truth::TruthLine;
 
 fn page_with_box(width: usize, height: usize, rect: Rect) -> Page {
@@ -15,6 +16,12 @@ fn page_with_box(width: usize, height: usize, rect: Rect) -> Page {
             kind: BlockKind::Paragraph,
             rect,
             text: "x".to_string(),
+        }],
+        chars: vec![TruthChar {
+            line: 0,
+            index: 0,
+            rect,
+            ch: 'x',
         }],
     };
     Page { image, truth }
@@ -110,4 +117,16 @@ fn downscale_averages_the_area() {
     let small = downscale(&page, 150, 300);
     assert_eq!((small.image.width, small.image.height), (2, 2));
     assert_eq!(small.image.get(0, 0), 191);
+}
+
+#[test]
+fn rotation_and_downscale_move_character_boxes_like_line_boxes() {
+    let page = page_with_box(200, 120, Rect::new(40.0, 30.0, 90.0, 60.0));
+    for turned in [
+        rotate(&page, 2.0),
+        rotate(&page, 90.0),
+        downscale(&page, 150, 300),
+    ] {
+        assert_eq!(turned.truth.chars[0].rect, turned.truth.lines[0].rect);
+    }
 }

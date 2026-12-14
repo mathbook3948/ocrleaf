@@ -171,8 +171,14 @@ impl EvalCase {
         let path = dir.join(format!("{}.tsv", self.page));
         let tsv = std::fs::read_to_string(&path)
             .map_err(|error| ImageError::message(format!("{}: {error}", path.display())))?;
-        let truth = Truth::parse(&tsv)
+        let mut truth = Truth::parse(&tsv)
             .map_err(|error| ImageError::message(format!("{}: {error}", path.display())))?;
+        let chars_path = dir.join(format!("{}.chars.tsv", self.page));
+        let chars = std::fs::read_to_string(&chars_path)
+            .map_err(|error| ImageError::message(format!("{}: {error}", chars_path.display())))?;
+        truth
+            .parse_chars(&chars)
+            .map_err(|error| ImageError::message(format!("{}: {error}", chars_path.display())))?;
         Ok(Page { image, truth })
     }
 

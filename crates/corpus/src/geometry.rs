@@ -28,6 +28,9 @@ fn map_truth(truth: &Truth, width: usize, height: usize, map: impl Fn(Rect) -> R
     for line in &mut mapped.lines {
         line.rect = map(line.rect).clamped(width as f32, height as f32);
     }
+    for glyph in &mut mapped.chars {
+        glyph.rect = map(glyph.rect).clamped(width as f32, height as f32);
+    }
     mapped
 }
 

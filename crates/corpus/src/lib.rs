@@ -35,5 +35,6 @@ pub use score::skew_error;
 pub use score::word_accuracy;
 pub use truth::BlockKind;
 pub use truth::Truth;
+pub use truth::TruthChar;
 pub use truth::TruthError;
 pub use truth::TruthLine;

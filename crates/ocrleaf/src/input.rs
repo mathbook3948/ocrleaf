@@ -55,9 +55,34 @@ struct Down {
     out_row: Vec<u8>,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Tap {
+    left: u32,
+    right: u32,
+    weight: u32,
+}
+
+const STEP_DENOMINATOR: i64 = 2 * TARGET_DPI as i64;
+
+fn tap(center: usize, dpi: u32, last: usize) -> Tap {
+    let t = (2 * center as i64 + 1) * i64::from(dpi) - i64::from(TARGET_DPI);
+    let near = t.div_euclid(STEP_DENOMINATOR);
+    Tap {
+        left: near.clamp(0, last as i64) as u32,
+        right: (near + 1).clamp(0, last as i64) as u32,
+        weight: t.rem_euclid(STEP_DENOMINATOR) as u32,
+    }
+}
+
+fn blend(a: u8, b: u8, weight: u32) -> u8 {
+    let weight = i64::from(weight);
+    ((i64::from(a) * (STEP_DENOMINATOR - weight) + i64::from(b) * weight + STEP_DENOMINATOR / 2)
+        / STEP_DENOMINATOR) as u8
+}
+
 #[derive(Debug)]
 struct Up {
-    factor: usize,
+    columns: Vec<Tap>,
     previous: Vec<u8>,
     current: Vec<u8>,
     out_row: Vec<u8>,
@@ -71,8 +96,9 @@ enum Mode {
 }
 
 /// Takes the rows of a page one at a time and hands out rows at a resolution between 200 and 300
-/// dpi: a page above 300 dpi is averaged down by area, and a page below 200 dpi is enlarged by a
-/// whole factor with bilinear interpolation. It holds a few rows, never the page.
+/// dpi: a page above 300 dpi is averaged down by area, and a page below 200 dpi is enlarged to 300
+/// dpi with bilinear interpolation whose step is the fixed-point ratio of the two resolutions. It
+/// holds a few rows, never the page.
 #[derive(Debug)]
 pub(crate) struct Resampler {
     spec: PageSpec,
@@ -105,19 +131,24 @@ impl Resampler {
             };
             (width, height, TARGET_DPI, Mode::Down(down))
         } else if spec.dpi < MIN_DPI {
-            let factor = (MIN_DPI as usize).div_ceil(spec.dpi as usize);
-            let width = spec.width.saturating_mul(factor);
-            let height = spec.height.saturating_mul(factor);
-            if width > MAX_SIDE || height > MAX_SIDE {
+            let grow = |size: usize| {
+                (size as u64 * u64::from(TARGET_DPI) + u64::from(spec.dpi) / 2)
+                    / u64::from(spec.dpi)
+            };
+            let (width, height) = (grow(spec.width), grow(spec.height));
+            if width > MAX_SIDE as u64 || height > MAX_SIDE as u64 {
                 return Err(StageError::TooLarge);
             }
+            let (width, height) = (width as usize, height as usize);
             let up = Up {
-                factor,
+                columns: (0..width)
+                    .map(|x| tap(x, spec.dpi, spec.width - 1))
+                    .collect(),
                 previous: vec![0; width],
                 current: vec![0; width],
                 out_row: vec![0; width],
             };
-            (width, height, spec.dpi * factor as u32, Mode::Up(up))
+            (width, height, TARGET_DPI, Mode::Up(up))
         } else {
             (spec.width, spec.height, spec.dpi, Mode::Pass)
         };
@@ -152,7 +183,7 @@ impl Resampler {
         if row.len() != self.spec.width || self.received >= self.spec.height {
             return Err(StageError::BadRows);
         }
-        work::add(self.scale.width as u64);
+        work::add(self.spec.width as u64);
         let y = self.received;
         self.received += 1;
         match &mut self.mode {
@@ -195,34 +226,28 @@ impl Resampler {
                 }
             }
             Mode::Up(up) => {
-                let factor = up.factor as i64;
-                let last = self.spec.width - 1;
-                for (x, out) in up.current.iter_mut().enumerate() {
-                    let t = 2 * x as i64 + 1 - factor;
-                    let left = t.div_euclid(2 * factor).clamp(0, last as i64) as usize;
-                    let right = (t.div_euclid(2 * factor) + 1).clamp(0, last as i64) as usize;
-                    let weight = t.rem_euclid(2 * factor);
-                    *out = ((i64::from(row[left]) * (2 * factor - weight)
-                        + i64::from(row[right]) * weight
-                        + factor)
-                        / (2 * factor)) as u8;
+                work::add(self.scale.width as u64);
+                for (out, tap) in up.current.iter_mut().zip(&up.columns) {
+                    *out = blend(row[tap.left as usize], row[tap.right as usize], tap.weight);
                 }
-                let rows = self.spec.height as i64 - 1;
+                let last_row = self.spec.height - 1;
                 while self.emitted < self.scale.height {
-                    let t = 2 * self.emitted as i64 + 1 - factor;
-                    let above = t.div_euclid(2 * factor);
-                    let top = above.clamp(0, rows) as usize;
-                    let bottom = (above + 1).clamp(0, rows) as usize;
-                    if bottom > y {
+                    let Tap {
+                        left: top,
+                        right: bottom,
+                        weight,
+                    } = tap(self.emitted, self.spec.dpi, last_row);
+                    if bottom as usize > y {
                         break;
                     }
-                    let weight = t.rem_euclid(2 * factor);
-                    let upper = if top == y { &up.current } else { &up.previous };
+                    work::add(self.scale.width as u64);
+                    let upper = if top as usize == y {
+                        &up.current
+                    } else {
+                        &up.previous
+                    };
                     for ((out, &a), &b) in up.out_row.iter_mut().zip(upper).zip(&up.current) {
-                        *out = ((i64::from(a) * (2 * factor - weight)
-                            + i64::from(b) * weight
-                            + factor)
-                            / (2 * factor)) as u8;
+                        *out = blend(a, b, weight);
                     }
                     self.emitted += 1;
                     sink(&up.out_row);

@@ -9,7 +9,7 @@ A page is read in stages that each hold less than the whole page in memory and d
 ## Decisions
 
 - Rows of 8-bit gray arrive one at a time with the page width, height, and dpi, and the whole gray page is never held.
-- Resolution is normalized while the rows stream: above 300 dpi the rows are averaged down by area, below 200 dpi they are enlarged by a whole factor with bilinear interpolation, and the scale is kept so boxes map back to input pixels.
+- Resolution is normalized while the rows stream: above 300 dpi the rows are averaged down by area, below 200 dpi they are enlarged to 300 dpi with bilinear interpolation whose step is the fixed-point ratio of the resolutions, a page between 200 and 300 dpi passes through, and the scale is kept so boxes map back to input pixels.
 - Binarization is Sauvola's local threshold with sums and sums of squares of columns over a band of rows, so memory follows the window and not the page.
 - The threshold is also capped at the local mean minus one deviation, so that the ink edge stays near the middle of the gray ramp and strokes do not grow a halo.
 - Binarization uses integer arithmetic only, so the same input gives the same bits on every platform.

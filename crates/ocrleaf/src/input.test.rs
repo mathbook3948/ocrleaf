@@ -51,15 +51,37 @@ fn downscaling_by_a_fraction_keeps_the_mean_and_the_row_count() {
 }
 
 #[test]
-fn a_page_below_200_dpi_is_enlarged_by_a_whole_factor() {
+fn a_page_below_200_dpi_is_enlarged_to_300_dpi() {
     let (scale, out) = collect(spec(2, 2, 100), &[vec![0, 100], vec![0, 100]]);
-    assert_eq!((scale.width, scale.height, scale.dpi), (4, 4, 200));
-    assert_eq!(out.len(), 4);
-    assert_eq!(out[0], vec![0, 25, 75, 100]);
-    assert_eq!(out[3], vec![0, 25, 75, 100]);
+    assert_eq!((scale.width, scale.height, scale.dpi), (6, 6, 300));
+    assert_eq!(out.len(), 6);
+    assert_eq!(out[0], vec![0, 0, 33, 67, 100, 100]);
+    assert_eq!(out[5], vec![0, 0, 33, 67, 100, 100]);
 
-    let (scale, _) = collect(spec(2, 2, 60), &[vec![0, 0], vec![0, 0]]);
-    assert_eq!((scale.width, scale.dpi), (8, 240));
+    let (scale, out) = collect(spec(2, 2, 60), &[vec![0, 0], vec![0, 0]]);
+    assert_eq!((scale.width, scale.height, scale.dpi), (10, 10, 300));
+    assert_eq!(out.len(), 10);
+}
+
+#[test]
+fn every_dpi_below_200_reaches_300_and_boxes_map_back_exactly() {
+    for dpi in [199, 175, 150, 100, 72, 50] {
+        let (width, height) = (1000usize, 700usize);
+        let resampler = Resampler::new(spec(width, height, dpi)).unwrap();
+        let scale = resampler.scale();
+        assert_eq!(scale.dpi, 300, "{dpi}");
+        let expected = |size: usize| (size as u64 * 300 + u64::from(dpi) / 2) / u64::from(dpi);
+        assert_eq!(scale.width as u64, expected(width), "{dpi}");
+        assert_eq!(scale.height as u64, expected(height), "{dpi}");
+        assert_eq!(
+            scale.to_input(scale.width as f32, scale.height as f32),
+            (width as f32, height as f32)
+        );
+        let (x, y) = scale.to_input(scale.width as f32 / 2.0, scale.height as f32 / 4.0);
+        assert!((x - width as f32 / 2.0).abs() < 1.0 && (y - height as f32 / 4.0).abs() < 1.0);
+        let ratio = scale.width as f64 / width as f64;
+        assert!((ratio * f64::from(dpi) - 300.0).abs() < 300.0 / width as f64 + 0.5);
+    }
 }
 
 #[test]
@@ -67,11 +89,21 @@ fn enlarging_blends_rows_and_keeps_a_flat_page_flat() {
     let (_, out) = collect(spec(1, 2, 100), &[vec![0], vec![200]]);
     assert_eq!(
         out,
-        vec![vec![0, 0], vec![50, 50], vec![150, 150], vec![200, 200]]
+        vec![
+            vec![0; 3],
+            vec![0; 3],
+            vec![67; 3],
+            vec![133; 3],
+            vec![200; 3],
+            vec![200; 3]
+        ]
     );
     let (_, flat) = collect(spec(5, 3, 100), &vec![vec![77; 5]; 3]);
-    assert_eq!(flat.len(), 6);
-    assert!(flat.iter().all(|row| row.iter().all(|&v| v == 77)));
+    assert_eq!(flat.len(), 9);
+    assert!(
+        flat.iter()
+            .all(|row| row.len() == 15 && row.iter().all(|&v| v == 77))
+    );
 }
 
 #[test]
@@ -82,13 +114,16 @@ fn rows_are_released_as_they_arrive() {
         resampler.push(&[9; 4], &mut |_| seen += 1).unwrap();
         assert!(seen >= 1);
     }
-    assert_eq!(seen, 12);
+    assert_eq!(seen, 18);
+    resampler.finish().unwrap();
 }
 
 #[test]
 fn boxes_map_back_to_input_coordinates() {
     let scale = Resampler::new(spec(100, 50, 100)).unwrap().scale();
-    assert_eq!(scale.to_input(200.0, 100.0), (100.0, 50.0));
+    assert_eq!((scale.width, scale.height), (300, 150));
+    assert_eq!(scale.to_input(300.0, 150.0), (100.0, 50.0));
+    assert_eq!(scale.to_input(150.0, 75.0), (50.0, 25.0));
     let scale = Resampler::new(spec(1200, 600, 600)).unwrap().scale();
     assert_eq!(scale.to_input(600.0, 300.0), (1200.0, 600.0));
     assert_eq!(scale.pixels(60), 60);
@@ -132,4 +167,14 @@ fn bad_pages_and_rows_are_refused() {
     );
     let unfinished = Resampler::new(spec(3, 2, 300)).unwrap();
     assert_eq!(unfinished.finish(), Err(StageError::BadRows));
+}
+
+#[test]
+fn every_input_row_is_counted_at_the_input_width() {
+    for (width, height, dpi) in [(1200, 600, 600), (300, 200, 300), (100, 50, 100)] {
+        work::take();
+        let rows = vec![vec![9; width]; height];
+        collect(spec(width, height, dpi), &rows);
+        assert!(work::take() >= (width * height) as u64, "{dpi}");
+    }
 }

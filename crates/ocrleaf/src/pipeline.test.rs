@@ -527,22 +527,29 @@ fn a_huge_declared_size_is_refused_before_any_row_is_read() {
 }
 
 #[test]
-fn a_page_above_300_dpi_and_one_below_200_dpi_read_like_300() {
+fn pages_at_other_resolutions_read_like_300_and_their_boxes_map_back() {
     let case = corpus::cases()
         .into_iter()
         .find(|case| case.name() == "ko-minutes/clean")
         .unwrap();
-    let page = built(&case);
-    let reference = analyze(spec_of(&page.image, 300), rows_of(&page.image)).unwrap();
-    let tiny = tiled(&page.image, 1, 1, true);
-    let doubled = analyze(spec_of(&tiny, 150), rows_of(&tiny)).unwrap();
-    assert_eq!(doubled.scale.dpi, 300);
-    assert_eq!(doubled.scale.width, tiny.width * 2);
-    assert!(!doubled.lines.is_empty() && !reference.lines.is_empty());
-    for line in &doubled.lines {
-        assert!(
-            line.bounds.x1 <= tiny.width as f32 + 1.0 && line.bounds.y1 <= tiny.height as f32 + 1.0
+    let clean = case.load_clean(&pages_dir()).unwrap();
+    for dpi in [450, 199, 150, 100, 72] {
+        let page = Degradation::Downscale { dpi }.apply(&clean, 0);
+        let layout = analyze(spec_of(&page.image, dpi), rows_of(&page.image)).unwrap();
+        assert_eq!(layout.scale.dpi, 300, "{dpi}");
+        let predicted: Vec<Rect> = layout.lines.iter().map(corpus_rect).collect();
+        let recall = line_recall(&page.truth.rects(), &predicted);
+        println!(
+            "dpi {dpi:4} working dpi {} recall {recall:.3}",
+            layout.scale.dpi
         );
+        for line in &layout.lines {
+            assert!(
+                line.bounds.x1 <= page.image.width as f32 + 1.0
+                    && line.bounds.y1 <= page.image.height as f32 + 1.0
+            );
+        }
+        assert!(recall >= 0.9, "{dpi}: recall {recall}");
     }
 }
 

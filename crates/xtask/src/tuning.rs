@@ -162,17 +162,15 @@ pub fn compose_page(
     body: String,
     body_pt: f32,
 ) -> Result<Page, String> {
-    let font_name: &'static str = Box::leak(name.to_string().into_boxed_str());
-    let paragraph: &'static str = Box::leak(body.into_boxed_str());
-    let blocks: &'static [Block] = Box::leak(vec![Block::Paragraph(paragraph)].into_boxed_slice());
-    let columns: &'static [&'static [Block]] = Box::leak(vec![blocks].into_boxed_slice());
+    let blocks = [Block::Paragraph(&body)];
+    let columns: [&[Block]; 1] = [&blocks];
     let spec = PageSpec {
-        name: font_name,
-        font: font_name,
-        title_font: font_name,
+        name,
+        font: name,
+        title_font: name,
         body_pt,
         header: &[],
-        columns,
+        columns: &columns,
     };
     let page = compose(&spec, &Fonts::borrowing(name, font))?;
     Ok(page)
@@ -191,11 +189,12 @@ fn page_for(
     compose_page(name, font, body, body_pt)
 }
 
-pub fn degrade(page: &Page, profile: &str, seed: u64) -> (Page, i32, u32) {
+pub fn degrade(page: &Page, profile: &str, seed: u64) -> Result<(Page, i32, u32), String> {
     let steps = PROFILES
         .iter()
         .find(|candidate| candidate.name == profile)
-        .map_or(&[][..], |candidate| candidate.steps);
+        .map(|candidate| candidate.steps)
+        .ok_or_else(|| format!("no degradation profile named {profile}"))?;
     let mut current = page.clone();
     let mut skew = 0.0f32;
     let mut dpi = DPI;
@@ -207,7 +206,7 @@ pub fn degrade(page: &Page, profile: &str, seed: u64) -> (Page, i32, u32) {
         }
         current = step.apply(&current, seed.wrapping_add(index as u64));
     }
-    (current, (skew * 1000.0).round() as i32, dpi)
+    Ok((current, (skew * 1000.0).round() as i32, dpi))
 }
 
 pub fn groups(
@@ -225,7 +224,7 @@ pub fn groups(
             let page = page_for(&name, &font, &pools, cjk, body_pt)?;
             for profile in PROFILE_NAMES {
                 let seed = fnv1a(&[name.as_bytes(), profile.as_bytes()]);
-                let (degraded, skew, dpi) = degrade(&page, profile, seed);
+                let (degraded, skew, dpi) = degrade(&page, profile, seed)?;
                 let image = &degraded.image;
                 let bits = Probe::page(&image.pixels, image.width, image.height, dpi, skew)?;
                 let mut lines = Vec::new();

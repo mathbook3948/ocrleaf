@@ -29,32 +29,32 @@ const LIST_GAP: f32 = 0.3;
 const UNDERLINE_OFFSET: f32 = 1.3;
 const UNDERLINE_GAP: f32 = 0.4;
 
-pub struct Table {
+pub struct Table<'a> {
     pub ruled: bool,
-    pub widths: &'static [u32],
-    pub rows: &'static [&'static [&'static str]],
+    pub widths: &'a [u32],
+    pub rows: &'a [&'a [&'a str]],
 }
 
-pub struct List {
-    pub marker: &'static str,
-    pub items: &'static [&'static str],
+pub struct List<'a> {
+    pub marker: &'a str,
+    pub items: &'a [&'a str],
 }
 
-pub enum Block {
-    Title(&'static str),
-    Heading(&'static str),
-    Paragraph(&'static str),
-    List(List),
-    Table(Table),
+pub enum Block<'a> {
+    Title(&'a str),
+    Heading(&'a str),
+    Paragraph(&'a str),
+    List(List<'a>),
+    Table(Table<'a>),
 }
 
-pub struct PageSpec {
-    pub name: &'static str,
-    pub font: &'static str,
-    pub title_font: &'static str,
+pub struct PageSpec<'a> {
+    pub name: &'a str,
+    pub font: &'a str,
+    pub title_font: &'a str,
     pub body_pt: f32,
-    pub header: &'static [Block],
-    pub columns: &'static [&'static [Block]],
+    pub header: &'a [Block<'a>],
+    pub columns: &'a [&'a [Block<'a>]],
 }
 
 enum Held<'a> {

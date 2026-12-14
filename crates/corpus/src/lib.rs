@@ -20,6 +20,7 @@ pub use cases::cases;
 pub use cases::pages_dir;
 pub use degrade::Degradation;
 pub use degrade::Page;
+pub use geometry::sin_cos;
 pub use image::GrayImage;
 pub use peak_alloc::PeakAlloc;
 pub use png_file::ImageError;

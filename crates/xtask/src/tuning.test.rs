@@ -110,3 +110,25 @@ fn every_grid_contains_a_positive_divisor_only_where_one_is_needed() {
     assert!(EM_STEPS.iter().all(|&v| v > 0));
     assert!(CANDIDATES.iter().all(|&v| v > 0));
 }
+
+fn blank_page() -> Page {
+    Page {
+        image: corpus::GrayImage::filled(40, 30, 255),
+        truth: corpus::Truth::default(),
+    }
+}
+
+#[test]
+fn an_unknown_profile_is_refused() {
+    let error = degrade(&blank_page(), "scna", 1).unwrap_err();
+    assert!(error.contains("scna"), "{error}");
+}
+
+#[test]
+fn every_listed_profile_degrades_and_reports_its_skew_and_dpi() {
+    for profile in PROFILES {
+        let (page, _, dpi) = degrade(&blank_page(), profile.name, 3).unwrap();
+        assert!(page.image.width > 0 && dpi > 0, "{}", profile.name);
+    }
+    assert_eq!(degrade(&blank_page(), "clean", 3).unwrap().2, DPI);
+}

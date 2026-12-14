@@ -7,7 +7,9 @@ use crate::truth::Truth;
 
 const WHITE: u8 = 255;
 
-pub(crate) fn sin_cos(radians: f32) -> (f32, f32) {
+/// The sine and cosine of an angle, from a fixed series in single precision, so that the result
+/// is the same on every platform.
+pub fn sin_cos(radians: f32) -> (f32, f32) {
     let square = radians * radians;
     let mut sin = radians;
     let mut sin_term = radians;

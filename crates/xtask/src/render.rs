@@ -102,7 +102,8 @@ fn rotate(canvas: &[f32], side: usize, degrees: f64) -> Vec<f32> {
     if degrees == 0.0 {
         return canvas.to_vec();
     }
-    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (sin, cos) = corpus::sin_cos(degrees.to_radians() as f32);
+    let (sin, cos) = (f64::from(sin), f64::from(cos));
     let center = side as f64 / 2.0;
     let mut out = vec![0f32; side * side];
     let at = |x: i64, y: i64| -> f32 {

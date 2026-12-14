@@ -36,3 +36,7 @@ run = "cargo run --quiet --package xtask -- docs-write"
 [tasks.pages]
 description = "Regenerate eval/pages from the pinned evaluation fonts, run by hand and committed"
 run = "cargo run --quiet --package xtask -- pages"
+
+[tasks.templates]
+description = "Rebuild crates/ocrleaf/data/templates.bin from the pinned template fonts, run by hand and committed"
+run = "cargo run --release --quiet --package xtask -- templates"

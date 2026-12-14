@@ -22,6 +22,9 @@ debug = "line-tables-only"
 debug = false
 opt-level = 2
 
+[profile.dev.package.ocrleaf]
+opt-level = 2
+
 [profile.dev.package.corpus]
 opt-level = 2
 

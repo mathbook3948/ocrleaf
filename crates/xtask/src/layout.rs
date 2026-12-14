@@ -10,6 +10,7 @@ use corpus::GrayImage;
 use corpus::Page;
 use corpus::Rect;
 use corpus::Truth;
+use corpus::TruthChar;
 use corpus::TruthLine;
 
 pub const PAGE_WIDTH: usize = 2480;
@@ -28,52 +29,65 @@ const LIST_GAP: f32 = 0.3;
 const UNDERLINE_OFFSET: f32 = 1.3;
 const UNDERLINE_GAP: f32 = 0.4;
 
-pub struct Table {
+pub struct Table<'a> {
     pub ruled: bool,
-    pub widths: &'static [u32],
-    pub rows: &'static [&'static [&'static str]],
+    pub widths: &'a [u32],
+    pub rows: &'a [&'a [&'a str]],
 }
 
-pub struct List {
-    pub marker: &'static str,
-    pub items: &'static [&'static str],
+pub struct List<'a> {
+    pub marker: &'a str,
+    pub items: &'a [&'a str],
 }
 
-pub enum Block {
-    Title(&'static str),
-    Heading(&'static str),
-    Paragraph(&'static str),
-    List(List),
-    Table(Table),
+pub enum Block<'a> {
+    Title(&'a str),
+    Heading(&'a str),
+    Paragraph(&'a str),
+    List(List<'a>),
+    Table(Table<'a>),
 }
 
-pub struct PageSpec {
-    pub name: &'static str,
-    pub font: &'static str,
-    pub title_font: &'static str,
+pub struct PageSpec<'a> {
+    pub name: &'a str,
+    pub font: &'a str,
+    pub title_font: &'a str,
     pub body_pt: f32,
-    pub header: &'static [Block],
-    pub columns: &'static [&'static [Block]],
+    pub header: &'a [Block<'a>],
+    pub columns: &'a [&'a [Block<'a>]],
 }
 
-pub struct Fonts {
-    fonts: BTreeMap<String, FontVec>,
+enum Held<'a> {
+    Owned(FontVec),
+    Borrowed(&'a FontVec),
 }
 
-impl Fonts {
+pub struct Fonts<'a> {
+    fonts: BTreeMap<String, Held<'a>>,
+}
+
+impl<'a> Fonts<'a> {
     pub fn new(files: Vec<(String, Vec<u8>)>) -> Result<Self, String> {
         let mut fonts = BTreeMap::new();
         for (name, bytes) in files {
             let font = FontVec::try_from_vec(bytes).map_err(|error| format!("{name}: {error}"))?;
-            fonts.insert(name, font);
+            fonts.insert(name, Held::Owned(font));
         }
         Ok(Self { fonts })
     }
 
+    pub fn borrowing(name: &str, font: &'a FontVec) -> Self {
+        let mut fonts = BTreeMap::new();
+        fonts.insert(name.to_string(), Held::Borrowed(font));
+        Self { fonts }
+    }
+
     fn get(&self, name: &str) -> Result<&FontVec, String> {
-        self.fonts
-            .get(name)
-            .ok_or_else(|| format!("no font named {name} in eval/fonts.tsv"))
+        match self.fonts.get(name) {
+            Some(Held::Owned(font)) => Ok(font),
+            Some(Held::Borrowed(font)) => Ok(font),
+            None => Err(format!("no font named {name} in eval/fonts.tsv")),
+        }
     }
 }
 
@@ -128,9 +142,10 @@ pub fn wrap(text: &str, max_width: f32, advance: &dyn Fn(char) -> f32) -> Vec<St
 }
 
 struct Painter<'a> {
-    fonts: &'a Fonts,
+    fonts: &'a Fonts<'a>,
     image: GrayImage,
     lines: Vec<TruthLine>,
+    chars: Vec<TruthChar>,
     blocks: usize,
 }
 
@@ -182,7 +197,8 @@ impl<'a> Painter<'a> {
         let scaled = face.font.as_scaled(face.scale());
         let mut pen = x;
         let mut ink: Option<Rect> = None;
-        for c in text.chars() {
+        let line = self.lines.len();
+        for (index, c) in text.chars().enumerate() {
             let id = scaled.glyph_id(c);
             if c != ' ' {
                 let glyph = id.with_scale_and_position(face.scale(), point(pen, baseline));
@@ -191,6 +207,12 @@ impl<'a> Painter<'a> {
                     let (left, top) = (bounds.min.x as i64, bounds.min.y as i64);
                     let glyph_box =
                         Rect::new(bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y);
+                    self.chars.push(TruthChar {
+                        line,
+                        index,
+                        rect: glyph_box,
+                        ch: c,
+                    });
                     ink = Some(match ink {
                         None => glyph_box,
                         Some(seen) => Rect::new(
@@ -309,7 +331,9 @@ impl<'a> Painter<'a> {
         let indent = LIST_INDENT * face.em;
         let mut y = top;
         for item in list.items {
+            let before = self.chars.len();
             self.glyphs(face, list.marker, x, (y + ASCENT * face.em).round());
+            self.chars.truncate(before);
             y = self.lines_at(
                 face,
                 item,
@@ -378,6 +402,7 @@ pub fn compose(spec: &PageSpec, fonts: &Fonts) -> Result<Page, String> {
         fonts,
         image: GrayImage::filled(PAGE_WIDTH, PAGE_HEIGHT, 255),
         lines: Vec::new(),
+        chars: Vec::new(),
         blocks: 0,
     };
     let content = PAGE_WIDTH as f32 - 2.0 * MARGIN;
@@ -392,6 +417,7 @@ pub fn compose(spec: &PageSpec, fonts: &Fonts) -> Result<Page, String> {
         image: painter.image,
         truth: Truth {
             lines: painter.lines,
+            chars: painter.chars,
         },
     })
 }

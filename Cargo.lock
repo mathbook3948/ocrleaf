@@ -215,6 +215,7 @@ version = "0.0.0"
 dependencies = [
  "ab_glyph",
  "corpus",
+ "ocrleaf",
  "sha2",
 ]
 

@@ -16,13 +16,31 @@ fn sample() -> Truth {
                 text: "a b".to_string(),
             },
         ],
+        chars: vec![
+            TruthChar {
+                line: 0,
+                index: 0,
+                rect: Rect::new(10.0, 20.0, 40.5, 60.0),
+                ch: 'Q',
+            },
+            TruthChar {
+                line: 1,
+                index: 2,
+                rect: Rect::new(30.0, 80.0, 90.0, 120.0),
+                ch: '\u{AC00}',
+            },
+        ],
     }
 }
 
 #[test]
 fn tsv_round_trips() {
     let truth = sample();
-    assert_eq!(Truth::parse(&truth.to_tsv()).unwrap(), truth);
+    let lines_only = Truth {
+        chars: Vec::new(),
+        ..truth.clone()
+    };
+    assert_eq!(Truth::parse(&truth.to_tsv()).unwrap(), lines_only);
 }
 
 #[test]
@@ -46,4 +64,28 @@ fn short_row_is_an_error() {
 #[test]
 fn unknown_kind_is_an_error() {
     assert!(Truth::parse(&format!("{HEADER}\n0\t0\tfigure\t0\t0\t1\t1\tx\n")).is_err());
+}
+
+#[test]
+fn chars_tsv_round_trips() {
+    let truth = sample();
+    let mut parsed = Truth::parse(&truth.to_tsv()).unwrap();
+    parsed.parse_chars(&truth.chars_to_tsv()).unwrap();
+    assert_eq!(parsed, truth);
+}
+
+#[test]
+fn chars_tsv_rejects_bad_rows() {
+    let mut truth = Truth::default();
+    assert!(truth.parse_chars("0\t0\t0\t0\t1\t1\tx\n").is_err());
+    assert!(
+        truth
+            .parse_chars(&format!("{CHARS_HEADER}\n0\t0\t0\t0\t1\t1\txy\n"))
+            .is_err()
+    );
+    assert!(
+        truth
+            .parse_chars(&format!("{CHARS_HEADER}\n0\t0\t0\t0\t1\n"))
+            .is_err()
+    );
 }

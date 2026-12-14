@@ -2,6 +2,7 @@ use super::*;
 use crate::image::GrayImage;
 use crate::rect::Rect;
 use crate::truth::BlockKind;
+use crate::truth::TruthChar;
 use crate::truth::TruthLine;
 
 fn tiny_page() -> Page {
@@ -13,6 +14,12 @@ fn tiny_page() -> Page {
                 kind: BlockKind::Paragraph,
                 rect: Rect::new(5.0, 5.0, 50.0, 20.0),
                 text: "x".to_string(),
+            }],
+            chars: vec![TruthChar {
+                line: 0,
+                index: 0,
+                rect: Rect::new(6.0, 6.0, 20.0, 19.0),
+                ch: 'x',
             }],
         },
     }

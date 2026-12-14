@@ -7,3 +7,4 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 ### Added
 
 - Internal page stages for streaming input, adaptive binarization, connected components, rules, skew, and text lines, with no public API yet.
+- Internal character recognizer: gradient features, a linear discriminant projection, nearest class centroid matching with coarse pruning, and size and position context, over embedded templates for Hangul, hanzi, kana, Latin, and common symbols.

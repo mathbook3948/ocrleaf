@@ -7,7 +7,9 @@ use crate::truth::Truth;
 
 const WHITE: u8 = 255;
 
-pub(crate) fn sin_cos(radians: f32) -> (f32, f32) {
+/// The sine and cosine of an angle, from a fixed series in single precision, so that the result
+/// is the same on every platform.
+pub fn sin_cos(radians: f32) -> (f32, f32) {
     let square = radians * radians;
     let mut sin = radians;
     let mut sin_term = radians;
@@ -27,6 +29,9 @@ fn map_truth(truth: &Truth, width: usize, height: usize, map: impl Fn(Rect) -> R
     let mut mapped = truth.clone();
     for line in &mut mapped.lines {
         line.rect = map(line.rect).clamped(width as f32, height as f32);
+    }
+    for glyph in &mut mapped.chars {
+        glyph.rect = map(glyph.rect).clamped(width as f32, height as f32);
     }
     mapped
 }

@@ -18,6 +18,7 @@ mod binarize;
 mod bitmap;
 mod components;
 mod error;
+mod features;
 mod input;
 mod lines;
 mod pipeline;
@@ -25,7 +26,29 @@ mod rules;
 mod shapes;
 mod skew;
 mod stats;
+mod template_file;
 #[cfg(test)]
 mod testkit;
 mod trig;
 mod work;
+
+/// The feature extractor and the template file format, for the tool that builds the templates.
+///
+/// This module exists only under the `build` feature, which is off by default, and it is not
+/// part of the stable API.
+#[cfg(feature = "build")]
+pub mod build {
+    pub use crate::features::DIRECTIONS;
+    pub use crate::features::FEATURE_DIM;
+    pub use crate::features::FEATURE_NORM;
+    pub use crate::features::Feature;
+    pub use crate::features::GRID;
+    pub use crate::features::RASTER_SIDE;
+    pub use crate::features::Scratch;
+    pub use crate::features::extract;
+    pub use crate::features::isqrt;
+    pub use crate::template_file::ClassShape;
+    pub use crate::template_file::TemplateData;
+    pub use crate::template_file::Templates;
+    pub use crate::template_file::serialize;
+}

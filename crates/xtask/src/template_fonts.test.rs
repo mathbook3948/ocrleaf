@@ -1,0 +1,69 @@
+use super::*;
+
+const HASH: &str = "7ed9e8653a8ed04285d51dc343ffea6eb3d9c73afc27383ea8929ee4ffd03205";
+
+fn committed() -> Vec<TemplateFont> {
+    parse_template_fonts(include_str!("../templates/fonts.tsv")).unwrap()
+}
+
+fn eval_fonts() -> Vec<FontEntry> {
+    parse_fonts(include_str!("../../../eval/fonts.tsv")).unwrap()
+}
+
+#[test]
+fn rows_are_parsed_with_their_weights() {
+    let tsv = format!("{HEADER}\na\tofl/x/Y.ttf\t{HASH}\t400,700\nb\tofl/z/Z.ttf\t{HASH}\t-\n");
+    let fonts = parse_template_fonts(&tsv).unwrap();
+    assert_eq!(fonts[0].weights, vec![400, 700]);
+    assert!(fonts[1].weights.is_empty());
+}
+
+#[test]
+fn bad_rows_are_refused() {
+    assert!(parse_template_fonts("name\tpath\tsha256\n").is_err());
+    assert!(parse_template_fonts(&format!("{HEADER}\na\tofl/x/Y.ttf\t{HASH}\n")).is_err());
+    assert!(parse_template_fonts(&format!("{HEADER}\na\tofl/x/Y.ttf\t{HASH}\tbold\n")).is_err());
+    assert!(parse_template_fonts(&format!("{HEADER}\na\tapache/x/Y.ttf\t{HASH}\t-\n")).is_err());
+}
+
+#[test]
+fn template_fonts_never_include_an_evaluation_font() {
+    assert_eq!(overlaps(&committed(), &eval_fonts()), Vec::<String>::new());
+}
+
+#[test]
+fn the_overlap_check_catches_a_shared_family() {
+    let eval = eval_fonts();
+    let sibling = format!(
+        "{HEADER}\nx\t{}\t{HASH}\t-\n",
+        eval[0].path.replace("Regular", "Bold")
+    );
+    assert_eq!(
+        overlaps(&parse_template_fonts(&sibling).unwrap(), &eval).len(),
+        1
+    );
+}
+
+#[test]
+fn names_paths_and_families_of_templates_are_unique() {
+    let fonts = committed();
+    let mut names: Vec<&str> = fonts.iter().map(|f| f.entry.name.as_str()).collect();
+    let mut paths: Vec<&str> = fonts.iter().map(|f| f.entry.path.as_str()).collect();
+    let mut families: Vec<&str> = fonts.iter().map(|f| family(&f.entry.path)).collect();
+    for list in [&mut names, &mut paths, &mut families] {
+        list.sort();
+        let before = list.len();
+        list.dedup();
+        assert_eq!(before, list.len());
+    }
+}
+
+#[test]
+fn names_do_not_collide_with_evaluation_font_names() {
+    let eval = eval_fonts();
+    assert!(
+        committed()
+            .iter()
+            .all(|t| eval.iter().all(|e| e.name != t.entry.name))
+    );
+}

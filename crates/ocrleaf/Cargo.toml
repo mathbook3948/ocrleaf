@@ -10,10 +10,13 @@ readme = "README.md"
 documentation = "https://docs.rs/ocrleaf"
 keywords = ["ocr", "text-recognition", "cjk", "korean", "scanned"]
 categories = ["computer-vision", "text-processing"]
-include = ["src/**/*", "!src/**/*.test.rs", "LICENSE-*", "/README.md", "Cargo.toml"]
+include = ["src/**/*", "!src/**/*.test.rs", "LICENSE-*", "data/templates.bin", "/README.md", "Cargo.toml"]
 
 [lints]
 workspace = true
+
+[features]
+build = []
 
 [dependencies]
 

@@ -1,13 +1,19 @@
+mod charset;
 mod commits;
 mod docs;
+mod fetch;
 mod fonts;
 mod forbidden_chars;
 mod hooks;
 mod layout;
+mod lda;
 mod page_specs;
 mod pages;
 mod readme;
+mod render;
 mod tasks;
+mod template_fonts;
+mod templates;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -28,9 +34,10 @@ fn main() -> ExitCode {
         "pages" => pages::write(&workspace_root),
         "readme" => readme::check(&workspace_root),
         "tasks" => tasks::check(&workspace_root),
+        "templates" => templates::write(&workspace_root),
         _ => {
             eprintln!(
-                "usage: xtask <commit-msg|commits|forbidden-chars|docs|docs-write|hooks|pages|readme|tasks>"
+                "usage: xtask <commit-msg|commits|forbidden-chars|docs|docs-write|hooks|pages|readme|tasks|templates>"
             );
             return ExitCode::from(2);
         }

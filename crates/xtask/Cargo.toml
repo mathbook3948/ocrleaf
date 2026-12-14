@@ -12,4 +12,5 @@ workspace = true
 [dependencies]
 ab_glyph = "=0.2.33"
 corpus = { path = "../corpus" }
+ocrleaf = { path = "../ocrleaf", features = ["build"] }
 sha2 = "=0.11.3"

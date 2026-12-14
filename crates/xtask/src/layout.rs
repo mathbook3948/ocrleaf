@@ -23,6 +23,10 @@ const PARAGRAPH_GAP: f32 = 0.7;
 const TITLE_SIZE: f32 = 1.7;
 const CELL_PADDING: f32 = 22.0;
 const RULE: usize = 3;
+const LIST_INDENT: f32 = 1.6;
+const LIST_GAP: f32 = 0.3;
+const UNDERLINE_OFFSET: f32 = 1.3;
+const UNDERLINE_GAP: f32 = 0.4;
 
 pub struct Table {
     pub ruled: bool,
@@ -30,9 +34,16 @@ pub struct Table {
     pub rows: &'static [&'static [&'static str]],
 }
 
+pub struct List {
+    pub marker: &'static str,
+    pub items: &'static [&'static str],
+}
+
 pub enum Block {
     Title(&'static str),
+    Heading(&'static str),
     Paragraph(&'static str),
+    List(List),
     Table(Table),
 }
 
@@ -286,6 +297,45 @@ impl<'a> Painter<'a> {
         Ok(y)
     }
 
+    fn list(
+        &mut self,
+        list: &List,
+        face: &Face,
+        x: f32,
+        width: f32,
+        top: f32,
+    ) -> Result<f32, String> {
+        face.check_glyphs(list.marker)?;
+        let indent = LIST_INDENT * face.em;
+        let mut y = top;
+        for item in list.items {
+            self.glyphs(face, list.marker, x, (y + ASCENT * face.em).round());
+            y = self.lines_at(
+                face,
+                item,
+                BlockKind::Paragraph,
+                x + indent,
+                width - indent,
+                y,
+            )? + LIST_GAP * face.em;
+        }
+        Ok(y)
+    }
+
+    fn heading(
+        &mut self,
+        text: &str,
+        face: &Face,
+        x: f32,
+        width: f32,
+        top: f32,
+    ) -> Result<f32, String> {
+        let end = self.lines_at(face, text, BlockKind::Title, x, width, top)?;
+        let rule_y = end - LINE_PITCH * face.em + UNDERLINE_OFFSET * face.em;
+        self.fill(x, rule_y, width, RULE as f32);
+        Ok(rule_y + UNDERLINE_GAP * face.em)
+    }
+
     fn blocks(
         &mut self,
         spec: &PageSpec,
@@ -303,6 +353,10 @@ impl<'a> Painter<'a> {
                     self.lines_at(&title, text, BlockKind::Title, x, width, y)?
                         + PARAGRAPH_GAP * body.em
                 }
+                Block::Heading(text) => {
+                    self.heading(text, &title, x, width, y)? + PARAGRAPH_GAP * body.em
+                }
+                Block::List(list) => self.list(list, &body, x, width, y)? + PARAGRAPH_GAP * body.em,
                 Block::Paragraph(text) => {
                     self.lines_at(&body, text, BlockKind::Paragraph, x, width, y)?
                         + PARAGRAPH_GAP * body.em

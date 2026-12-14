@@ -56,6 +56,7 @@ fn corpus_rect(line: &Line) -> Rect {
 struct Measured {
     page: &'static str,
     profile: &'static str,
+    held_out: bool,
     skew_error: f32,
     recall: f64,
     ink_in_every_truth_box: bool,
@@ -117,6 +118,7 @@ fn measure(case: &EvalCase) -> Measured {
     Measured {
         page: case.page,
         profile: case.profile.name,
+        held_out: case.is_held_out(),
         skew_error: skew_error(case.skew_degrees(), layout.skew.degrees()),
         recall: line_recall(&page.truth.rects(), &predicted),
         ink_in_every_truth_box: every_truth_box_has_ink(&page, &bits, scale),
@@ -160,8 +162,15 @@ fn measured() -> &'static Vec<Measured> {
     ALL.get_or_init(|| measure_all(upright_cases()))
 }
 
-fn by_profile(profile: &str) -> Vec<&'static Measured> {
-    measured().iter().filter(|m| m.profile == profile).collect()
+fn by_profile(profile: &str, held_out: bool) -> Vec<&'static Measured> {
+    measured()
+        .iter()
+        .filter(|m| m.profile == profile && m.held_out == held_out)
+        .collect()
+}
+
+fn group(held_out: bool) -> &'static str {
+    if held_out { "held-out" } else { "tuning" }
 }
 
 fn median(mut values: Vec<f32>) -> f32 {
@@ -171,31 +180,35 @@ fn median(mut values: Vec<f32>) -> f32 {
 
 #[test]
 fn skew_is_within_a_fifth_of_a_degree_on_every_page_and_profile() {
-    for profile in [
-        "clean",
-        "scan",
-        "rot2",
-        "rot5",
-        "rot15",
-        "scan150",
-        "scan100",
-        "scan-dark",
-        "photo",
-    ] {
-        let errors: Vec<f32> = by_profile(profile).iter().map(|m| m.skew_error).collect();
-        let worst = errors.iter().copied().fold(0.0, f32::max);
-        println!(
-            "skew {profile:10} median {:.3} worst {worst:.3}",
-            median(errors.clone())
-        );
-        for m in by_profile(profile) {
-            assert!(
-                m.skew_error <= SKEW_TOLERANCE,
-                "{}/{} skew error {}",
-                m.page,
-                m.profile,
-                m.skew_error
+    for held_out in [true, false] {
+        for profile in [
+            "clean",
+            "scan",
+            "rot2",
+            "rot5",
+            "rot15",
+            "scan150",
+            "scan100",
+            "scan-dark",
+            "photo",
+        ] {
+            let found = by_profile(profile, held_out);
+            let errors: Vec<f32> = found.iter().map(|m| m.skew_error).collect();
+            let worst = errors.iter().copied().fold(0.0, f32::max);
+            println!(
+                "skew {:8} {profile:10} median {:.3} worst {worst:.3}",
+                group(held_out),
+                median(errors.clone())
             );
+            for m in found {
+                assert!(
+                    m.skew_error <= SKEW_TOLERANCE,
+                    "{}/{} skew error {}",
+                    m.page,
+                    m.profile,
+                    m.skew_error
+                );
+            }
         }
     }
 }
@@ -216,20 +229,26 @@ fn skew_follows_the_corpus_rotation_sign() {
 fn line_recall_meets_the_thresholds() {
     let strict = ["clean", "scan", "rot2", "rot5", "scan150", "scan-dark"];
     let relaxed = ["rot15", "scan100", "photo"];
-    for (profiles, threshold) in [(&strict[..], 0.97), (&relaxed[..], 0.9)] {
-        for &profile in profiles {
-            let recalls: Vec<f64> = by_profile(profile).iter().map(|m| m.recall).collect();
-            let mean = recalls.iter().sum::<f64>() / recalls.len() as f64;
-            let worst = recalls.iter().copied().fold(1.0, f64::min);
-            println!("recall {profile:10} mean {mean:.3} worst {worst:.3}");
-            for m in by_profile(profile) {
-                assert!(
-                    m.recall >= threshold,
-                    "{}/{} recall {}",
-                    m.page,
-                    m.profile,
-                    m.recall
+    for held_out in [true, false] {
+        for (profiles, threshold) in [(&strict[..], 0.97), (&relaxed[..], 0.9)] {
+            for &profile in profiles {
+                let found = by_profile(profile, held_out);
+                let recalls: Vec<f64> = found.iter().map(|m| m.recall).collect();
+                let mean = recalls.iter().sum::<f64>() / recalls.len() as f64;
+                let worst = recalls.iter().copied().fold(1.0, f64::min);
+                println!(
+                    "recall {:8} {profile:10} mean {mean:.3} worst {worst:.3}",
+                    group(held_out)
                 );
+                for m in found {
+                    assert!(
+                        m.recall >= threshold,
+                        "{}/{} recall {}",
+                        m.page,
+                        m.profile,
+                        m.recall
+                    );
+                }
             }
         }
     }
@@ -237,14 +256,20 @@ fn line_recall_meets_the_thresholds() {
 
 #[test]
 fn lines_of_clean_pages_come_in_reading_order() {
-    for m in by_profile("clean") {
+    for m in by_profile("clean", true)
+        .into_iter()
+        .chain(by_profile("clean", false))
+    {
         assert!(m.reading_order_kept, "{}", m.page);
     }
 }
 
 #[test]
 fn clean_pages_match_a_global_threshold() {
-    for m in by_profile("clean") {
+    for m in by_profile("clean", true)
+        .into_iter()
+        .chain(by_profile("clean", false))
+    {
         let matched = m.global_match.unwrap();
         println!("match {:16} {matched:.4}", m.page);
         assert!(matched >= 0.995, "{} matches {matched}", m.page);
@@ -271,7 +296,7 @@ fn quarter_turned_pages_are_a_known_gap() {
             m.page, m.recall, m.skew_error
         );
     }
-    assert_eq!(results.len(), 9);
+    assert_eq!(results.len(), corpus::PAGES.len());
 }
 
 fn tiled(clean: &GrayImage, columns: usize, rows: usize, quarter: bool) -> GrayImage {

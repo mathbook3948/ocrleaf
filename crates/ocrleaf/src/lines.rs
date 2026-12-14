@@ -15,6 +15,10 @@ const COLUMN_GAP_PERCENT: f32 = 200.0;
 const MIN_OVERLAP: f32 = 0.3;
 const BAND_TOLERANCE_PERCENT: f32 = 20.0;
 const RULE_REACH: f32 = 3.0;
+const COMPACT_GAP_PERCENT: f32 = 25.0;
+const COMPACT_SIDE_PERCENT: f32 = 150.0;
+const RULE_SLACK: f32 = 0.25;
+const GUTTER_PERCENT: f32 = 50.0;
 const MIN_LINE_PIXELS: u32 = 12;
 const MIN_LINE_HEIGHT_PERCENT: f32 = 40.0;
 const MIN_WIDE_LINE_PERCENT: f32 = 300.0;
@@ -65,13 +69,15 @@ impl RuleIndex {
     }
 
     fn horizontal_across(&self, from: f32, to: f32, top: f32, bottom: f32) -> bool {
+        let slack = (to - from) * RULE_SLACK;
         let first = self
             .horizontal
             .partition_point(|r| (r.position as f32) < top);
         self.horizontal[first..]
             .iter()
             .take_while(|r| (r.position as f32) <= bottom)
-            .any(|r| (r.start as f32) < to && (r.end as f32) > from)
+            .inspect(|_| work::add(1))
+            .any(|r| (r.start as f32) <= from + slack && (r.end as f32) >= to - slack)
     }
 }
 
@@ -137,11 +143,21 @@ fn sorted_by_left(items: &[(FloatBox, u32)]) -> Vec<usize> {
     order
 }
 
+fn is_compact(a: &FloatBox, b: &FloatBox, em: f32) -> bool {
+    let gap_x = (a.x0.max(b.x0) - a.x1.min(b.x1)).max(0.0);
+    let gap_y = (a.y0.max(b.y0) - a.y1.min(b.y1)).max(0.0);
+    let union = a.union(b);
+    let limit = em * COMPACT_GAP_PERCENT / 100.0;
+    let side = em * COMPACT_SIDE_PERCENT / 100.0;
+    gap_x <= limit && gap_y <= limit && union.x1 - union.x0 <= side && union.height() <= side
+}
+
 fn group(
     items: &[(FloatBox, u32)],
     rules: &RuleIndex,
     typical: f32,
     gap_percent: f32,
+    glyph_size: Option<f32>,
 ) -> Vec<Fragment> {
     let gap = typical * gap_percent / 100.0;
     let bucket = (typical * 2.0).max(8.0);
@@ -172,7 +188,9 @@ fn group(
                     fragment.frame_box.y0.max(item.y0),
                     fragment.frame_box.y1.min(item.y1),
                 );
-                if ratio >= MIN_OVERLAP && !blocked {
+                let compact =
+                    glyph_size.is_some_and(|em| is_compact(&fragment.frame_box, &item, em));
+                if (ratio >= MIN_OVERLAP || compact) && !blocked {
                     matches.push((id, ratio));
                 }
             }
@@ -238,6 +256,110 @@ fn split_runs(
     groups
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Block {
+    x0: f32,
+    x1: f32,
+    count: u32,
+}
+
+impl Block {
+    fn width(&self) -> f32 {
+        self.x1 - self.x0
+    }
+
+    fn absorb(&mut self, other: &Block) {
+        self.x0 = self.x0.min(other.x0);
+        self.x1 = self.x1.max(other.x1);
+        self.count += other.count;
+    }
+}
+
+fn blocks_of(members: &[usize], fragments: &[Fragment], column_gap: f32) -> Vec<Block> {
+    let mut blocks: Vec<Block> = Vec::new();
+    for &index in members {
+        let b = &fragments[index].frame_box;
+        let next = Block {
+            x0: b.x0,
+            x1: b.x1,
+            count: 1,
+        };
+        match blocks.last_mut() {
+            Some(last) if next.x0 - last.x1 < column_gap => last.absorb(&next),
+            _ => blocks.push(next),
+        }
+    }
+    blocks
+}
+
+fn merge_blocks(first: &[Block], second: &[Block], column_gap: f32) -> Vec<Block> {
+    let mut all: Vec<Block> = first.iter().chain(second).copied().collect();
+    all.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+    let mut blocks: Vec<Block> = Vec::with_capacity(all.len());
+    for next in all {
+        match blocks.last_mut() {
+            Some(last) if next.x0 - last.x1 < column_gap => last.absorb(&next),
+            _ => blocks.push(next),
+        }
+    }
+    blocks
+}
+
+fn column_blocks(blocks: &[Block], rules: &RuleIndex, top: f32, bottom: f32) -> Option<Vec<Block>> {
+    let mut columns: Vec<Block> = Vec::with_capacity(blocks.len());
+    for next in blocks {
+        work::add(1);
+        match columns.last_mut() {
+            Some(last) if rules.horizontal_across(last.x1, next.x0, top, bottom) => {
+                last.absorb(next);
+            }
+            _ => columns.push(*next),
+        }
+    }
+    let text_like = columns.iter().all(|block| block.count >= 2)
+        && columns.windows(2).all(|pair| {
+            pair[1].x0 - pair[0].x1 <= pair[0].width().min(pair[1].width()) * GUTTER_PERCENT / 100.0
+        });
+    (columns.len() > 1 && text_like).then_some(columns)
+}
+
+fn sorted_by_x(members: &mut [usize], fragments: &[Fragment]) {
+    members.sort_by(|&a, &b| {
+        let (a, b) = (&fragments[a].frame_box, &fragments[b].frame_box);
+        a.x0.total_cmp(&b.x0).then(a.y0.total_cmp(&b.y0))
+    });
+}
+
+fn sorted_by_y(members: &mut [usize], fragments: &[Fragment]) {
+    members.sort_by(|&a, &b| {
+        let (a, b) = (&fragments[a].frame_box, &fragments[b].frame_box);
+        a.y0.total_cmp(&b.y0).then(a.x0.total_cmp(&b.x0))
+    });
+}
+
+fn extent_of(members: &[usize], fragments: &[Fragment]) -> (f32, f32) {
+    members
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(top, bottom), &i| {
+            let b = &fragments[i].frame_box;
+            (top.min(b.y0), bottom.max(b.y1))
+        })
+}
+
+fn into_columns(members: Vec<usize>, columns: &[Block], fragments: &[Fragment]) -> Vec<Vec<usize>> {
+    let mut parts: Vec<Vec<usize>> = vec![Vec::new(); columns.len()];
+    let mut current = 0;
+    for index in members {
+        while current + 1 < columns.len()
+            && fragments[index].frame_box.x0 >= columns[current + 1].x0
+        {
+            current += 1;
+        }
+        parts[current].push(index);
+    }
+    parts
+}
+
 fn reading_order(fragments: &[Fragment], rules: &RuleIndex, typical: f32) -> Vec<usize> {
     let column_gap = typical * COLUMN_GAP_PERCENT / 100.0;
     let band_tolerance = typical * BAND_TOLERANCE_PERCENT / 100.0;
@@ -249,39 +371,14 @@ fn reading_order(fragments: &[Fragment], rules: &RuleIndex, typical: f32) -> Vec
             result.extend(members);
             continue;
         }
-        let top = members
-            .iter()
-            .map(|&i| fragments[i].frame_box.y0)
-            .fold(f32::MAX, f32::min);
-        let bottom = members
-            .iter()
-            .map(|&i| fragments[i].frame_box.y1)
-            .fold(f32::MIN, f32::max);
-        members.sort_by(|&a, &b| {
-            let (a, b) = (&fragments[a].frame_box, &fragments[b].frame_box);
-            a.x0.total_cmp(&b.x0).then(a.y0.total_cmp(&b.y0))
-        });
-        let total = members.len();
-        let columns = split_runs(
-            &members,
-            fragments,
-            |f| f.frame_box.x0,
-            |f| f.frame_box.x1,
-            |reach, next, position| {
-                next - reach >= column_gap
-                    && position >= 2
-                    && total - position >= 2
-                    && !rules.horizontal_across(reach, next, top, bottom)
-            },
-        );
-        if columns.len() > 1 {
-            stack.extend(columns.into_iter().rev());
+        let (top, bottom) = extent_of(&members, fragments);
+        sorted_by_x(&mut members, fragments);
+        let blocks = blocks_of(&members, fragments, column_gap);
+        if let Some(columns) = column_blocks(&blocks, rules, top, bottom) {
+            stack.extend(into_columns(members, &columns, fragments).into_iter().rev());
             continue;
         }
-        members.sort_by(|&a, &b| {
-            let (a, b) = (&fragments[a].frame_box, &fragments[b].frame_box);
-            a.y0.total_cmp(&b.y0).then(a.x0.total_cmp(&b.x0))
-        });
+        sorted_by_y(&mut members, fragments);
         let bands = split_runs(
             &members,
             fragments,
@@ -289,15 +386,46 @@ fn reading_order(fragments: &[Fragment], rules: &RuleIndex, typical: f32) -> Vec
             |f| f.frame_box.y1,
             |reach, next, _| next >= reach - band_tolerance,
         );
-        if bands.len() > 1 {
-            stack.extend(bands.into_iter().rev());
+        if bands.len() == 1 {
+            sorted_by_x(&mut members, fragments);
+            result.extend(members);
             continue;
         }
-        members.sort_by(|&a, &b| {
-            let (a, b) = (&fragments[a].frame_box, &fragments[b].frame_box);
-            a.x0.total_cmp(&b.x0).then(a.y0.total_cmp(&b.y0))
-        });
-        result.extend(members);
+        let mut sections: Vec<Vec<usize>> = Vec::new();
+        let mut section: Vec<usize> = Vec::new();
+        let mut section_blocks: Vec<Block> = Vec::new();
+        let (mut section_top, mut section_bottom) = (f32::MAX, f32::MIN);
+        for mut band in bands {
+            work::add(band.len() as u64);
+            let (band_top, band_bottom) = extent_of(&band, fragments);
+            sorted_by_x(&mut band, fragments);
+            let band_blocks = blocks_of(&band, fragments, column_gap);
+            let merged = merge_blocks(&section_blocks, &band_blocks, column_gap);
+            let joins = !section.is_empty()
+                && column_blocks(
+                    &merged,
+                    rules,
+                    section_top.min(band_top),
+                    section_bottom.max(band_bottom),
+                )
+                .is_some();
+            if !joins && !section.is_empty() {
+                sections.push(std::mem::take(&mut section));
+                section_blocks.clear();
+                (section_top, section_bottom) = (f32::MAX, f32::MIN);
+            }
+            section_blocks = if joins { merged } else { band_blocks };
+            section_top = section_top.min(band_top);
+            section_bottom = section_bottom.max(band_bottom);
+            section.extend(band);
+        }
+        sections.push(section);
+        if sections.len() == 1 {
+            sorted_by_y(&mut members, fragments);
+            result.extend(members);
+            continue;
+        }
+        stack.extend(sections.into_iter().rev());
     }
     result
 }
@@ -349,7 +477,7 @@ pub(crate) fn build_lines(
     let items = frame_boxes(text, frame);
     let piece = median(text.iter().map(Component::height)).max(scale.pixels(8)) as f32;
     let index = RuleIndex::new(rules);
-    let pieces: Vec<(FloatBox, u32)> = group(&items, &index, piece, PIECE_GAP_PERCENT)
+    let pieces: Vec<(FloatBox, u32)> = group(&items, &index, piece, PIECE_GAP_PERCENT, None)
         .into_iter()
         .map(|f| (f.frame_box, f.pixels))
         .collect();
@@ -359,20 +487,22 @@ pub(crate) fn build_lines(
             .max(scale.pixels(8)) as f32
     };
     let first_em = em_of(&pieces);
-    let phrases: Vec<(FloatBox, u32)> = group(&pieces, &index, first_em, MERGE_GAP_PERCENT)
-        .into_iter()
-        .map(|f| (f.frame_box, f.pixels))
-        .collect();
+    let phrases: Vec<(FloatBox, u32)> =
+        group(&pieces, &index, first_em, MERGE_GAP_PERCENT, Some(first_em))
+            .into_iter()
+            .map(|f| (f.frame_box, f.pixels))
+            .collect();
     let typical = em_of(&phrases);
-    let fragments: Vec<Fragment> = group(&pieces, &index, typical, MERGE_GAP_PERCENT)
-        .into_iter()
-        .filter(|f| {
-            let (width, height) = (f.frame_box.x1 - f.frame_box.x0, f.frame_box.height());
-            f.pixels >= min_pixels.max(3)
-                && (height >= typical * MIN_LINE_HEIGHT_PERCENT / 100.0
-                    || width >= typical * MIN_WIDE_LINE_PERCENT / 100.0)
-        })
-        .collect();
+    let fragments: Vec<Fragment> =
+        group(&pieces, &index, typical, MERGE_GAP_PERCENT, Some(typical))
+            .into_iter()
+            .filter(|f| {
+                let (width, height) = (f.frame_box.x1 - f.frame_box.x0, f.frame_box.height());
+                f.pixels >= min_pixels.max(3)
+                    && (height >= typical * MIN_LINE_HEIGHT_PERCENT / 100.0
+                        || width >= typical * MIN_WIDE_LINE_PERCENT / 100.0)
+            })
+            .collect();
     reading_order(&fragments, &index, typical)
         .into_iter()
         .map(|position| {

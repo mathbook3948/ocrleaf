@@ -62,8 +62,8 @@ fn lines_stack_without_merging() {
 fn a_wide_gap_splits_a_line_and_the_left_column_reads_first() {
     let mut parts = Vec::new();
     for row in 0..4 {
-        parts.extend(word(240, 400 + row * 70, 10));
-        parts.extend(word(1300, 400 + row * 70, 10));
+        parts.extend(word(240, 400 + row * 70, 20));
+        parts.extend(word(1300, 400 + row * 70, 20));
     }
     let lines = build(&parts, &[]);
     assert_eq!(lines.len(), 8);
@@ -129,14 +129,88 @@ fn a_table_reads_row_by_row_because_rules_cross_its_column_gaps() {
 fn a_title_reads_before_two_columns() {
     let mut parts = word(240, 240, 12);
     for row in 0..6 {
-        parts.extend(word(240, 400 + row * 70, 10));
-        parts.extend(word(1300, 400 + row * 70, 10));
+        parts.extend(word(240, 400 + row * 70, 20));
+        parts.extend(word(1300, 400 + row * 70, 20));
     }
     let lines = build(&parts, &[]);
     assert_eq!(lines.len(), 13);
     assert!(lines[0].bounds.y1 < 300.0);
     assert!(lines[1..7].iter().all(|l| l.bounds.x0 < 300.0));
     assert!(lines[7..].iter().all(|l| l.bounds.x0 > 1200.0));
+}
+
+fn columns_below(heading: Vec<Component>, rows: u32) -> Vec<Component> {
+    let mut parts = heading;
+    for row in 0..rows {
+        parts.extend(word(240, 500 + row * 70, 20));
+        parts.extend(word(1300, 500 + row * 70, 20));
+    }
+    parts
+}
+
+#[test]
+fn a_heading_across_both_columns_still_leaves_the_columns_whole() {
+    let lines = build(&columns_below(word(240, 300, 40), 6), &[]);
+    assert_eq!(lines.len(), 13);
+    assert!(lines[0].bounds.y1 < 400.0);
+    assert!(lines[1..7].iter().all(|l| l.bounds.x0 < 300.0));
+    assert!(lines[7..].iter().all(|l| l.bounds.x0 > 1200.0));
+}
+
+#[test]
+fn a_rule_that_only_touches_the_edge_of_a_column_does_not_join_the_columns() {
+    let touching = Rule {
+        horizontal: true,
+        position: 700,
+        start: 1298,
+        end: 2200,
+    };
+    let lines = build(&columns_below(word(240, 300, 20), 6), &[touching]);
+    assert!(lines[1..7].iter().all(|l| l.bounds.x0 < 300.0));
+    let across = Rule {
+        start: 235,
+        ..touching
+    };
+    let lines = build(&columns_below(word(240, 300, 20), 6), &[across]);
+    assert!(lines[1..7].iter().any(|l| l.bounds.x0 > 1200.0));
+}
+
+#[test]
+fn a_table_without_rules_reads_row_by_row_because_its_cells_are_far_apart() {
+    let mut parts = Vec::new();
+    for row in 0..4 {
+        for column in 0..3 {
+            parts.extend(word(250 + column * 700, 420 + row * 90, 3));
+        }
+    }
+    let lines = build(&parts, &[]);
+    assert_eq!(lines.len(), 12);
+    assert!(lines.windows(2).all(
+        |pair| (pair[0].bounds.y0, pair[0].bounds.x0) < (pair[1].bounds.y0, pair[1].bounds.x0)
+    ));
+}
+
+#[test]
+fn the_parts_of_a_lone_glyph_and_its_stop_form_one_line() {
+    let parts = vec![
+        component(241, 890, 248, 897),
+        component(250, 890, 277, 908),
+        component(238, 902, 246, 908),
+        component(239, 914, 248, 928),
+        component(252, 914, 274, 929),
+        component(282, 915, 295, 928),
+    ];
+    let mut text = parts.clone();
+    for row in 1..8 {
+        text.extend(word(240, 890 + row * 70, 20));
+    }
+    let lines = build(&text, &[]);
+    let first = lines
+        .iter()
+        .find(|l| l.bounds.y0 < 900.0)
+        .expect("the lone glyph is a line");
+    assert!(first.bounds.y1 > 925.0);
+    assert!(first.bounds.x1 > 290.0);
 }
 
 #[test]

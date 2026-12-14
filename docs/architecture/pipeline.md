@@ -22,7 +22,10 @@ A page is read in stages that each hold less than the whole page in memory and d
 - Sine and cosine come from an integer Taylor series, and never from float functions, so skew is bit-identical across platforms.
 - The page is never rotated, and the skew angle defines a frame that components, lines, and rules are turned into mathematically.
 - Lines are grown in the deskewed frame by vertical overlap, a gap limit relative to the typical glyph height, and rules across the gap, which keeps pieces of one syllable together and cells apart.
-- Lines are ordered by a recursive cut: columns first where a white gap crosses no horizontal rule, then bands from top to bottom, then left to right.
+- Pieces of one glyph that stack or sit apart, such as a radical, a stop, or the two halves of a lone character, join when the cluster stays within one and a half glyph heights.
+- Lines are ordered by a recursive cut: columns first, then bands from top to bottom, then left to right.
+- A column cut needs white gaps that no horizontal rule spans, at least two lines in each column, and gaps no wider than half the narrower column, so that a table of short cells reads row by row and text columns read column by column.
+- Consecutive bands that form such columns together are kept in one section before the cut, so that a heading across the page cannot split the columns below it into rows.
 - Each line is reported as its box in the deskewed frame and as the axis-aligned box of its corners turned back to input pixels.
 - Every stage type is crate-internal until recognition exists and decides the public API.
 - Work is counted in loop iterations by a crate-internal counter, and tests assert that four times the page costs at most five times the work.

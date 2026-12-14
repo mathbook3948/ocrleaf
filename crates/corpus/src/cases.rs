@@ -8,7 +8,7 @@ use crate::png_file::read_png;
 use crate::truth::Truth;
 
 /// The clean pages under `eval/pages`, which `cargo run -p xtask -- pages` generates.
-pub const PAGES: [&str; 9] = [
+pub const PAGES: [&str; 13] = [
     "en-report",
     "ja-notice",
     "ko-minutes",
@@ -18,7 +18,14 @@ pub const PAGES: [&str; 9] = [
     "ko-two-columns",
     "zh-hans-notice",
     "zh-hant-terms",
+    "en-dense",
+    "ja-plan",
+    "ko-report",
+    "zh-hans-forum",
 ];
+
+/// The pages that were never used to choose a constant. Every other page is a tuning page.
+pub const HELD_OUT: [&str; 4] = ["en-dense", "ja-plan", "ko-report", "zh-hans-forum"];
 
 /// A named sequence of degradations applied to a clean page.
 #[derive(Clone, Copy, Debug)]
@@ -134,6 +141,11 @@ pub fn pages_dir() -> PathBuf {
 }
 
 impl EvalCase {
+    /// Whether the page is held out, so that no constant was chosen by looking at it.
+    pub fn is_held_out(&self) -> bool {
+        HELD_OUT.contains(&self.page)
+    }
+
     /// The case name, such as `ko-tables/rot5`.
     pub fn name(&self) -> String {
         format!("{}/{}", self.page, self.profile.name)

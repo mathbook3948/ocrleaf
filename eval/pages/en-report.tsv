@@ -1,19 +1,19 @@
 order	block	kind	x0	y0	x1	y1	text
-0	0	title	236	236	1263	321	Quarterly Operations Report
-1	1	paragraph	236	403	2227	453	This report summarizes the work of the operations team during the first quarter of 2026. It covers the
-2	1	paragraph	236	480	2127	530	volume of documents processed, the reliability of the service, and the plans for the quarter ahead.
-3	2	paragraph	236	593	2203	643	The service handled about 160,000 documents between January and March, an increase of 18 percent
-4	2	paragraph	236	670	2177	720	over the previous quarter. Most of the growth came from scanned files, which now make up almost
-5	2	paragraph	236	748	2128	798	one third of all requests. The median time to read a page was 1.6 seconds, and 99 percent of pages
-6	2	paragraph	236	825	781	875	finished in under 4 seconds.
-7	3	paragraph	236	938	2079	988	Availability stayed above 99.9 percent in every month. There were two incidents. The first, on
-8	3	paragraph	236	1015	2193	1065	February 9, was caused by a full disk on a worker node and lasted 22 minutes. The second, on March
-9	3	paragraph	236	1093	2111	1143	17, was a faulty configuration change that was rolled back within 9 minutes. Both have a written
-10	3	paragraph	236	1170	1459	1220	review, and the follow-up work is tracked in the team backlog.
-11	4	title	236	1283	1170	1368	Plans for the next quarter
-12	5	paragraph	236	1450	2213	1500	The team will focus on three goals. First, reduce the memory used for a single page so that the service
-13	5	paragraph	236	1527	2175	1577	can run on smaller machines. Second, improve the reading order of pages with several columns and
-14	5	paragraph	236	1605	2144	1655	tables. Third, add automatic checks that compare the output on every supported platform before a
-15	5	paragraph	236	1682	380	1732	release.
-16	6	paragraph	236	1795	2231	1845	Questions about this report can be sent to the operations team. The figures are as of April 3, 2026, and
-17	6	paragraph	236	1872	899	1922	may be corrected in later editions.
+0	0	title	240	250	1262	329	Quarterly Operations Report
+1	1	paragraph	237	413	2226	459	This report summarizes the work of the operations team during the first quarter of 2026. It covers the
+2	1	paragraph	235	490	2125	536	volume of documents processed, the reliability of the service, and the plans for the quarter ahead.
+3	2	paragraph	237	603	2203	649	The service handled about 160,000 documents between January and March, an increase of 18 percent
+4	2	paragraph	237	680	2176	726	over the previous quarter. Most of the growth came from scanned files, which now make up almost
+5	2	paragraph	237	758	2126	804	one third of all requests. The median time to read a page was 1.6 seconds, and 99 percent of pages
+6	2	paragraph	237	835	778	870	finished in under 4 seconds.
+7	3	paragraph	236	948	2078	994	Availability stayed above 99.9 percent in every month. There were two incidents. The first, on
+8	3	paragraph	237	1025	2192	1071	February 9, was caused by a full disk on a worker node and lasted 22 minutes. The second, on March
+9	3	paragraph	238	1103	2109	1149	17, was a faulty configuration change that was rolled back within 9 minutes. Both have a written
+10	3	paragraph	237	1180	1456	1226	review, and the follow-up work is tracked in the team backlog.
+11	4	title	243	1297	1169	1375	Plans for the next quarter
+12	5	paragraph	237	1460	2211	1506	The team will focus on three goals. First, reduce the memory used for a single page so that the service
+13	5	paragraph	237	1537	2174	1583	can run on smaller machines. Second, improve the reading order of pages with several columns and
+14	5	paragraph	236	1615	2144	1661	tables. Third, add automatic checks that compare the output on every supported platform before a
+15	5	paragraph	237	1692	377	1727	release.
+16	6	paragraph	238	1805	2230	1851	Questions about this report can be sent to the operations team. The figures are as of April 3, 2026, and
+17	6	paragraph	237	1882	897	1928	may be corrected in later editions.

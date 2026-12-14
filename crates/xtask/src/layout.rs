@@ -167,9 +167,10 @@ impl<'a> Painter<'a> {
         self.image.set(x, y, (((level / 17.0) + 0.5) as u8) * 17);
     }
 
-    fn glyphs(&mut self, face: &Face, text: &str, x: f32, baseline: f32) {
+    fn glyphs(&mut self, face: &Face, text: &str, x: f32, baseline: f32) -> Option<Rect> {
         let scaled = face.font.as_scaled(face.scale());
         let mut pen = x;
+        let mut ink: Option<Rect> = None;
         for c in text.chars() {
             let id = scaled.glyph_id(c);
             if c != ' ' {
@@ -177,6 +178,17 @@ impl<'a> Painter<'a> {
                 if let Some(outline) = face.font.outline_glyph(glyph) {
                     let bounds = outline.px_bounds();
                     let (left, top) = (bounds.min.x as i64, bounds.min.y as i64);
+                    let glyph_box =
+                        Rect::new(bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y);
+                    ink = Some(match ink {
+                        None => glyph_box,
+                        Some(seen) => Rect::new(
+                            seen.x0.min(glyph_box.x0),
+                            seen.y0.min(glyph_box.y0),
+                            seen.x1.max(glyph_box.x1),
+                            seen.y1.max(glyph_box.y1),
+                        ),
+                    });
                     outline.draw(|gx, gy, coverage| {
                         self.darken(left + i64::from(gx), top + i64::from(gy), coverage);
                     });
@@ -184,6 +196,7 @@ impl<'a> Painter<'a> {
             }
             pen += scaled.h_advance(id);
         }
+        ink
     }
 
     fn lines_at(
@@ -200,19 +213,15 @@ impl<'a> Painter<'a> {
         self.blocks += 1;
         let mut y = top;
         for line in wrap(text, width, &|c| face.advance(c)) {
-            let line_width: f32 = line.chars().map(|c| face.advance(c)).sum();
-            self.glyphs(face, &line, x, (y + ASCENT * face.em).round());
-            self.lines.push(TruthLine {
-                block,
-                kind,
-                rect: Rect::new(
-                    x.round(),
-                    y.round(),
-                    (x + line_width).ceil(),
-                    (y + face.em).round(),
-                ),
-                text: line,
-            });
+            let ink = self.glyphs(face, &line, x, (y + ASCENT * face.em).round());
+            if let Some(rect) = ink {
+                self.lines.push(TruthLine {
+                    block,
+                    kind,
+                    rect,
+                    text: line,
+                });
+            }
             y += LINE_PITCH * face.em;
         }
         Ok(y)

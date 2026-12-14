@@ -23,7 +23,7 @@ A page is read in stages that each hold less than the whole page in memory and d
 - The page is never rotated, and the skew angle defines a frame that components, lines, and rules are turned into mathematically.
 - Lines are grown in the deskewed frame by vertical overlap, a gap limit relative to the typical glyph height, and rules across the gap, which keeps pieces of one syllable together and cells apart.
 - Pieces of one glyph that stack or sit apart, such as a radical, a stop, or the two halves of a lone character, join when the cluster stays within one and a half glyph heights.
-- Lines are ordered by a recursive cut: columns first, then bands from top to bottom, then left to right.
+- Lines are ordered by a recursive cut: columns first, then bands from top to bottom, then left to right, and a cut that nests deeper than a fixed depth reads the rest row by row, so that work stays linear on a layout built to peel one block per cut.
 - A column cut needs white gaps that no horizontal rule spans, at least two lines in each column, and gaps no wider than half the narrower column, so that a table of short cells reads row by row and text columns read column by column.
 - Consecutive bands that form such columns together are kept in one section before the cut, so that a heading across the page cannot split the columns below it into rows.
 - Each line is reported as its box in the deskewed frame and as the axis-aligned box of its corners turned back to input pixels.

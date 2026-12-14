@@ -17,6 +17,7 @@ const BAND_TOLERANCE_PERCENT: f32 = 20.0;
 const RULE_REACH: f32 = 3.0;
 const COMPACT_GAP_PERCENT: f32 = 25.0;
 const COMPACT_SIDE_PERCENT: f32 = 150.0;
+const MAX_CUT_DEPTH: u32 = 32;
 const RULE_SLACK: f32 = 0.25;
 const GUTTER_PERCENT: f32 = 50.0;
 const MIN_LINE_PIXELS: u32 = 12;
@@ -364,10 +365,15 @@ fn reading_order(fragments: &[Fragment], rules: &RuleIndex, typical: f32) -> Vec
     let column_gap = typical * COLUMN_GAP_PERCENT / 100.0;
     let band_tolerance = typical * BAND_TOLERANCE_PERCENT / 100.0;
     let mut result = Vec::with_capacity(fragments.len());
-    let mut stack: Vec<Vec<usize>> = vec![(0..fragments.len()).collect()];
-    while let Some(mut members) = stack.pop() {
+    let mut stack: Vec<(u32, Vec<usize>)> = vec![(0, (0..fragments.len()).collect())];
+    while let Some((depth, mut members)) = stack.pop() {
         work::add(members.len() as u64);
         if members.len() <= 1 {
+            result.extend(members);
+            continue;
+        }
+        if depth >= MAX_CUT_DEPTH {
+            sorted_by_y(&mut members, fragments);
             result.extend(members);
             continue;
         }
@@ -375,7 +381,8 @@ fn reading_order(fragments: &[Fragment], rules: &RuleIndex, typical: f32) -> Vec
         sorted_by_x(&mut members, fragments);
         let blocks = blocks_of(&members, fragments, column_gap);
         if let Some(columns) = column_blocks(&blocks, rules, top, bottom) {
-            stack.extend(into_columns(members, &columns, fragments).into_iter().rev());
+            let parts = into_columns(members, &columns, fragments);
+            stack.extend(parts.into_iter().rev().map(|part| (depth + 1, part)));
             continue;
         }
         sorted_by_y(&mut members, fragments);
@@ -425,7 +432,7 @@ fn reading_order(fragments: &[Fragment], rules: &RuleIndex, typical: f32) -> Vec
             result.extend(members);
             continue;
         }
-        stack.extend(sections.into_iter().rev());
+        stack.extend(sections.into_iter().rev().map(|part| (depth + 1, part)));
     }
     result
 }

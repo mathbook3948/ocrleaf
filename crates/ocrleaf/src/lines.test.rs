@@ -1,6 +1,7 @@
 use super::*;
 use crate::testkit::component;
 use crate::testkit::scale_300;
+use crate::work;
 
 fn word(x: u32, y: u32, glyphs: u32) -> Vec<Component> {
     (0..glyphs)
@@ -255,4 +256,36 @@ fn a_tilted_line_is_boxed_by_its_turned_back_corners() {
 #[test]
 fn no_components_no_lines() {
     assert!(build(&[], &[]).is_empty());
+}
+
+fn staircase(levels: u32) -> Vec<Component> {
+    let (step, end) = (376, 376 * levels + 400);
+    let mut parts = Vec::new();
+    for level in 0..levels {
+        let (x, y) = (240 + level * step, 400 + level * 100);
+        for row in 0..4 {
+            parts.extend(word(x, y + row * 70, 6));
+        }
+        parts.push(component(x + step, y, end, y + 44));
+    }
+    parts
+}
+
+fn work_of_build(parts: &[Component]) -> (u64, usize) {
+    work::take();
+    let lines = build(parts, &[]);
+    (work::take(), lines.len())
+}
+
+#[test]
+fn a_staircase_that_peels_one_block_per_cut_costs_linear_work() {
+    let (small, small_lines) = work_of_build(&staircase(128));
+    let (large, large_lines) = work_of_build(&staircase(512));
+    println!(
+        "staircase N {small} 4N {large} ratio {:.2}",
+        large as f64 / small as f64
+    );
+    assert_eq!(small_lines, 128 * 5);
+    assert_eq!(large_lines, 512 * 5);
+    assert!(large <= 5 * small + 10_000, "{large} against {small}");
 }

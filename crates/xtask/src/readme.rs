@@ -20,6 +20,19 @@ pub fn copy_problems(root: &[u8], copy: &[u8], copy_is_symlink: bool) -> Vec<Str
     Vec::new()
 }
 
+pub fn link_problems(root: &str) -> Vec<String> {
+    root.split("](")
+        .skip(1)
+        .filter_map(|rest| rest.split_once(')').map(|(target, _)| target))
+        .filter(|target| !target.starts_with("https://") && !target.starts_with('#'))
+        .map(|target| {
+            format!(
+                "{ROOT_README} links to `{target}`, which breaks in the crates.io copy, so link with an absolute https URL"
+            )
+        })
+        .collect()
+}
+
 pub fn translation_problems(root: &str, korean: Option<&str>) -> Vec<String> {
     let Some(korean) = korean else {
         return vec![format!(
@@ -41,6 +54,7 @@ pub fn check(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
     let copy_is_symlink = fs::symlink_metadata(&copy)?.file_type().is_symlink();
     let root = fs::read_to_string(workspace_root.join(ROOT_README))?;
     let mut problems = copy_problems(root.as_bytes(), &fs::read(&copy)?, copy_is_symlink);
+    problems.extend(link_problems(&root));
     let korean = match fs::read_to_string(workspace_root.join(KOREAN_README)) {
         Ok(text) => Some(text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,

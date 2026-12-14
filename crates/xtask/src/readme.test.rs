@@ -48,3 +48,15 @@ fn each_missing_link_fails() {
         2
     );
 }
+
+#[test]
+fn absolute_and_anchor_links_pass() {
+    assert!(
+        link_problems("[a](https://x/README.ko.md) [b](#license) ![c](https://x/c.png)").is_empty()
+    );
+}
+
+#[test]
+fn each_relative_link_fails() {
+    assert_eq!(link_problems("[a](README.ko.md) ![b](docs/b.png)").len(), 2);
+}

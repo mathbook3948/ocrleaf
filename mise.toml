@@ -1,0 +1,34 @@
+[tools]
+rust = { version = "1.100.0", components = "rustfmt,clippy" }
+ast-grep = "0.51.3"
+cargo-deny = "0.22.0"
+
+[hooks]
+postinstall = "git config core.hooksPath .githooks"
+
+[tasks.check-fast]
+description = "Format and guard checks that finish in seconds, run by the pre-commit hook"
+run = [
+  "cargo fmt --all --check",
+  "ast-grep scan --no-ignore hidden",
+  "ast-grep test --skip-snapshot-tests",
+  "cargo run --quiet --package xtask -- forbidden-chars",
+  "cargo run --quiet --package xtask -- docs",
+  "cargo run --quiet --package xtask -- hooks",
+  "cargo run --quiet --package xtask -- readme",
+  "cargo run --quiet --package xtask -- tasks",
+  "cargo deny check licenses bans sources",
+]
+
+[tasks.check]
+description = "Fast checks first, then lint, every test, the doctests, and the docs, as every pull request runs"
+depends = ["check-fast"]
+run = [
+  "cargo clippy --workspace --all-targets -- -D warnings",
+  "cargo rustdoc --package ocrleaf -- -D warnings",
+  "cargo test --workspace",
+]
+
+[tasks.docs]
+description = "Regenerate the docs index"
+run = "cargo run --quiet --package xtask -- docs-write"

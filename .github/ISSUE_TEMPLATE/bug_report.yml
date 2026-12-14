@@ -1,0 +1,39 @@
+name: Bug report
+description: ocrleaf reads a page wrong, fails, or crashes.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report a security problem here. Follow the [security policy](https://github.com/mathbook3948/ocrleaf/security/policy) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, and what ocrleaf gave instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Attach the smallest image that shows the problem, and the code that reads it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ocrleaf version
+      description: The release, or the commit if you depend on the Git repository.
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Where the image came from
+      description: For example a scanner at 300 dpi, a phone photo, or a page rendered from a PDF.
+  - type: textarea
+    id: output
+    attributes:
+      label: Error or panic output
+      render: text

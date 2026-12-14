@@ -15,7 +15,7 @@ A page is read in stages that each hold less than the whole page in memory and d
 - Binarization uses integer arithmetic only, so the same input gives the same bits on every platform.
 - The binarized page is packed 1-bit rows of 64-bit words, where a set bit is ink.
 - Components are found from runs in one pass over the rows with 8-connectivity, and each component keeps only its box and pixel count.
-- A page that needs more components than the limit fails with an error instead of growing without bound.
+- A component label lives only while its component touches the previous row and is then reused, so memory follows the page width, specks are dropped when they close, and a page with more components than the cap hands on the largest ones instead of failing.
 - Specks are dropped, and long thin or sparse components, such as underlines, borders, and whole table grids, are split out as line art and never read as text.
 - Rules are found inside line art in the deskewed frame by counting ink along rows and columns without the ink of the text inside, and each candidate is traced on the packed page for its true extent.
 - Skew is the projection profile method: the bottom centers of glyph-sized components are projected for each candidate angle, and the sharpest profile wins, searched within 45 degrees.

@@ -7,6 +7,4 @@ pub(crate) enum StageError {
     TooLarge,
     /// A row has the wrong length, or the rows do not number the declared height.
     BadRows,
-    /// The page holds more components than the stages accept.
-    LimitExceeded,
 }

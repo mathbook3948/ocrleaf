@@ -39,20 +39,20 @@ pub(crate) fn binarize<'a>(
 }
 
 /// Runs the stages after binarization on a packed page.
-pub(crate) fn analyze_bits(bits: &BitPage, scale: Scale) -> Result<Layout, StageError> {
-    let all = components::extract(bits, MAX_COMPONENTS)?;
+pub(crate) fn analyze_bits(bits: &BitPage, scale: Scale) -> Layout {
+    let all = components::extract(bits, rules::speck_pixels(scale), MAX_COMPONENTS);
     let split = rules::split(&all, scale);
     drop(all);
     let skew = skew::estimate(&split.text, scale);
     let frame = Frame::new(skew.milli_degrees);
     let found = rules::find_rules(bits, &split.text, &split.line_art, frame, scale);
     let lines = lines::build_lines(&split.text, &found, frame, scale);
-    Ok(Layout {
+    Layout {
         scale,
         skew,
         lines,
         rules: found,
-    })
+    }
 }
 
 /// Runs every stage on a page whose rows are handed over one at a time.
@@ -61,7 +61,7 @@ pub(crate) fn analyze<'a>(
     rows: impl IntoIterator<Item = &'a [u8]>,
 ) -> Result<Layout, StageError> {
     let (bits, scale) = binarize(spec, rows)?;
-    analyze_bits(&bits, scale)
+    Ok(analyze_bits(&bits, scale))
 }
 
 #[cfg(test)]

@@ -59,7 +59,7 @@ fn grid(x: usize, y: usize) -> bool {
 #[test]
 fn finds_the_rules_of_a_grid_and_ignores_the_text_inside() {
     let bits = bits_from(520, 380, grid);
-    let all = components::extract(&bits, 1000).unwrap();
+    let all = components::extract(&bits, 0, 1000);
     let scale = scale_300(520, 380);
     let split = split(&all, scale);
     assert_eq!(split.line_art.len(), 1);
@@ -97,7 +97,7 @@ fn finds_a_rule_in_a_tilted_frame() {
         let line = y as isize - slope(x);
         (50..53).contains(&line) && x > 20 && x < 560
     });
-    let all = components::extract(&bits, 1000).unwrap();
+    let all = components::extract(&bits, 0, 1000);
     let scale = scale_300(600, 200);
     let split = split(&all, scale);
     assert_eq!(split.line_art.len(), 1);
@@ -113,7 +113,7 @@ fn text_only_pages_have_no_rules() {
     let bits = bits_from(200, 100, |x, y| {
         (20..60).contains(&x) && (20..60).contains(&y)
     });
-    let all = components::extract(&bits, 100).unwrap();
+    let all = components::extract(&bits, 0, 100);
     let scale = scale_300(200, 100);
     let split = split(&all, scale);
     assert!(find_rules(&bits, &split.text, &split.line_art, Frame::new(0), scale).is_empty());

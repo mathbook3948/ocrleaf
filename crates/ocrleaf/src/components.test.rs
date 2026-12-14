@@ -1,8 +1,9 @@
 use super::*;
+use crate::ALLOCATOR;
 use crate::testkit::bits_from;
 
 fn find(width: usize, height: usize, ink: impl Fn(usize, usize) -> bool) -> Vec<Component> {
-    let mut found = extract(&bits_from(width, height, ink), MAX_COMPONENTS).unwrap();
+    let mut found = extract(&bits_from(width, height, ink), 0, MAX_COMPONENTS);
     found.sort_by_key(|c| (c.y0, c.x0));
     found
 }
@@ -74,18 +75,41 @@ fn runs_across_word_boundaries() {
 #[test]
 fn an_empty_page_has_no_components() {
     assert!(find(70, 70, |_, _| false).is_empty());
-    assert!(
-        extract(&bits_from(1, 1, |_, _| false), 10)
-            .unwrap()
-            .is_empty()
-    );
+    assert!(extract(&bits_from(1, 1, |_, _| false), 0, 10).is_empty());
 }
 
 #[test]
-fn too_many_components_is_an_error() {
-    let bits = bits_from(100, 100, |x, y| x % 2 == 0 && y % 2 == 0);
-    assert_eq!(extract(&bits, 100), Err(StageError::LimitExceeded));
-    assert_eq!(extract(&bits, 2500).unwrap().len(), 2500);
+fn more_components_than_the_cap_keep_the_largest() {
+    let bits = bits_from(100, 100, |x, y| {
+        (x % 6 < 2 && y % 6 < 2) || (x % 6 == 3 && y % 6 == 3)
+    });
+    assert_eq!(extract(&bits, 0, 2500).len(), 289 + 289);
+    let some = extract(&bits, 0, 289);
+    assert_eq!(some.len(), 289);
+    assert!(some.iter().all(|c| c.pixels == 4));
+}
+
+#[test]
+fn specks_are_dropped_when_they_close() {
+    let bits = bits_from(100, 40, |x, y| {
+        ((10..20).contains(&x) && (5..15).contains(&y)) || (x == 50 && y == 20)
+    });
+    assert_eq!(extract(&bits, 0, 10).len(), 2);
+    let found = extract(&bits, 2, 10);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].pixels, 100);
+}
+
+#[test]
+fn memory_follows_the_live_components_and_not_all_of_them() {
+    let bits = bits_from(400, 4000, |x, y| x % 4 < 2 && y % 4 < 2);
+    let baseline = ALLOCATOR.thread_current();
+    ALLOCATOR.reset_thread_peak();
+    let found = extract(&bits, 5, MAX_COMPONENTS);
+    let peak = ALLOCATOR.thread_peak() - baseline;
+    assert!(found.is_empty());
+    assert!(peak < 64 << 10, "peak {peak}");
+    assert_eq!(extract(&bits, 0, MAX_COMPONENTS).len(), 100 * 1000);
 }
 
 #[test]

@@ -34,14 +34,18 @@ const SPARSE_PERCENT: u64 = 12;
 const HUGE_SIDE: u32 = 450;
 const RULE_LENGTH: u32 = 60;
 
+/// The fewest ink pixels a component needs to be more than a speck of dust.
+pub(crate) fn speck_pixels(scale: Scale) -> u32 {
+    (MIN_PIXELS_AT_TARGET_SQUARED * u64::from(scale.dpi) * u64::from(scale.dpi) / 90_000).max(3)
+        as u32
+}
+
 /// Sorts components into text candidates and line art. Specks smaller than a period and blobs
 /// larger than a glyph can be are dropped. A component is line art when it is long and thin, like
 /// an underline or one border, or long and mostly empty, like a whole table grid whose cells hold
 /// their text in components of their own.
 pub(crate) fn split(components: &[Component], scale: Scale) -> Split {
-    let min_pixels = (MIN_PIXELS_AT_TARGET_SQUARED * u64::from(scale.dpi) * u64::from(scale.dpi)
-        / 90_000)
-        .max(3);
+    let min_pixels = u64::from(speck_pixels(scale));
     let thin_length = scale.pixels(THIN_LENGTH);
     let sparse_length = scale.pixels(SPARSE_LENGTH);
     let huge = scale.pixels(HUGE_SIDE);

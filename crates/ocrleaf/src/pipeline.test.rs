@@ -112,7 +112,7 @@ fn predicted_order_follows_truth(page: &Page, lines: &[Line]) -> bool {
 fn measure(case: &EvalCase) -> Measured {
     let page = built(case);
     let (bits, scale) = binarize(spec_of(&page.image, dpi_of(case)), rows_of(&page.image)).unwrap();
-    let layout = analyze_bits(&bits, scale).unwrap();
+    let layout = analyze_bits(&bits, scale);
     let predicted: Vec<Rect> = layout.lines.iter().map(corpus_rect).collect();
     let direct = scale.width == page.image.width && scale.height == page.image.height;
     Measured {
@@ -420,15 +420,62 @@ fn an_all_white_page_has_no_lines() {
 }
 
 #[test]
-fn a_noise_page_is_refused_or_read_as_whatever_it_is() {
+fn a_noise_page_is_read_as_whatever_it_is() {
     let mut rng = SplitMix64::new(7);
     let mut image = GrayImage::filled(2480, 3508, 255);
     for pixel in &mut image.pixels {
         *pixel = rng.below(256) as u8;
     }
-    match assert_survives(&image, 300) {
-        Ok(_) | Err(StageError::LimitExceeded) => {}
-        Err(other) => panic!("{other:?}"),
+    assert_survives(&image, 300).unwrap();
+}
+
+const BAYER: [[u32; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+
+fn dithered(
+    clean: &GrayImage,
+    left: usize,
+    top: usize,
+    side: usize,
+    level: u32,
+    seed: u64,
+) -> GrayImage {
+    let mut image = clean.clone();
+    let mut rng = SplitMix64::new(seed);
+    for y in top..top + side {
+        for x in left..left + side {
+            let ink = if seed == 0 {
+                BAYER[y % 4][x % 4] < level
+            } else {
+                rng.below(16) < level
+            };
+            image.set(x, y, if ink { 0 } else { 255 });
+        }
+    }
+    image
+}
+
+#[test]
+fn a_dithered_photo_on_a_text_page_costs_no_text_line() {
+    let case = corpus::cases()
+        .into_iter()
+        .find(|case| case.name() == "en-dense/clean")
+        .unwrap();
+    let page = built(&case);
+    assert!(page.truth.lines.iter().all(|line| line.rect.y1 < 2300.0));
+    for (name, level, seed) in [
+        ("ordered", 4, 0),
+        ("ordered dark", 10, 0),
+        ("random", 8, 5),
+        ("random light", 3, 9),
+    ] {
+        let image = dithered(&page.image, 740, 2300, 1000, level, seed);
+        let (peak, result) = heap_of_pipeline(&image, 300);
+        let layout = result.unwrap();
+        let predicted: Vec<Rect> = layout.lines.iter().map(corpus_rect).collect();
+        let recall = line_recall(&page.truth.rects(), &predicted);
+        println!("dither {name:13} recall {recall:.3} peak {peak} bytes");
+        assert!(recall >= 0.97, "{name}: recall {recall}");
+        assert!(peak <= PIPELINE_HEAP_BUDGET, "{name}: peak {peak}");
     }
 }
 

@@ -1,9 +1,11 @@
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
 use crate::bitmap::BitPage;
-use crate::error::StageError;
 use crate::work;
 
-/// The most components, counted as run labels, that one page may produce.
-pub(crate) const MAX_COMPONENTS: usize = 200_000;
+/// The most components that one page hands on, the largest ones when it holds more.
+pub(crate) const MAX_COMPONENTS: usize = 100_000;
 
 /// One 8-connected group of ink pixels, kept as its box and pixel count only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,12 +83,114 @@ fn find(parent: &mut [u32], mut label: u32) -> u32 {
     label
 }
 
+type Rank = Reverse<(u32, u32, u32, u32, u32)>;
+
+struct Sweep {
+    parent: Vec<u32>,
+    stats: Vec<Component>,
+    stamp: Vec<u32>,
+    free: Vec<u32>,
+    live: Vec<u32>,
+    next: Vec<u32>,
+    kept: BinaryHeap<Rank>,
+    min_pixels: u32,
+    keep: usize,
+}
+
+impl Sweep {
+    fn open(&mut self, run: &Run, y: u32) -> u32 {
+        let fresh = Component {
+            x0: run.x0,
+            y0: y,
+            x1: run.x1,
+            y1: y + 1,
+            pixels: 0,
+        };
+        match self.free.pop() {
+            Some(slot) => {
+                self.parent[slot as usize] = slot;
+                self.stats[slot as usize] = fresh;
+                self.stamp[slot as usize] = 0;
+                slot
+            }
+            None => {
+                let slot = self.parent.len() as u32;
+                self.parent.push(slot);
+                self.stats.push(fresh);
+                self.stamp.push(0);
+                slot
+            }
+        }
+    }
+
+    fn join(&mut self, first: u32, second: u32) -> u32 {
+        let (low, high) = (first.min(second), first.max(second));
+        self.parent[high as usize] = low;
+        let absorbed = self.stats[high as usize];
+        let target = &mut self.stats[low as usize];
+        target.x0 = target.x0.min(absorbed.x0);
+        target.y0 = target.y0.min(absorbed.y0);
+        target.x1 = target.x1.max(absorbed.x1);
+        target.y1 = target.y1.max(absorbed.y1);
+        target.pixels += absorbed.pixels;
+        low
+    }
+
+    fn close(&mut self, slot: u32) {
+        let done = self.stats[slot as usize];
+        self.free.push(slot);
+        if done.pixels < self.min_pixels || self.keep == 0 {
+            return;
+        }
+        let entry = Reverse((done.pixels, done.y0, done.x0, done.y1, done.x1));
+        if self.kept.len() < self.keep {
+            self.kept.push(entry);
+        } else if self.kept.peek().is_some_and(|smallest| entry < *smallest) {
+            self.kept.pop();
+            self.kept.push(entry);
+        }
+    }
+
+    fn end_row(&mut self, row: u32, current: &mut [Run]) {
+        work::add((self.live.len() + current.len()) as u64);
+        self.next.clear();
+        for run in current.iter_mut() {
+            run.label = find(&mut self.parent, run.label);
+            if self.stamp[run.label as usize] != row + 1 {
+                self.stamp[run.label as usize] = row + 1;
+                self.next.push(run.label);
+            }
+        }
+        for index in 0..self.live.len() {
+            let slot = self.live[index];
+            if self.parent[slot as usize] != slot {
+                self.free.push(slot);
+            } else if self.stamp[slot as usize] != row + 1 {
+                self.close(slot);
+            }
+        }
+        std::mem::swap(&mut self.live, &mut self.next);
+    }
+}
+
 /// Finds the 8-connected components of the ink in one pass over the rows, merging the runs of a
-/// row with the runs of the row above through a union-find over run labels. It returns an error
-/// as soon as more than `limit` labels are needed.
-pub(crate) fn extract(bits: &BitPage, limit: usize) -> Result<Vec<Component>, StageError> {
-    let mut parent: Vec<u32> = Vec::new();
-    let mut stats: Vec<Component> = Vec::new();
+/// row with the runs of the row above through a union-find over run labels. A label lives only
+/// while its component touches the previous row and is then reused, so the memory follows the
+/// width of the page and not the number of components. A closed component smaller than
+/// `min_pixels` is dropped at once, and of the rest only the `keep` largest are returned, sorted
+/// by position, so that a page full of noise yields what it can instead of failing.
+pub(crate) fn extract(bits: &BitPage, min_pixels: u32, keep: usize) -> Vec<Component> {
+    let mut sweep = Sweep {
+        parent: Vec::new(),
+        stats: Vec::new(),
+        stamp: Vec::new(),
+        free: Vec::new(),
+        live: Vec::new(),
+        next: Vec::new(),
+        kept: BinaryHeap::new(),
+        min_pixels,
+        keep,
+    };
     let mut previous: Vec<Run> = Vec::new();
     let mut current: Vec<Run> = Vec::new();
     for y in 0..bits.rows() {
@@ -101,22 +205,13 @@ pub(crate) fn extract(bits: &BitPage, limit: usize) -> Result<Vec<Component>, St
             let mut scan = cursor;
             let mut root: Option<u32> = None;
             while scan < previous.len() && previous[scan].x0 <= run.x1 {
-                let other = find(&mut parent, previous[scan].label);
+                let other = find(&mut sweep.parent, previous[scan].label);
                 root = Some(match root {
                     None => other,
                     Some(kept) if kept == other => kept,
                     Some(kept) => {
                         work::add(1);
-                        let (low, high) = (kept.min(other), kept.max(other));
-                        parent[high as usize] = low;
-                        let absorbed = stats[high as usize];
-                        let target = &mut stats[low as usize];
-                        target.x0 = target.x0.min(absorbed.x0);
-                        target.y0 = target.y0.min(absorbed.y0);
-                        target.x1 = target.x1.max(absorbed.x1);
-                        target.y1 = target.y1.max(absorbed.y1);
-                        target.pixels += absorbed.pixels;
-                        low
+                        sweep.join(kept, other)
                     }
                 });
                 scan += 1;
@@ -124,38 +219,35 @@ pub(crate) fn extract(bits: &BitPage, limit: usize) -> Result<Vec<Component>, St
             cursor = scan.saturating_sub(1).max(cursor);
             let label = match root {
                 Some(label) => label,
-                None => {
-                    if parent.len() >= limit {
-                        return Err(StageError::LimitExceeded);
-                    }
-                    let label = parent.len() as u32;
-                    parent.push(label);
-                    stats.push(Component {
-                        x0: run.x0,
-                        y0: y as u32,
-                        x1: run.x1,
-                        y1: y as u32 + 1,
-                        pixels: 0,
-                    });
-                    label
-                }
+                None => sweep.open(run, y as u32),
             };
-            let target = &mut stats[label as usize];
+            let target = &mut sweep.stats[label as usize];
             target.x0 = target.x0.min(run.x0);
             target.x1 = target.x1.max(run.x1);
             target.y1 = y as u32 + 1;
             target.pixels += run.x1 - run.x0;
             run.label = label;
         }
+        sweep.end_row(y as u32, &mut current);
         std::mem::swap(&mut previous, &mut current);
     }
-    work::add(parent.len() as u64);
-    Ok(stats
+    for index in 0..sweep.live.len() {
+        work::add(1);
+        sweep.close(sweep.live[index]);
+    }
+    let mut found: Vec<Component> = sweep
+        .kept
         .into_iter()
-        .enumerate()
-        .filter(|&(label, _)| parent[label] == label as u32)
-        .map(|(_, component)| component)
-        .collect())
+        .map(|Reverse((pixels, y0, x0, y1, x1))| Component {
+            x0,
+            y0,
+            x1,
+            y1,
+            pixels,
+        })
+        .collect();
+    found.sort_by_key(|c| (c.y0, c.x0, c.y1, c.x1));
+    found
 }
 
 #[cfg(test)]

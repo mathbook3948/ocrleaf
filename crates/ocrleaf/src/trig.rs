@@ -1,0 +1,72 @@
+const PI_Q30: i64 = 3_373_259_426;
+const ONE_Q30: i64 = 1 << 30;
+
+/// The sine and cosine of an angle in thousandths of a degree, from -90000 to 90000, in Q16
+/// fixed point, where 65536 is one. They come from a Taylor series in integer arithmetic only,
+/// so every platform gets the same bits.
+pub(crate) fn sin_cos_q16(milli_degrees: i32) -> (i32, i32) {
+    let negative = milli_degrees < 0;
+    let angle = i64::from(milli_degrees.unsigned_abs().min(90_000));
+    let x = angle * PI_Q30 / 180_000;
+    let square = (x * x) >> 30;
+    let mut sin = x;
+    let mut sin_term = x;
+    let mut cos = ONE_Q30;
+    let mut cos_term = ONE_Q30;
+    for n in 1..=9i64 {
+        cos_term = -((cos_term * square) >> 30) / ((2 * n - 1) * (2 * n));
+        cos += cos_term;
+        sin_term = -((sin_term * square) >> 30) / ((2 * n) * (2 * n + 1));
+        sin += sin_term;
+    }
+    let to_q16 = |value: i64| ((value + (1 << 13)) >> 14) as i32;
+    let sin = to_q16(sin);
+    (if negative { -sin } else { sin }, to_q16(cos))
+}
+
+/// The turn that takes the image frame to the frame whose horizontal axis follows the text.
+///
+/// The angle is the direction of a text baseline measured on screen, with y growing downward, so
+/// a positive angle means the baseline runs down to the right. That is the clockwise turn the
+/// corpus applies for a positive `Rotate`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Frame {
+    pub(crate) milli_degrees: i32,
+    sin: i32,
+    cos: i32,
+}
+
+impl Frame {
+    pub(crate) fn new(milli_degrees: i32) -> Self {
+        let (sin, cos) = sin_cos_q16(milli_degrees);
+        Self {
+            milli_degrees,
+            sin,
+            cos,
+        }
+    }
+
+    pub(crate) fn sin_q16(&self) -> i32 {
+        self.sin
+    }
+
+    pub(crate) fn cos_q16(&self) -> i32 {
+        self.cos
+    }
+
+    /// Image coordinates to the deskewed frame, where text lines run along the first axis.
+    pub(crate) fn to_frame(self, x: f32, y: f32) -> (f32, f32) {
+        let (sin, cos) = (self.sin as f32 / 65536.0, self.cos as f32 / 65536.0);
+        (x * cos + y * sin, y * cos - x * sin)
+    }
+
+    /// Deskewed frame coordinates back to image coordinates.
+    pub(crate) fn to_image(self, x: f32, y: f32) -> (f32, f32) {
+        let (sin, cos) = (self.sin as f32 / 65536.0, self.cos as f32 / 65536.0);
+        (x * cos - y * sin, x * sin + y * cos)
+    }
+}
+
+#[cfg(test)]
+#[path = "trig.test.rs"]
+mod tests;

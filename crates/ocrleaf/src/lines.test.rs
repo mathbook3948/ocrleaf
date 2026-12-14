@@ -1,0 +1,184 @@
+use super::*;
+use crate::testkit::component;
+use crate::testkit::scale_300;
+
+fn word(x: u32, y: u32, glyphs: u32) -> Vec<Component> {
+    (0..glyphs)
+        .map(|index| component(x + index * 46, y, x + index * 46 + 40, y + 44))
+        .collect()
+}
+
+fn build(parts: &[Component], rules: &[Rule]) -> Vec<Line> {
+    build_lines(parts, rules, Frame::new(0), scale_300(2480, 3508))
+}
+
+fn horizontal_extent(lines: &[Line]) -> Vec<(u32, u32)> {
+    lines
+        .iter()
+        .map(|l| (l.bounds.x0.round() as u32, l.bounds.x1.round() as u32))
+        .collect()
+}
+
+#[test]
+fn glyphs_and_a_word_space_make_one_line() {
+    let mut parts = word(240, 400, 6);
+    parts.extend(word(240 + 6 * 46 + 22, 400, 5));
+    let lines = build(&parts, &[]);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(
+        horizontal_extent(&lines),
+        vec![(240, 240 + 11 * 46 + 22 - 6)]
+    );
+}
+
+#[test]
+fn pieces_of_one_syllable_stay_together() {
+    let mut parts = vec![
+        component(300, 400, 330, 420),
+        component(300, 425, 330, 444),
+        component(334, 400, 340, 444),
+    ];
+    parts.extend(word(380, 400, 4));
+    let lines = build(&parts, &[]);
+    assert_eq!(lines.len(), 1);
+}
+
+#[test]
+fn lines_stack_without_merging() {
+    let mut parts = Vec::new();
+    for row in 0..5 {
+        parts.extend(word(240, 400 + row * 70, 12));
+    }
+    let lines = build(&parts, &[]);
+    assert_eq!(lines.len(), 5);
+    assert!(
+        lines
+            .windows(2)
+            .all(|pair| pair[0].bounds.y0 < pair[1].bounds.y0)
+    );
+}
+
+#[test]
+fn a_wide_gap_splits_a_line_and_the_left_column_reads_first() {
+    let mut parts = Vec::new();
+    for row in 0..4 {
+        parts.extend(word(240, 400 + row * 70, 10));
+        parts.extend(word(1300, 400 + row * 70, 10));
+    }
+    let lines = build(&parts, &[]);
+    assert_eq!(lines.len(), 8);
+    let lefts: Vec<u32> = lines.iter().map(|l| l.bounds.x0.round() as u32).collect();
+    assert_eq!(lefts, vec![240, 240, 240, 240, 1300, 1300, 1300, 1300]);
+}
+
+#[test]
+fn a_vertical_rule_splits_a_line_that_the_gap_alone_would_join() {
+    let mut parts = word(240, 400, 4);
+    parts.extend(word(240 + 4 * 46 + 30, 400, 4));
+    let joined = build(&parts, &[]);
+    assert_eq!(joined.len(), 1);
+    let rule = Rule {
+        horizontal: false,
+        position: 240 + 4 * 46 + 12,
+        start: 380,
+        end: 460,
+    };
+    assert_eq!(build(&parts, &[rule]).len(), 2);
+    let elsewhere = Rule {
+        start: 600,
+        end: 700,
+        ..rule
+    };
+    assert_eq!(build(&parts, &[elsewhere]).len(), 1);
+}
+
+#[test]
+fn a_table_reads_row_by_row_because_rules_cross_its_column_gaps() {
+    let mut parts = Vec::new();
+    for row in 0..3 {
+        for column in 0..3 {
+            parts.extend(word(250 + column * 700, 420 + row * 90, 3));
+        }
+    }
+    let rules: Vec<Rule> = (0..4)
+        .map(|row| Rule {
+            horizontal: true,
+            position: 400 + row * 90,
+            start: 235,
+            end: 2300,
+        })
+        .collect();
+    let lines = build(&parts, &rules);
+    assert_eq!(lines.len(), 9);
+    let order: Vec<(u32, u32)> = lines
+        .iter()
+        .map(|l| {
+            (
+                l.bounds.y0.round() as u32 / 90,
+                l.bounds.x0.round() as u32 / 700,
+            )
+        })
+        .collect();
+    let expected: Vec<(u32, u32)> = (0..3)
+        .flat_map(|row| (0..3).map(move |column| (row + 4, column)))
+        .collect();
+    assert_eq!(order, expected);
+}
+
+#[test]
+fn a_title_reads_before_two_columns() {
+    let mut parts = word(240, 240, 12);
+    for row in 0..6 {
+        parts.extend(word(240, 400 + row * 70, 10));
+        parts.extend(word(1300, 400 + row * 70, 10));
+    }
+    let lines = build(&parts, &[]);
+    assert_eq!(lines.len(), 13);
+    assert!(lines[0].bounds.y1 < 300.0);
+    assert!(lines[1..7].iter().all(|l| l.bounds.x0 < 300.0));
+    assert!(lines[7..].iter().all(|l| l.bounds.x0 > 1200.0));
+}
+
+#[test]
+fn bounds_are_scaled_back_to_input_pixels() {
+    let scale = Scale {
+        input_width: 1240,
+        input_height: 1754,
+        ..scale_300(2480, 3508)
+    };
+    let parts = word(240, 400, 6);
+    let lines = build_lines(&parts, &[], Frame::new(0), scale);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].bounds.x0.round(), 120.0);
+    assert_eq!(lines[0].bounds.y0.round(), 200.0);
+    assert_eq!(lines[0].frame_box.x0.round(), 240.0);
+}
+
+#[test]
+fn a_tilted_line_is_boxed_by_its_turned_back_corners() {
+    let degrees = 10.0f64;
+    let (sin, cos) = (degrees.to_radians().sin(), degrees.to_radians().cos());
+    let parts: Vec<Component> = (0..12)
+        .map(|index| {
+            let (x, y) = (500.0 + f64::from(index) * 46.0 + 20.0, 600.0 + 22.0);
+            let (rx, ry) = (x * cos - y * sin + 400.0, x * sin + y * cos);
+            let half = (20.0 * (cos + sin), 22.0 * (cos + sin));
+            component(
+                (rx - half.0) as u32,
+                (ry - half.1) as u32,
+                (rx + half.0) as u32,
+                (ry + half.1) as u32,
+            )
+        })
+        .collect();
+    let lines = build_lines(&parts, &[], Frame::new(10_000), scale_300(2480, 3508));
+    assert_eq!(lines.len(), 1);
+    let line = lines[0];
+    assert!((line.frame_box.height() - 44.0).abs() < 8.0);
+    assert!(line.bounds.y1 - line.bounds.y0 > 100.0);
+}
+
+#[test]
+fn no_components_no_lines() {
+    assert!(build(&[], &[]).is_empty());
+}

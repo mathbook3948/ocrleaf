@@ -1,0 +1,53 @@
+use corpus::{PAGES, Page, cases, char_error_rate, line_recall, pages_dir, word_accuracy};
+
+fn load(name: &str) -> Page {
+    let case = cases().into_iter().find(|case| case.page == name).unwrap();
+    case.load_clean(&pages_dir()).unwrap()
+}
+
+#[test]
+fn every_case_builds_with_boxes_inside_the_image() {
+    for page in PAGES {
+        let clean = load(page);
+        assert!(!clean.truth.lines.is_empty(), "{page} has no truth");
+        for case in cases().into_iter().filter(|case| case.page == page) {
+            let built = case.build(&clean);
+            let (width, height) = (built.image.width as f32, built.image.height as f32);
+            assert_eq!(built.truth.lines.len(), clean.truth.lines.len());
+            for line in &built.truth.lines {
+                let rect = line.rect;
+                assert!(
+                    rect.x0 >= 0.0 && rect.y0 >= 0.0 && rect.x1 <= width && rect.y1 <= height,
+                    "{} has a box outside the image",
+                    case.name()
+                );
+                assert!(rect.area() > 0.0, "{} has an empty box", case.name());
+            }
+        }
+    }
+}
+
+#[test]
+fn truth_scores_perfectly_against_itself() {
+    for page in PAGES {
+        let truth = load(page).truth;
+        let text = truth.text();
+        assert_eq!(char_error_rate(&text, &text), 0.0);
+        assert_eq!(word_accuracy(&text, &text), 1.0);
+        assert_eq!(line_recall(&truth.rects(), &truth.rects()), 1.0);
+    }
+}
+
+#[test]
+fn clean_pages_hold_ink_where_the_truth_says() {
+    for page in PAGES {
+        let clean = load(page);
+        for line in &clean.truth.lines {
+            let rect = line.rect;
+            let dark = (rect.y0 as usize..rect.y1 as usize)
+                .flat_map(|y| (rect.x0 as usize..rect.x1 as usize).map(move |x| (x, y)))
+                .any(|(x, y)| clean.image.get(x, y) < 128);
+            assert!(dark, "{page}: no ink in {:?}", line.text);
+        }
+    }
+}

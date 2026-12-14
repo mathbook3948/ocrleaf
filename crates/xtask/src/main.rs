@@ -1,7 +1,11 @@
 mod commits;
 mod docs;
+mod fonts;
 mod forbidden_chars;
 mod hooks;
+mod layout;
+mod page_specs;
+mod pages;
 mod readme;
 mod tasks;
 
@@ -21,11 +25,12 @@ fn main() -> ExitCode {
         "docs" => docs::check(&workspace_root),
         "docs-write" => docs::write(&workspace_root),
         "hooks" => hooks::check(&workspace_root),
+        "pages" => pages::write(&workspace_root),
         "readme" => readme::check(&workspace_root),
         "tasks" => tasks::check(&workspace_root),
         _ => {
             eprintln!(
-                "usage: xtask <commit-msg|commits|forbidden-chars|docs|docs-write|hooks|readme|tasks>"
+                "usage: xtask <commit-msg|commits|forbidden-chars|docs|docs-write|hooks|pages|readme|tasks>"
             );
             return ExitCode::from(2);
         }

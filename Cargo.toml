@@ -20,3 +20,10 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+opt-level = 2
+
+[profile.dev.package.corpus]
+opt-level = 2
+
+[profile.dev.package.xtask]
+opt-level = 2

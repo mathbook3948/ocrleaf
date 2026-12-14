@@ -32,3 +32,7 @@ run = [
 [tasks.docs]
 description = "Regenerate the docs index"
 run = "cargo run --quiet --package xtask -- docs-write"
+
+[tasks.pages]
+description = "Regenerate eval/pages from the pinned evaluation fonts, run by hand and committed"
+run = "cargo run --quiet --package xtask -- pages"

@@ -11,6 +11,36 @@ ocrleaf reads the text of page images such as office documents exported to PDF a
 
 ocrleaf is under development and has no release yet.
 
+## Usage
+
+Hand over the rows of a page one at a time, from the top, and read the text when the last row is in. A row is 8-bit gray where 0 is black and 255 is white, or packed 1-bit where a set bit is black, as a fax or JBIG2 decoder gives it. ocrleaf never holds the gray page.
+
+```rust
+let options = ocrleaf::Options::default();
+let mut reader = ocrleaf::Reader::new(width, height, Some(300), &options)?;
+for row in rows {
+    reader.push_row(row)?;
+}
+let text = reader.finish()?;
+for line in &text.lines {
+    println!("{}", line.text);
+}
+```
+
+`Text` holds:
+
+- the lines in reading order, each with its words, their boxes in pixels of your image, and a confidence from 0 to 1 for each word
+- the straight rules of the page, such as table borders and underlines, as segments in the same pixels
+- the rotation that makes the page upright and the skew of its lines
+
+`Reader::new` takes the resolution of the image in dots per inch, or `None` to read it as 300 dpi. `read_gray` reads a page that is already in one slice. `Limits` caps the memory, which is 20 MiB by default, and also the components, the work, and the pixels, and a page that passes one fails with an error instead of running on, except that a page with more components than the limit or the memory affords is read from its largest components.
+
+To try it on a file, run the example on a binary PGM image:
+
+```bash
+cargo run --release --example read_pgm -- page.pgm 300
+```
+
 ## Contributing and security
 
 Contributions are welcome. [CONTRIBUTING.md](https://github.com/mathbook3948/ocrleaf/blob/main/.github/CONTRIBUTING.md) covers setup, checks, and commit style. Design decisions are in [docs](https://github.com/mathbook3948/ocrleaf/blob/main/docs/README.md), and changes are in the [changelog](https://github.com/mathbook3948/ocrleaf/blob/main/CHANGELOG.md).

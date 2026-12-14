@@ -16,6 +16,7 @@ Document readers meet pages that hold only a picture of their text, such as scan
 - Reading a page never takes more than 20 MB of peak memory, which tests enforce.
 - Work grows linearly with the size of the image, which tests check by counting work, not by timing.
 - The public API holds only what reading a page needs: the input image, the options with the limits, the text output, and the error with its kind.
+- The input arrives row by row, as 8-bit gray or packed 1-bit, so that no caller needs to hold a whole gray page, and the output has lines with words, boxes, and confidences, the rules, and the rotation and skew of the page.
 - Well-known, widely used crates may be used where they fit, under licenses compatible with MIT OR Apache-2.0.
 - All code is written fresh for ocrleaf, and other OCR engines and papers serve only to understand the methods.
 - No GPL or AGPL code is read at all, and such projects inform the design only through their documentation and behavior.

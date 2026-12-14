@@ -186,6 +186,7 @@ impl<'a> Bigrams<'a> {
         u32::from(self.unigrams[second as usize]) + u32::from(self.backoffs[first as usize])
     }
 
+    #[cfg(any(test, feature = "build"))]
     /// The cost of a token without any context.
     pub fn unigram_cost(&self, token: u32) -> u32 {
         u32::from(self.unigrams[token.min(self.space()) as usize])

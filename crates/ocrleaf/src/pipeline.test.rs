@@ -13,6 +13,7 @@ use corpus::skew_error;
 
 use super::*;
 use crate::ALLOCATOR;
+use crate::testkit::dithered;
 use crate::work;
 
 const SKEW_TOLERANCE: f32 = 0.2;
@@ -427,31 +428,6 @@ fn a_noise_page_is_read_as_whatever_it_is() {
         *pixel = rng.below(256) as u8;
     }
     assert_survives(&image, 300).unwrap();
-}
-
-const BAYER: [[u32; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-
-fn dithered(
-    clean: &GrayImage,
-    left: usize,
-    top: usize,
-    side: usize,
-    level: u32,
-    seed: u64,
-) -> GrayImage {
-    let mut image = clean.clone();
-    let mut rng = SplitMix64::new(seed);
-    for y in top..top + side {
-        for x in left..left + side {
-            let ink = if seed == 0 {
-                BAYER[y % 4][x % 4] < level
-            } else {
-                rng.below(16) < level
-            };
-            image.set(x, y, if ink { 0 } else { 255 });
-        }
-    }
-    image
 }
 
 #[test]

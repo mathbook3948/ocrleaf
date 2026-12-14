@@ -27,7 +27,8 @@ Later changes to the engine need the same pages and the same scores to be compar
 - Page text is scored as the character error rate and the word accuracy of the lines in reading order joined by newlines against the output, with the language model on and off.
 - The page text floors gate the held-out pages and guard the tuning pages as a regression check, and they sit one to two points from the measured rates.
 - The weights of the page decoder are chosen on pages laid out in the held-out template fonts from text written fresh for the purpose, never on an evaluation page, and that text and the evaluation page text are both written fresh and share no source with the language model corpus.
-- Peak heap is measured by a counting allocator in a test of the engine crate, and the 20 MB bound is asserted there for the whole engine, from the first row to the last line of text.
+- Peak heap is measured by a counting allocator in tests of the engine crate, and the 20 MB bound is asserted through the public API, from the first row to the last line of text, in unit tests and in an integration test.
+- The held-out error ceilings are asserted through the public API, since that is what callers read.
 - The counting allocator lives in the only crate that denies instead of forbids unsafe code, and its unsafe surface only delegates to the system allocator.
 
 ## Open

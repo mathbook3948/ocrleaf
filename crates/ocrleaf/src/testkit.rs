@@ -1,3 +1,6 @@
+use corpus::GrayImage;
+use corpus::SplitMix64;
+
 use crate::bitmap::BitPage;
 use crate::components::Component;
 use crate::input::Scale;
@@ -39,4 +42,82 @@ pub(crate) fn scale_300(width: usize, height: usize) -> Scale {
         height,
         dpi: 300,
     }
+}
+
+pub(crate) fn dots(width: usize, height: usize, side: usize, step: usize) -> GrayImage {
+    let mut image = GrayImage::filled(width, height, 255);
+    for top in (step..height - step).step_by(step) {
+        for left in (step..width - step).step_by(step) {
+            for y in top..top + side {
+                for x in left..left + side {
+                    image.set(x, y, 0);
+                }
+            }
+        }
+    }
+    image
+}
+
+pub(crate) fn dotted_rows(
+    width: usize,
+    height: usize,
+    pitch: usize,
+    side: usize,
+    step: usize,
+) -> GrayImage {
+    let mut image = GrayImage::filled(width, height, 255);
+    for top in (pitch..height - pitch).step_by(pitch) {
+        for left in (step..width - step).step_by(step) {
+            for y in top..top + side {
+                for x in left..left + side {
+                    image.set(x, y, 0);
+                }
+            }
+        }
+    }
+    image
+}
+
+const BAYER: [[u32; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+
+pub(crate) fn dithered(
+    clean: &GrayImage,
+    left: usize,
+    top: usize,
+    side: usize,
+    level: u32,
+    seed: u64,
+) -> GrayImage {
+    let mut image = clean.clone();
+    let mut rng = SplitMix64::new(seed);
+    for y in top..top + side {
+        for x in left..left + side {
+            let ink = if seed == 0 {
+                BAYER[y % 4][x % 4] < level
+            } else {
+                rng.below(16) < level
+            };
+            image.set(x, y, if ink { 0 } else { 255 });
+        }
+    }
+    image
+}
+
+pub(crate) fn dense_stripe_page(
+    width: usize,
+    height: usize,
+    bar: usize,
+    ink: usize,
+    gap: usize,
+) -> GrayImage {
+    let mut image = GrayImage::filled(width, height, 255);
+    let top = height / 2 - bar / 2;
+    for y in top..top + bar {
+        for x in 0..width {
+            if x % (ink + gap) < ink {
+                image.set(x, y, 0);
+            }
+        }
+    }
+    image
 }

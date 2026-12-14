@@ -1,16 +1,21 @@
 use crate::bigram_file::BigramError;
 use crate::bigram_file::Bigrams;
 use crate::bitmap::BitPage;
+use crate::budget::Exceeded;
+use crate::budget::Governor;
+use crate::components::MAX_COMPONENTS;
 use crate::decode;
 use crate::decode::Linker;
 use crate::decode::Reading;
 use crate::decode::Scored;
 use crate::decode::Weights;
 use crate::error::StageError;
+#[cfg(test)]
 use crate::input::PageSpec;
 use crate::input::Scale;
 use crate::lattice;
 use crate::lattice::Edge;
+use crate::lines;
 use crate::lines::Line;
 use crate::pipeline;
 use crate::pipeline::Layout;
@@ -19,16 +24,19 @@ use crate::recognizer::OUTPUT;
 use crate::recognizer::Ranked;
 use crate::recognizer::Recognition;
 use crate::recognizer::Recognizer;
+use crate::rules;
 use crate::rules::Split;
 use crate::shapes::FloatBox;
 use crate::template_file::TemplateError;
+use crate::text;
+use crate::text::Text;
 use crate::trig::Frame;
 
 const EMBEDDED: &[u8] = include_bytes!("../data/bigram.bin");
-const MAX_PAGE_EDGES: usize = 40_000;
+pub(crate) const MAX_PAGE_EDGES: usize = 40_000;
 const MAX_PAGE_PRIMITIVES: usize = 4 * MAX_PAGE_EDGES;
 const LINE_EDGES_PER_PRIMITIVE: usize = 4;
-const WINDOW: usize = 512;
+pub(crate) const WINDOW: usize = 512;
 const OVERLAP: usize = 64;
 const ORIENTATION_LINES: usize = 6;
 const ORIENTATION_GLYPHS: usize = 5;
@@ -44,6 +52,14 @@ pub(crate) enum ReadError {
     Templates(TemplateError),
     /// The embedded bigram table is damaged.
     Bigrams(BigramError),
+    /// The page needs more than a limit allows.
+    Limit(Exceeded),
+}
+
+impl From<Exceeded> for ReadError {
+    fn from(exceeded: Exceeded) -> Self {
+        Self::Limit(exceeded)
+    }
 }
 
 impl From<StageError> for ReadError {
@@ -57,6 +73,8 @@ impl From<StageError> for ReadError {
 pub(crate) struct ReadOptions {
     pub(crate) language_model: bool,
     pub(crate) orientation: bool,
+    pub(crate) min_permille: u16,
+    pub(crate) max_components: usize,
 }
 
 impl Default for ReadOptions {
@@ -64,20 +82,40 @@ impl Default for ReadOptions {
         Self {
             language_model: true,
             orientation: true,
+            min_permille: 0,
+            max_components: MAX_COMPONENTS,
         }
     }
 }
 
-/// One line of text and the box that holds it in input pixels.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ReadLine {
-    pub(crate) text: String,
-    pub(crate) bounds: FloatBox,
-}
+/// The bytes the recognizer and the language model hold besides the embedded tables.
+pub(crate) const ENGINE_BYTES: usize = 128 << 10;
+/// An upper bound on the bytes one text component costs through the component, skew, line, and
+/// orientation stages together.
+pub(crate) const COMPONENT_BYTES: usize = 232;
+/// An upper bound on the bytes of the component sweep for each column of the page.
+pub(crate) const SWEEP_COLUMN_BYTES: usize = 96;
+/// An upper bound on the bytes one primitive costs while its window is decoded.
+pub(crate) const PRIMITIVE_BYTES: usize = 256;
+/// An upper bound on the bytes one primitive costs for as long as its line is read, which is the
+/// primitive itself and the part that cut it.
+pub(crate) const LINE_PRIMITIVE_BYTES: usize = 64;
+/// An upper bound on the bytes of the glyphs a chunk of a line read by shape holds.
+pub(crate) const SHAPE_CHUNK_BYTES: usize =
+    WINDOW * (size_of::<lattice::Edge>() + 2 * size_of::<Recognition>());
+/// An upper bound on the bytes one edge of a line costs, through its recognition, its ranking,
+/// and the steps the beam search keeps.
+pub(crate) const EDGE_BYTES: usize = 2 * size_of::<lattice::Edge>()
+    + size_of::<Scored>()
+    + 2 * decode::STEPS_PER_EDGE * decode::STEP_BYTES;
+/// An upper bound on the bytes of the work arrays of one line for each of its columns.
+pub(crate) const COLUMN_BYTES: usize = 3 * size_of::<i32>() + 4;
+/// An upper bound on the bytes a line holds besides what grows with its columns and edges.
+pub(crate) const LINE_BYTES: usize = 16 << 10;
 
 /// The recognizer and the language model, with the work areas allocated once.
 #[derive(Debug)]
-pub(crate) struct Reader<'a> {
+pub(crate) struct Engine<'a> {
     pub(crate) recognizer: Recognizer<'a>,
     pub(crate) bigrams: Bigrams<'a>,
     pub(crate) params: crate::bigram_file::DecodeParams,
@@ -109,24 +147,37 @@ impl PageBudget {
     }
 }
 
+/// The packed page and the frame its lines are read in.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Sheet<'p> {
+    pub(crate) bits: &'p BitPage,
+    pub(crate) frame: Frame,
+    pub(crate) scale: Scale,
+}
+
 struct Piece {
-    chars: Vec<(u32, Edge)>,
+    reading: Reading,
     word_gap: Option<i32>,
 }
 
-fn shifted(reading: Reading, offset: u32) -> Vec<(u32, Edge)> {
-    let mut chars = reading.chars;
-    for (_, edge) in &mut chars {
+fn shifted(mut reading: Reading, offset: u32) -> Reading {
+    for (_, edge) in &mut reading.chars {
         edge.from += offset;
         edge.to += offset;
     }
-    chars
+    reading
 }
 
 fn cut_between(held: &Piece, next: &Piece, from: u32, to: u32) -> u32 {
     let middle = (from + to) / 2;
-    let starts: Vec<u32> = next.chars.iter().map(|(_, edge)| edge.from).collect();
-    held.chars
+    let starts: Vec<u32> = next
+        .reading
+        .chars
+        .iter()
+        .map(|(_, edge)| edge.from)
+        .collect();
+    held.reading
+        .chars
         .iter()
         .map(|(_, edge)| edge.to)
         .filter(|&node| node > from && node < to && starts.binary_search(&node).is_ok())
@@ -141,7 +192,7 @@ fn empty_ranked() -> Ranked {
     }
 }
 
-impl Reader<'static> {
+impl Engine<'static> {
     /// A reader over the templates and the bigram table built into the crate.
     pub(crate) fn new() -> Result<Self, ReadError> {
         let recognizer = Recognizer::new().map_err(ReadError::Templates)?;
@@ -149,7 +200,7 @@ impl Reader<'static> {
     }
 }
 
-impl<'a> Reader<'a> {
+impl<'a> Engine<'a> {
     pub(crate) fn with_bigrams(
         recognizer: Recognizer<'a>,
         bigrams: &'a [u8],
@@ -171,94 +222,142 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// Recognizes the edges of a run of primitives. The run gets every edge of its lattice while
-    /// the page budget holds and the run stays within its share of it, and a run that does not
-    /// gets one edge per primitive, which costs the least and still reads.
+    /// Recognizes the edges of a run of primitives and charges `governor` for them. The run gets
+    /// every edge of its lattice while the page budget holds, the run stays within its share of
+    /// it, and the memory allows it, and a run that does not gets one edge per primitive, which
+    /// costs the least and still reads. The bytes charged come back with the edges.
     pub(crate) fn score_edges(
         &mut self,
+        governor: &mut Governor,
+        budget: &mut PageBudget,
         bits: &BitPage,
         frame: Frame,
         segmented: &lattice::Segmented,
-        budget: &mut PageBudget,
-    ) -> Vec<Scored> {
+    ) -> Result<(Vec<Scored>, usize), Exceeded> {
         let share = budget
             .edges
             .min(segmented.primitives.len() * LINE_EDGES_PER_PRIMITIVE);
         let mut edges = lattice::edges(segmented, true);
-        if edges.len() > share {
+        let mut bytes = edges.len().saturating_mul(EDGE_BYTES);
+        let mut rich = true;
+        if edges.len() > share || bytes > governor.available() {
             edges = lattice::edges(segmented, false);
-        } else {
+            bytes = edges.len().saturating_mul(EDGE_BYTES);
+            rich = false;
+        }
+        governor.charge(bytes)?;
+        if rich {
             budget.edges -= edges.len();
         }
-        edges
+        let scored = edges
             .into_iter()
             .map(|edge| Scored {
                 edge,
                 recognition: self.recognizer.recognize(bits, frame, edge.region()),
                 ranked: empty_ranked(),
             })
-            .collect()
+            .collect();
+        Ok((scored, bytes))
     }
 
+    #[cfg(any(test, feature = "build"))]
     /// Recognizes every edge of a whole line at once, or returns nothing for a line with no
     /// primitives or one the page budget cannot cover.
     pub(crate) fn score_line(
         &mut self,
+        budget: &mut PageBudget,
         bits: &BitPage,
         frame: Frame,
         line: &Line,
         scale: Scale,
-        budget: &mut PageBudget,
     ) -> Option<(lattice::Segmented, Vec<Scored>)> {
         let segmented = lattice::segment(bits, frame, &line.frame_box, scale);
         let count = segmented.primitives.len();
         if count == 0 || !budget.take_primitives(count) {
             return None;
         }
-        let scored = self.score_edges(bits, frame, &segmented, budget);
+        let (scored, _) = self
+            .score_edges(&mut Governor::unlimited(), budget, bits, frame, &segmented)
+            .ok()?;
         Some((segmented, scored))
     }
 
-    /// Reads one line, with or without the language model. A line of at most `WINDOW` primitives
-    /// is decoded whole. A longer line is decoded in overlapping windows of `WINDOW` primitives
-    /// whose readings are joined at a character boundary both of them share in the overlap, so
-    /// the memory of a line does not grow with its length. A line the page budget cannot cover
-    /// is read by shape alone, one primitive at a time, so every line with ink yields text.
-    pub(crate) fn read_line(
+    /// Reads one line into words with their boxes in the line's frame and the confidence of
+    /// each in thousandths, and keeps `governor` charged for what the line holds while it is
+    /// read. A line of at most `WINDOW` primitives is decoded whole. A longer line is decoded in
+    /// overlapping windows of `WINDOW` primitives whose readings are joined at a character
+    /// boundary both of them share in the overlap, so the memory of a line does not grow with
+    /// its length. A line the page budget cannot cover is read by shape alone, one primitive at a
+    /// time, so every line with ink yields text.
+    pub(crate) fn read_line_words(
         &mut self,
-        bits: &BitPage,
-        frame: Frame,
-        line: &Line,
-        scale: Scale,
+        governor: &mut Governor,
         budget: &mut PageBudget,
+        sheet: Sheet,
+        line: &Line,
         options: ReadOptions,
-    ) -> String {
+    ) -> Result<Vec<(decode::Word, u16)>, Exceeded> {
+        let (bits, frame, scale) = (sheet.bits, sheet.frame, sheet.scale);
+        let columns = (line.frame_box.x1 - line.frame_box.x0).max(0.0) as usize + 2;
+        let mut charged = columns.saturating_mul(COLUMN_BYTES) + LINE_BYTES;
+        governor.charge(charged)?;
         let segmented = lattice::segment(bits, frame, &line.frame_box, scale);
         let count = segmented.primitives.len();
-        if count == 0 {
-            return String::new();
-        }
-        if !budget.take_primitives(count) {
-            return self.read_shapes(bits, frame, &segmented);
-        }
-        if count <= WINDOW {
-            let mut scored = self.score_edges(bits, frame, &segmented, budget);
-            return self.decode_line(&segmented, &mut scored, options);
-        }
-        self.read_windows(bits, frame, &segmented, budget, options, (WINDOW, OVERLAP))
+        let kept = count.saturating_mul(LINE_PRIMITIVE_BYTES);
+        let read = if count == 0 {
+            Ok(Vec::new())
+        } else if let Err(exceeded) = governor.charge(kept) {
+            Err(exceeded)
+        } else {
+            charged += kept;
+            self.read_primitives(governor, budget, sheet, &segmented, options)
+        };
+        governor.release(charged);
+        read
+    }
+
+    fn read_primitives(
+        &mut self,
+        governor: &mut Governor,
+        budget: &mut PageBudget,
+        sheet: Sheet,
+        segmented: &lattice::Segmented,
+        options: ReadOptions,
+    ) -> Result<Vec<(decode::Word, u16)>, Exceeded> {
+        let count = segmented.primitives.len();
+        let words = if budget.take_primitives(count) {
+            self.read_windows(
+                governor,
+                budget,
+                sheet,
+                segmented,
+                options,
+                (WINDOW, OVERLAP),
+            )?
+        } else {
+            self.read_shapes(governor, sheet, segmented)?
+        };
+        let weights = self.weights(segmented.height);
+        Ok(words
+            .into_iter()
+            .map(|word| {
+                let permille = permille_of(&weights, &word);
+                (word, permille)
+            })
+            .collect())
     }
 
     fn read_windows(
         &mut self,
-        bits: &BitPage,
-        frame: Frame,
-        segmented: &lattice::Segmented,
+        governor: &mut Governor,
         budget: &mut PageBudget,
+        sheet: Sheet,
+        segmented: &lattice::Segmented,
         options: ReadOptions,
         (window_size, overlap): (usize, usize),
-    ) -> String {
+    ) -> Result<Vec<decode::Word>, Exceeded> {
         let count = segmented.primitives.len();
-        let mut out = String::new();
+        let mut words = Vec::new();
         let mut previous = None;
         let mut held: Option<(Piece, u32)> = None;
         let mut start = 0;
@@ -268,22 +367,33 @@ impl<'a> Reader<'a> {
                 height: segmented.height,
                 primitives: segmented.primitives[start..end].to_vec(),
             };
-            let mut scored = self.score_edges(bits, frame, &window, budget);
+            let window_bytes = window.primitives.len().saturating_mul(PRIMITIVE_BYTES);
+            governor.charge(window_bytes)?;
+            let scored = self.score_edges(governor, budget, sheet.bits, sheet.frame, &window);
+            let (mut scored, edge_bytes) = match scored {
+                Ok(found) => found,
+                Err(exceeded) => {
+                    governor.release(window_bytes);
+                    return Err(exceeded);
+                }
+            };
             let (reading, word_gap) = self.read_scored(&window, &mut scored, options);
             drop(scored);
+            governor.release(window_bytes + edge_bytes);
+            governor.spend()?;
             let mut piece = Piece {
-                chars: shifted(reading, start as u32),
+                reading: shifted(reading, start as u32),
                 word_gap,
             };
             if let Some((mut before, before_end)) = held.take() {
                 let cut = cut_between(&before, &piece, start as u32, before_end);
-                before.chars.retain(|(_, edge)| edge.to <= cut);
-                piece.chars.retain(|(_, edge)| edge.from >= cut);
-                previous = self.append(&mut out, previous, &before, options);
+                before.reading.retain(|edge| edge.to <= cut);
+                piece.reading.retain(|edge| edge.from >= cut);
+                self.append(&mut words, &mut previous, &before, options);
             }
             if end == count {
-                self.append(&mut out, previous, &piece, options);
-                return out;
+                self.append(&mut words, &mut previous, &piece, options);
+                return Ok(words);
             }
             held = Some((piece, end as u32));
             start += window_size - overlap;
@@ -292,28 +402,35 @@ impl<'a> Reader<'a> {
 
     fn append(
         &self,
-        out: &mut String,
-        previous: Option<(u32, i32)>,
+        words: &mut Vec<decode::Word>,
+        previous: &mut Option<(u32, i32)>,
         piece: &Piece,
         options: ReadOptions,
-    ) -> Option<(u32, i32)> {
+    ) {
         let linker = self.linker(piece.word_gap, options);
         let templates = self.recognizer.templates();
-        decode::append_text(out, previous, &piece.chars, &linker, &|class| {
+        decode::append_words(words, previous, &piece.reading, &linker, &|class| {
             templates.char_of(class as usize)
-        })
+        });
     }
 
     fn read_shapes(
         &mut self,
-        bits: &BitPage,
-        frame: Frame,
+        governor: &mut Governor,
+        sheet: Sheet,
         segmented: &lattice::Segmented,
-    ) -> String {
+    ) -> Result<Vec<decode::Word>, Exceeded> {
+        let (bits, frame) = (sheet.bits, sheet.frame);
+        governor.charge(SHAPE_CHUNK_BYTES)?;
         let weights = self.weights(segmented.height);
-        let gap = decode::fallback_gap(segmented.height).max(2);
-        let mut out = String::new();
-        let mut last_x1: Option<i32> = None;
+        let linker = Linker {
+            bigrams: None,
+            word_gap: Some(decode::fallback_gap(segmented.height).max(2)),
+            space_gain: self.params.space_gain,
+            lambda: self.params.lambda,
+        };
+        let mut words = Vec::new();
+        let mut previous = None;
         for (chunk, primitives) in segmented.primitives.chunks(WINDOW).enumerate() {
             let edges: Vec<Edge> = primitives
                 .iter()
@@ -336,24 +453,26 @@ impl<'a> Reader<'a> {
                 })
                 .collect();
             let context = self.recognizer.calibrate(&accepted);
+            let mut reading = Reading::default();
             for (edge, recognition) in edges.iter().zip(&found) {
                 let Some(recognition) = recognition else {
                     continue;
                 };
                 let ranked = self.recognizer.rank(recognition, context.as_ref());
-                if ranked.len == 0 || weights.distance(ranked.items[0].distance) > weights.reject()
-                {
-                    continue;
+                let best = ranked.items[0];
+                if ranked.len > 0 && weights.distance(best.distance) <= weights.reject() {
+                    reading.chars.push((best.class, *edge));
+                    reading.distances.push(best.distance);
                 }
-                if last_x1.is_some_and(|x1| edge.x0 - x1 >= gap) {
-                    out.push(' ');
-                }
-                let class = ranked.items[0].class;
-                out.push(self.recognizer.templates().char_of(class as usize));
-                last_x1 = Some(edge.x1);
             }
+            let templates = self.recognizer.templates();
+            decode::append_words(&mut words, &mut previous, &reading, &linker, &|class| {
+                templates.char_of(class as usize)
+            });
+            governor.spend()?;
         }
-        out
+        governor.release(SHAPE_CHUNK_BYTES);
+        Ok(words)
     }
 
     fn linker(&self, word_gap: Option<i32>, options: ReadOptions) -> Linker<'_> {
@@ -365,6 +484,31 @@ impl<'a> Reader<'a> {
         }
     }
 
+    #[cfg(test)]
+    /// Reads one line, with or without the language model.
+    pub(crate) fn read_line(
+        &mut self,
+        bits: &BitPage,
+        frame: Frame,
+        line: &Line,
+        scale: Scale,
+        budget: &mut PageBudget,
+        options: ReadOptions,
+    ) -> String {
+        let words = self
+            .read_line_words(
+                &mut Governor::unlimited(),
+                budget,
+                Sheet { bits, frame, scale },
+                line,
+                options,
+            )
+            .unwrap_or_default();
+        let texts: Vec<String> = words.into_iter().map(|(word, _)| word.text).collect();
+        texts.join(" ")
+    }
+
+    #[cfg(any(test, feature = "build"))]
     /// Decodes the scored edges of a line.
     pub(crate) fn decode_line(
         &self,
@@ -470,47 +614,169 @@ impl<'a> Reader<'a> {
     }
 }
 
+fn permille_of(weights: &Weights, word: &decode::Word) -> u16 {
+    let reject = weights.reject().max(1);
+    let mean = word.distance_sum / u64::from(word.chars.max(1));
+    let cost = weights
+        .distance(u32::try_from(mean).unwrap_or(u32::MAX))
+        .min(reject);
+    (1000 - cost * 1000 / reject) as u16
+}
+
 fn layout_frame(layout: &Layout) -> Frame {
     Frame::with_quarter(layout.skew.milli_degrees, layout.quarter)
 }
 
-/// Reads a page whose rows are handed over one at a time and returns its lines in reading order.
+fn rule_in_input(rule: &rules::Rule, frame: Frame, scale: Scale) -> text::Rule {
+    let (start, end) = (rule.start as f32, rule.end as f32 + 1.0);
+    let across = rule.position as f32 + 0.5;
+    let ((ax, ay), (bx, by)) = if rule.horizontal {
+        ((start, across), (end, across))
+    } else {
+        ((across, start), (across, end))
+    };
+    let (ax, ay) = frame.to_image(ax, ay);
+    let (bx, by) = frame.to_image(bx, by);
+    let (ax, ay) = scale.to_input(ax, ay);
+    let (bx, by) = scale.to_input(bx, by);
+    text::Rule {
+        x0: ax,
+        y0: ay,
+        x1: bx,
+        y1: by,
+    }
+}
+
+fn line_bytes(line: &text::Line) -> usize {
+    size_of::<text::Line>()
+        + line.text.capacity()
+        + line.words.capacity() * size_of::<text::Word>()
+        + line
+            .words
+            .iter()
+            .map(|word| word.text.capacity())
+            .sum::<usize>()
+}
+
+/// Reads the packed page and returns its text. `governor` is charged for the stages as they run
+/// and fails the read when a limit is passed. The bytes charged at the start are the ones the
+/// page and the engine already hold.
+pub(crate) fn read_bits_with(
+    engine: &mut Engine,
+    bits: &BitPage,
+    scale: Scale,
+    options: ReadOptions,
+    governor: &mut Governor,
+) -> Result<Text, ReadError> {
+    let mut budget = PageBudget::new();
+    governor.spend()?;
+    let sweep = scale.width.saturating_mul(SWEEP_COLUMN_BYTES);
+    governor.charge(sweep)?;
+    let affordable = governor.available() / COMPONENT_BYTES;
+    if affordable == 0 && options.max_components > 0 {
+        return Err(ReadError::Limit(Exceeded::Memory));
+    }
+    let limit = options.max_components.min(affordable);
+    let phase = limit * COMPONENT_BYTES;
+    governor.charge(phase)?;
+    let split = pipeline::find_components_within(bits, scale, limit);
+    governor.release(sweep);
+    governor.spend()?;
+    let layout = if options.orientation {
+        engine.choose_orientation(bits, &split, scale).1
+    } else {
+        pipeline::layout_of(bits, &split, scale, 0)
+    };
+    governor.spend()?;
+    let frame = layout_frame(&layout);
+    let found = if layout.quarter == 0 {
+        layout.rules.clone()
+    } else {
+        rules::find_rules(
+            bits,
+            &split.text,
+            &split.line_art,
+            Frame::new(layout.skew.milli_degrees),
+            scale,
+        )
+    };
+    drop(split);
+    governor.spend()?;
+    governor.release(phase);
+    let kept = layout.lines.len() * size_of::<Line>() + found.len() * size_of::<rules::Rule>();
+    governor.charge(kept)?;
+    let upright = Frame::new(layout.skew.milli_degrees);
+    let sheet = Sheet { bits, frame, scale };
+    let mut lines: Vec<text::Line> = Vec::new();
+    for line in &layout.lines {
+        let words = engine.read_line_words(governor, &mut budget, sheet, line, options)?;
+        governor.spend()?;
+        let words: Vec<text::Word> = words
+            .into_iter()
+            .filter(|(_, permille)| *permille >= options.min_permille)
+            .map(|(word, permille)| text::Word {
+                text: word.text,
+                bounds: lines::to_input_bounds(
+                    &FloatBox {
+                        x0: word.x0 as f32,
+                        y0: word.y0 as f32,
+                        x1: word.x1 as f32,
+                        y1: word.y1 as f32,
+                    },
+                    frame,
+                    scale,
+                )
+                .into(),
+                confidence: f32::from(permille) / 1000.0,
+            })
+            .collect();
+        if words.is_empty() {
+            continue;
+        }
+        let texts: Vec<&str> = words.iter().map(|word| word.text.as_str()).collect();
+        let built = text::Line {
+            text: texts.join(" "),
+            bounds: line.bounds.into(),
+            words,
+        };
+        governor.charge(line_bytes(&built))?;
+        lines.push(built);
+    }
+    let rules = found
+        .iter()
+        .map(|rule| rule_in_input(rule, upright, scale))
+        .collect();
+    Ok(Text {
+        lines,
+        rules,
+        rotation: u16::from(layout.quarter) * 90,
+        skew: layout.skew.degrees(),
+    })
+}
+
+#[cfg(test)]
+/// Reads a page whose rows are handed over one at a time and returns its text.
 pub(crate) fn read_page_with<'a>(
-    reader: &mut Reader,
+    engine: &mut Engine,
     spec: PageSpec,
     rows: impl IntoIterator<Item = &'a [u8]>,
     options: ReadOptions,
-) -> Result<Vec<ReadLine>, ReadError> {
+) -> Result<Text, ReadError> {
     let (bits, scale) = pipeline::binarize(spec, rows)?;
-    let split = pipeline::find_components(&bits, scale);
-    let layout = if options.orientation {
-        reader.choose_orientation(&bits, &split, scale).1
-    } else {
-        pipeline::layout_of(&bits, &split, scale, 0)
-    };
-    drop(split);
-    let frame = layout_frame(&layout);
-    let mut budget = PageBudget::new();
-    let mut lines = Vec::with_capacity(layout.lines.len());
-    for line in &layout.lines {
-        lines.push(ReadLine {
-            text: reader.read_line(&bits, frame, line, scale, &mut budget, options),
-            bounds: line.bounds,
-        });
-    }
-    Ok(lines)
+    read_bits_with(engine, &bits, scale, options, &mut Governor::unlimited())
 }
 
-/// Reads a page whose rows are handed over one at a time and returns its lines in reading order.
+#[cfg(test)]
+/// Reads a page whose rows are handed over one at a time and returns its text.
 pub(crate) fn read_page<'a>(
     rows: impl IntoIterator<Item = &'a [u8]>,
     width: usize,
     height: usize,
     dpi: u32,
-) -> Result<Vec<ReadLine>, ReadError> {
-    let mut reader = Reader::new()?;
+) -> Result<Text, ReadError> {
+    let mut engine = Engine::new()?;
     let spec = PageSpec { width, height, dpi };
-    read_page_with(&mut reader, spec, rows, ReadOptions::default())
+    read_page_with(&mut engine, spec, rows, ReadOptions::default())
 }
 
 #[cfg(test)]

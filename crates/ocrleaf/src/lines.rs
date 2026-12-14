@@ -438,7 +438,7 @@ fn reading_order(fragments: &[Fragment], rules: &RuleIndex, typical: f32) -> Vec
     result
 }
 
-fn to_input_bounds(frame_box: &FloatBox, frame: Frame, scale: Scale) -> FloatBox {
+pub(crate) fn to_input_bounds(frame_box: &FloatBox, frame: Frame, scale: Scale) -> FloatBox {
     let corners = [
         (frame_box.x0, frame_box.y0),
         (frame_box.x1, frame_box.y0),

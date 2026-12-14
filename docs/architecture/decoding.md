@@ -16,6 +16,8 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - Every edge is recognized by cropping its ink in the deskewed frame with the vertical extent of its primitives.
 - Every page starts with a fresh budget of edges, so that what a page reads never depends on the pages read before it.
 - A line takes every edge of its lattice while it stays within a few edges per primitive and the budget holds, and otherwise takes one edge per primitive, so that a noisy line costs bounded time and never starves the lines below it.
+- A line of more primitives than a window is decoded in overlapping windows whose readings are joined at a character boundary that both share in the overlap, so that the memory of a line is bounded by the window and not by the width of the page.
+- A line that the page budget cannot cover is read by shape alone, one primitive at a time in chunks with the context of its chunk, so that every line with ink yields text and no page is cut short.
 - An edge either holds one of its best candidates, which costs its distance and the penalty of the line context, or it is noise, which costs the rejection threshold for every primitive it spans, so that a run of unreadable primitives never beats the characters inside it.
 - A candidate whose distance is above the rejection threshold is never taken.
 - The geometry of an edge adds a fixed cost per edge, a cost for each inner gap by its squared size over the squared line height, and a cost for being wider than a character.

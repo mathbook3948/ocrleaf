@@ -57,28 +57,37 @@ pub struct PageSpec {
     pub columns: &'static [&'static [Block]],
 }
 
-pub struct Fonts {
-    fonts: BTreeMap<String, FontVec>,
+enum Held<'a> {
+    Owned(FontVec),
+    Borrowed(&'a FontVec),
 }
 
-impl Fonts {
+pub struct Fonts<'a> {
+    fonts: BTreeMap<String, Held<'a>>,
+}
+
+impl<'a> Fonts<'a> {
     pub fn new(files: Vec<(String, Vec<u8>)>) -> Result<Self, String> {
         let mut fonts = BTreeMap::new();
         for (name, bytes) in files {
             let font = FontVec::try_from_vec(bytes).map_err(|error| format!("{name}: {error}"))?;
-            fonts.insert(name, font);
+            fonts.insert(name, Held::Owned(font));
         }
         Ok(Self { fonts })
     }
 
-    pub fn from_fonts(fonts: BTreeMap<String, FontVec>) -> Self {
+    pub fn borrowing(name: &str, font: &'a FontVec) -> Self {
+        let mut fonts = BTreeMap::new();
+        fonts.insert(name.to_string(), Held::Borrowed(font));
         Self { fonts }
     }
 
     fn get(&self, name: &str) -> Result<&FontVec, String> {
-        self.fonts
-            .get(name)
-            .ok_or_else(|| format!("no font named {name} in eval/fonts.tsv"))
+        match self.fonts.get(name) {
+            Some(Held::Owned(font)) => Ok(font),
+            Some(Held::Borrowed(font)) => Ok(font),
+            None => Err(format!("no font named {name} in eval/fonts.tsv")),
+        }
     }
 }
 
@@ -133,7 +142,7 @@ pub fn wrap(text: &str, max_width: f32, advance: &dyn Fn(char) -> f32) -> Vec<St
 }
 
 struct Painter<'a> {
-    fonts: &'a Fonts,
+    fonts: &'a Fonts<'a>,
     image: GrayImage,
     lines: Vec<TruthLine>,
     chars: Vec<TruthChar>,
@@ -322,7 +331,9 @@ impl<'a> Painter<'a> {
         let indent = LIST_INDENT * face.em;
         let mut y = top;
         for item in list.items {
+            let before = self.chars.len();
             self.glyphs(face, list.marker, x, (y + ASCENT * face.em).round());
+            self.chars.truncate(before);
             y = self.lines_at(
                 face,
                 item,

@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use ab_glyph::FontVec;
 use corpus::Degradation;
 use corpus::PROFILES;
@@ -16,7 +14,7 @@ use crate::layout::compose;
 use crate::render;
 use crate::templates::fnv1a;
 
-const BODY_PT: f32 = 11.0;
+pub const BODY_PTS: [f32; 2] = [8.5, 11.0];
 const DPI: u32 = 300;
 const PROFILE_NAMES: [&str; 3] = ["clean", "scan", "scan150"];
 const CJK_BUDGET: usize = 1000;
@@ -158,10 +156,12 @@ pub fn text(pools: &Pools, rng: &mut SplitMix64, budget: usize) -> String {
     out.into_iter().collect::<String>().trim().to_string()
 }
 
-fn page_for(name: &str, font: FontVec, pools: &Pools, cjk: bool) -> Result<Page, String> {
-    let seed = fnv1a(&[name.as_bytes(), b"validation"]);
-    let mut rng = SplitMix64::new(seed);
-    let body = text(pools, &mut rng, if cjk { CJK_BUDGET } else { LATIN_BUDGET });
+pub fn compose_page(
+    name: &str,
+    font: &FontVec,
+    body: String,
+    body_pt: f32,
+) -> Result<Page, String> {
     let font_name: &'static str = Box::leak(name.to_string().into_boxed_str());
     let paragraph: &'static str = Box::leak(body.into_boxed_str());
     let blocks: &'static [Block] = Box::leak(vec![Block::Paragraph(paragraph)].into_boxed_slice());
@@ -170,17 +170,28 @@ fn page_for(name: &str, font: FontVec, pools: &Pools, cjk: bool) -> Result<Page,
         name: font_name,
         font: font_name,
         title_font: font_name,
-        body_pt: BODY_PT,
+        body_pt,
         header: &[],
         columns,
     };
-    let mut fonts = BTreeMap::new();
-    fonts.insert(name.to_string(), font);
-    let page = compose(&spec, &Fonts::from_fonts(fonts))?;
+    let page = compose(&spec, &Fonts::borrowing(name, font))?;
     Ok(page)
 }
 
-fn degrade(page: &Page, profile: &str, seed: u64) -> (Page, i32, u32) {
+fn page_for(
+    name: &str,
+    font: &FontVec,
+    pools: &Pools,
+    cjk: bool,
+    body_pt: f32,
+) -> Result<Page, String> {
+    let seed = fnv1a(&[name.as_bytes(), b"validation", &body_pt.to_le_bytes()]);
+    let mut rng = SplitMix64::new(seed);
+    let body = text(pools, &mut rng, if cjk { CJK_BUDGET } else { LATIN_BUDGET });
+    compose_page(name, font, body, body_pt)
+}
+
+pub fn degrade(page: &Page, profile: &str, seed: u64) -> (Page, i32, u32) {
     let steps = PROFILES
         .iter()
         .find(|candidate| candidate.name == profile)
@@ -210,33 +221,35 @@ pub fn groups(
         let cjk = [&pools.hangul, &pools.hanzi, &pools.kana]
             .iter()
             .any(|pool| pool.len() >= MIN_POOL);
-        let page = page_for(&name, font, &pools, cjk)?;
-        for profile in PROFILE_NAMES {
-            let seed = fnv1a(&[name.as_bytes(), profile.as_bytes()]);
-            let (degraded, skew, dpi) = degrade(&page, profile, seed);
-            let image = &degraded.image;
-            let bits = Probe::page(&image.pixels, image.width, image.height, dpi, skew)?;
-            let mut lines = Vec::new();
-            let truth = &degraded.truth.chars;
-            let mut start = 0;
-            while start < truth.len() {
-                let line = truth[start].line;
-                let end = truth[start..]
-                    .iter()
-                    .position(|glyph| glyph.line != line)
-                    .map_or(truth.len(), |n| start + n);
-                let boxes: Vec<[f32; 4]> = truth[start..end]
-                    .iter()
-                    .map(|glyph| [glyph.rect.x0, glyph.rect.y0, glyph.rect.x1, glyph.rect.y1])
-                    .collect();
-                let chars: Vec<char> = truth[start..end].iter().map(|glyph| glyph.ch).collect();
-                lines.push((probe.recognize_line(&bits, &boxes), chars));
-                start = end;
+        for body_pt in BODY_PTS {
+            let page = page_for(&name, &font, &pools, cjk, body_pt)?;
+            for profile in PROFILE_NAMES {
+                let seed = fnv1a(&[name.as_bytes(), profile.as_bytes()]);
+                let (degraded, skew, dpi) = degrade(&page, profile, seed);
+                let image = &degraded.image;
+                let bits = Probe::page(&image.pixels, image.width, image.height, dpi, skew)?;
+                let mut lines = Vec::new();
+                let truth = &degraded.truth.chars;
+                let mut start = 0;
+                while start < truth.len() {
+                    let line = truth[start].line;
+                    let end = truth[start..]
+                        .iter()
+                        .position(|glyph| glyph.line != line)
+                        .map_or(truth.len(), |n| start + n);
+                    let boxes: Vec<[f32; 4]> = truth[start..end]
+                        .iter()
+                        .map(|glyph| [glyph.rect.x0, glyph.rect.y0, glyph.rect.x1, glyph.rect.y1])
+                        .collect();
+                    let chars: Vec<char> = truth[start..end].iter().map(|glyph| glyph.ch).collect();
+                    lines.push((probe.recognize_line(&bits, &boxes), chars));
+                    start = end;
+                }
+                found.push(Group {
+                    name: format!("{name}/{body_pt}pt/{profile}"),
+                    lines,
+                });
             }
-            found.push(Group {
-                name: format!("{name}/{profile}"),
-                lines,
-            });
         }
     }
     Ok(found)

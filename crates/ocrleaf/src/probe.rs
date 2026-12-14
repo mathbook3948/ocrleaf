@@ -1,7 +1,12 @@
 use crate::bitmap::BitPage;
+use crate::features::FEATURE_DIM;
+use crate::features::Feature;
+use crate::features::Scratch;
+use crate::features::extract;
 use crate::input::PageSpec;
 use crate::input::Scale;
 use crate::pipeline::binarize;
+use crate::recognizer::Cutter;
 use crate::recognizer::InkBox;
 use crate::recognizer::Recognition;
 use crate::recognizer::Recognizer;
@@ -33,11 +38,51 @@ pub struct Hits {
     pub context: Vec<bool>,
 }
 
+/// Takes the feature vector of glyphs cut out of a probe page, the way the recognizer does, so that
+/// a builder can learn from the glyphs the engine really sees.
+#[derive(Debug)]
+pub struct Harvester {
+    cutter: Cutter,
+    scratch: Scratch,
+}
+
 /// Runs the recognizer over a given template file, so that a builder can score weights on pages of
 /// its own.
 #[derive(Debug)]
 pub struct Probe {
     recognizer: Recognizer,
+}
+
+impl Harvester {
+    /// A harvester with its work areas allocated once.
+    pub fn new() -> Self {
+        Self {
+            cutter: Cutter::new(),
+            scratch: Scratch::new(),
+        }
+    }
+
+    /// The feature vector of the glyph in the given box `[x0, y0, x1, y1]` of the grayscale page,
+    /// or `None` when the box holds no ink.
+    pub fn feature(&mut self, page: &ProbePage, rect: [f32; 4]) -> Option<Feature> {
+        let region = Probe::region(page, rect);
+        let (width, height, _) = self.cutter.cut(&page.bits, page.frame, region)?;
+        let mut feature = [0; FEATURE_DIM];
+        extract(
+            self.cutter.tight(width, height),
+            width,
+            height,
+            &mut self.scratch,
+            &mut feature,
+        );
+        Some(feature)
+    }
+}
+
+impl Default for Harvester {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Probe {

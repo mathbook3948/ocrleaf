@@ -29,6 +29,9 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - After tuning, the held-out fonts are added back and the final templates are fitted on all fonts with the chosen weights, so no font is lost.
 - The evaluation pages are used only for the final report and the floor assertions, never to choose a parameter.
 - Each font is rendered at several sizes with seeded blur, threshold, rotation, erosion, and dilation, so that templates match binarized scans.
+- The engine rescales every page to 300 dpi, so the template sizes are sizes after rescaling, and a small print on a low resolution scan reaches the recognizer as a blurred glyph of an ordinary size.
+- Latin, digits, symbols, and kana are also learned from glyphs that the engine itself binarizes: pages of every template font are laid out at small point sizes, degraded with the clean, scan, 150 dpi, and rotated profiles, binarized by the engine, and the glyphs are cut by their ground truth boxes, so the templates carry the stroke thickening, closed eyes, and touching neighbours of real small print.
+- The tuning lines of the held-out fonts are laid out at 8.5 and 11 points, so small print takes part in choosing the weights.
 - `mise run templates` rebuilds the file by hand and commits the result, and CI checks only that the file parses and that the accuracy floors hold.
 - The feature code is shared with the template builder through a `build` feature of the engine crate, which is off by default and adds no public item to the default API.
 

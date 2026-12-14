@@ -19,6 +19,7 @@ use ocrleaf::build::serialize;
 
 use crate::charset;
 use crate::fonts;
+use crate::harvest;
 use crate::lda;
 use crate::lda::Moments;
 use crate::render;
@@ -160,6 +161,45 @@ fn accumulate_chunk(chars: &[char], instances: &[&Instance]) -> ChunkResult {
     }
 }
 
+fn harvest_pages(chars: &[char], instances: &[&Instance]) -> Result<(Moments, usize), String> {
+    let classes = chars.partition_point(|&c| c <= harvest::LAST_CHAR);
+    let results: Vec<Result<(Moments, usize), String>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..THREADS)
+            .map(|worker| {
+                scope.spawn(move || {
+                    let mut moments = Moments::new(FEATURE_DIM, classes);
+                    let mut samples = 0;
+                    for instance in instances.iter().skip(worker).step_by(THREADS) {
+                        samples += harvest::from_font(
+                            &instance.name,
+                            &instance.font,
+                            chars,
+                            &mut moments,
+                        )?;
+                    }
+                    Ok((moments, samples))
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|_| Err("a harvest worker panicked".to_string()))
+            })
+            .collect()
+    });
+    let mut total = Moments::new(FEATURE_DIM, classes);
+    let mut samples = 0;
+    for result in results {
+        let (moments, count) = result?;
+        total.merge_at(&moments, 0);
+        samples += count;
+    }
+    Ok((total, samples))
+}
+
 fn quantize(values: &[f64], scale: f64) -> Vec<i8> {
     values
         .iter()
@@ -209,6 +249,9 @@ fn accumulate(chars: &[char], instances: &[&Instance]) -> Result<Totals, Box<dyn
         }
         totals.samples += result.samples;
     }
+    let (harvested, samples) = harvest_pages(chars, instances)?;
+    totals.moments.merge_at(&harvested, 0);
+    totals.samples += samples;
     Ok(totals)
 }
 
@@ -325,7 +368,7 @@ pub fn build(workspace_root: &Path) -> Result<TemplateData, Box<dyn Error>> {
         .iter()
         .copied()
         .enumerate()
-        .filter(|(index, _)| index % stride.max(1) == 0)
+        .filter(|&(index, c)| c <= harvest::LAST_CHAR || index % stride.max(1) == 0)
         .map(|(_, c)| c)
         .collect();
     let (held_out, trained): (Vec<Instance>, Vec<Instance>) = instances(workspace_root)?

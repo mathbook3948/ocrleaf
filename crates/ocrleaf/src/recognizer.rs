@@ -70,10 +70,16 @@ pub(crate) struct Ranked {
 #[derive(Debug)]
 struct Buffers {
     features: Scratch,
-    raster: [u8; RASTER_SIDE * RASTER_SIDE],
-    tight: [u8; RASTER_SIDE * RASTER_SIDE],
+    cutter: Cutter,
     feature: Feature,
     projected: [i32; 160],
+}
+
+/// Cuts the ink of one glyph out of a deskewed page and crops it tight.
+#[derive(Debug)]
+pub(crate) struct Cutter {
+    raster: [u8; RASTER_SIDE * RASTER_SIDE],
+    tight: [u8; RASTER_SIDE * RASTER_SIDE],
 }
 
 /// Matches glyph images against the templates built into the crate.
@@ -106,39 +112,19 @@ fn insert_sorted(list: &mut [Candidate], len: &mut usize, candidate: Candidate) 
     list[at] = candidate;
 }
 
-impl Recognizer {
-    /// A recognizer over the embedded templates, with its work areas allocated once.
-    pub(crate) fn new() -> Result<Self, TemplateError> {
-        Self::from_bytes(EMBEDDED)
-    }
-
-    /// A recognizer over the given template file, with its work areas allocated once.
-    pub(crate) fn from_bytes(bytes: &'static [u8]) -> Result<Self, TemplateError> {
-        let templates = Templates::parse(bytes)?;
-        let mut rare = [(0, 0); RARE_RANGES.len()];
-        for (slot, &(first, last)) in rare.iter_mut().zip(RARE_RANGES.iter()) {
-            let after = char::from_u32(last as u32 + 1).unwrap_or(last);
-            *slot = (templates.lower_bound(first), templates.lower_bound(after));
+impl Cutter {
+    pub(crate) fn new() -> Self {
+        Self {
+            raster: [0; RASTER_SIDE * RASTER_SIDE],
+            tight: [0; RASTER_SIDE * RASTER_SIDE],
         }
-        Ok(Self {
-            templates,
-            params: templates.params,
-            rare,
-            buffers: Box::new(Buffers {
-                features: Scratch::new(),
-                raster: [0; RASTER_SIDE * RASTER_SIDE],
-                tight: [0; RASTER_SIDE * RASTER_SIDE],
-                feature: [0; FEATURE_DIM],
-                projected: [0; 160],
-            }),
-        })
     }
 
-    pub(crate) fn templates(&self) -> &Templates<'static> {
-        &self.templates
+    pub(crate) fn tight(&self, width: usize, height: usize) -> &[u8] {
+        &self.tight[..width * height]
     }
 
-    fn sample(
+    pub(crate) fn cut(
         &mut self,
         bits: &BitPage,
         frame: Frame,
@@ -154,7 +140,6 @@ impl Recognizer {
         let step = width.max(height).div_ceil(RASTER_SIDE);
         let (raster_width, raster_height) = (width.div_ceil(step), height.div_ceil(step));
         let (sin, cos) = (i64::from(frame.sin_q16()), i64::from(frame.cos_q16()));
-        let buffers = &mut *self.buffers;
         let (mut x0, mut y0, mut x1, mut y1) = (raster_width, raster_height, 0, 0);
         for ry in 0..raster_height {
             for rx in 0..raster_width {
@@ -176,7 +161,7 @@ impl Recognizer {
                         }
                     }
                 }
-                buffers.raster[ry * raster_width + rx] = ink;
+                self.raster[ry * raster_width + rx] = ink;
                 if ink != 0 {
                     x0 = x0.min(rx);
                     y0 = y0.min(ry);
@@ -192,8 +177,8 @@ impl Recognizer {
         let (tight_width, tight_height) = (x1 - x0, y1 - y0);
         for ty in 0..tight_height {
             let from = (y0 + ty) * raster_width + x0;
-            buffers.tight[ty * tight_width..(ty + 1) * tight_width]
-                .copy_from_slice(&buffers.raster[from..from + tight_width]);
+            self.tight[ty * tight_width..(ty + 1) * tight_width]
+                .copy_from_slice(&self.raster[from..from + tight_width]);
         }
         let ink = InkBox {
             x0: region.x0 + (x0 * step) as i32,
@@ -202,6 +187,38 @@ impl Recognizer {
             y1: (region.y0 + (y1 * step) as i32).min(region.y1),
         };
         Some((tight_width, tight_height, ink))
+    }
+}
+
+impl Recognizer {
+    /// A recognizer over the embedded templates, with its work areas allocated once.
+    pub(crate) fn new() -> Result<Self, TemplateError> {
+        Self::from_bytes(EMBEDDED)
+    }
+
+    /// A recognizer over the given template file, with its work areas allocated once.
+    pub(crate) fn from_bytes(bytes: &'static [u8]) -> Result<Self, TemplateError> {
+        let templates = Templates::parse(bytes)?;
+        let mut rare = [(0, 0); RARE_RANGES.len()];
+        for (slot, &(first, last)) in rare.iter_mut().zip(RARE_RANGES.iter()) {
+            let after = char::from_u32(last as u32 + 1).unwrap_or(last);
+            *slot = (templates.lower_bound(first), templates.lower_bound(after));
+        }
+        Ok(Self {
+            templates,
+            params: templates.params,
+            rare,
+            buffers: Box::new(Buffers {
+                features: Scratch::new(),
+                cutter: Cutter::new(),
+                feature: [0; FEATURE_DIM],
+                projected: [0; 160],
+            }),
+        })
+    }
+
+    pub(crate) fn templates(&self) -> &Templates<'static> {
+        &self.templates
     }
 
     fn project(&mut self) {
@@ -231,11 +248,11 @@ impl Recognizer {
         frame: Frame,
         region: InkBox,
     ) -> Option<Recognition> {
-        let (width, height, ink) = self.sample(bits, frame, region)?;
+        let buffers = &mut *self.buffers;
+        let (width, height, ink) = buffers.cutter.cut(bits, frame, region)?;
         {
-            let buffers = &mut *self.buffers;
             extract(
-                &buffers.tight[..width * height],
+                buffers.cutter.tight(width, height),
                 width,
                 height,
                 &mut buffers.features,

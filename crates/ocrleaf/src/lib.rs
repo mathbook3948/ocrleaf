@@ -50,6 +50,7 @@ pub mod build {
     pub use crate::features::Scratch;
     pub use crate::features::extract;
     pub use crate::features::isqrt;
+    pub use crate::probe::Harvester;
     pub use crate::probe::Hits;
     pub use crate::probe::Probe;
     pub use crate::probe::ProbeLine;

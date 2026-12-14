@@ -4,6 +4,7 @@ mod docs;
 mod fetch;
 mod fonts;
 mod forbidden_chars;
+mod harvest;
 mod hooks;
 mod layout;
 mod lda;

@@ -175,36 +175,36 @@ fn at_least(scores: &Scores, script: &str, floor: f64, use_context: bool) {
     );
 }
 
-const ALL_PAGES: [&str; 9] = corpus::PAGES;
+const ALL_PAGES: [&str; 13] = corpus::PAGES;
 
 #[test]
 fn clean_pages_meet_the_floors() {
     let scores = measure("clean", &ALL_PAGES);
     at_least(&scores, "hangul", 95.0, true);
-    at_least(&scores, "hanzi", 97.0, true);
-    at_least(&scores, "kana", 92.0, true);
-    at_least(&scores, "latin", 92.0, true);
-    at_least(&scores, "punct", 69.0, true);
+    at_least(&scores, "hanzi", 97.5, true);
+    at_least(&scores, "kana", 91.0, true);
+    at_least(&scores, "latin", 97.5, true);
+    at_least(&scores, "punct", 81.0, true);
 }
 
 #[test]
 fn scanned_pages_meet_the_floors() {
     let scores = measure("scan", &ALL_PAGES);
     at_least(&scores, "hangul", 95.0, true);
-    at_least(&scores, "hanzi", 97.5, true);
-    at_least(&scores, "kana", 88.0, true);
-    at_least(&scores, "latin", 95.5, true);
-    at_least(&scores, "punct", 67.5, true);
+    at_least(&scores, "hanzi", 97.0, true);
+    at_least(&scores, "kana", 89.5, true);
+    at_least(&scores, "latin", 95.0, true);
+    at_least(&scores, "punct", 77.5, true);
 }
 
 #[test]
 fn scans_at_150_dpi_meet_the_floors() {
     let scores = measure("scan150", &ALL_PAGES);
-    at_least(&scores, "hangul", 92.0, true);
-    at_least(&scores, "hanzi", 96.0, true);
+    at_least(&scores, "hangul", 92.5, true);
+    at_least(&scores, "hanzi", 95.5, true);
     at_least(&scores, "kana", 88.0, true);
-    at_least(&scores, "latin", 94.0, true);
-    at_least(&scores, "punct", 62.0, true);
+    at_least(&scores, "latin", 92.5, true);
+    at_least(&scores, "punct", 75.5, true);
 }
 
 #[test]
@@ -212,9 +212,9 @@ fn a_page_rotated_two_degrees_meets_the_floors() {
     let scores = measure("rot2", &ALL_PAGES);
     at_least(&scores, "hangul", 95.5, true);
     at_least(&scores, "hanzi", 97.5, true);
-    at_least(&scores, "kana", 90.0, true);
-    at_least(&scores, "latin", 94.5, true);
-    at_least(&scores, "punct", 69.0, true);
+    at_least(&scores, "kana", 89.5, true);
+    at_least(&scores, "latin", 96.0, true);
+    at_least(&scores, "punct", 80.0, true);
 }
 
 fn first_glyph(prepared: &Prepared) -> InkBox {
@@ -371,5 +371,74 @@ fn every_page_reads_well_alone_on_clean_input() {
 fn the_full_accuracy_table() {
     for profile in corpus::PROFILES {
         measure(profile.name, &ALL_PAGES);
+    }
+}
+
+#[test]
+#[ignore = "prints the Latin accuracy of every page and the confusions of en-dense, run by hand"]
+fn latin_accuracy_per_page_and_confusions() {
+    for profile in ["clean", "scan", "scan150", "rot2"] {
+        let mut recognizer = Recognizer::new().unwrap();
+        for page in ALL_PAGES {
+            let mut scores = Scores::new();
+            let prepared = prepare(&find_case(page, profile));
+            score_page(&prepared, &mut recognizer, &mut scores);
+            if let Some(tally) = scores.get("latin") {
+                println!(
+                    "{profile:8} {page:16} latin n={:5} top1 {:6.2}% context {:6.2}%",
+                    tally.total,
+                    percent(tally.plain, tally.total),
+                    percent(tally.context, tally.total)
+                );
+            }
+        }
+    }
+    for profile in ["scan", "scan150"] {
+        let mut recognizer = Recognizer::new().unwrap();
+        let prepared = prepare(&find_case("en-dense", profile));
+        let mut confusions: BTreeMap<(char, char), usize> = BTreeMap::new();
+        let truth = &prepared.page.truth;
+        let mut start = 0;
+        while start < truth.chars.len() {
+            let line = truth.chars[start].line;
+            let end = truth.chars[start..]
+                .iter()
+                .position(|glyph| glyph.line != line)
+                .map_or(truth.chars.len(), |n| start + n);
+            let glyphs = &truth.chars[start..end];
+            let recognitions: Vec<Option<Recognition>> = glyphs
+                .iter()
+                .map(|glyph| {
+                    recognizer.recognize(
+                        &prepared.bits,
+                        prepared.frame,
+                        region_of(glyph, &prepared),
+                    )
+                })
+                .collect();
+            let present: Vec<Recognition> = recognitions.iter().flatten().copied().collect();
+            let context = recognizer.calibrate(&present);
+            for (glyph, recognition) in glyphs.iter().zip(&recognitions) {
+                if !glyph.ch.is_ascii_alphanumeric() {
+                    continue;
+                }
+                let got = recognition.as_ref().map_or('?', |recognition| {
+                    let ranked = recognizer.rank(recognition, context.as_ref());
+                    recognizer
+                        .templates()
+                        .char_of(ranked.items[0].class as usize)
+                });
+                if got != glyph.ch {
+                    *confusions.entry((glyph.ch, got)).or_default() += 1;
+                }
+            }
+            start = end;
+        }
+        let mut list: Vec<_> = confusions.into_iter().collect();
+        list.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
+        println!("confusions on en-dense under {profile}:");
+        for ((truth, got), count) in list.iter().take(40) {
+            println!("  {truth} -> {got} x{count}");
+        }
     }
 }

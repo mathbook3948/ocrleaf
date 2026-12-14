@@ -49,8 +49,8 @@ pub struct Harvester {
 /// Runs the recognizer over a given template file, so that a builder can score weights on pages of
 /// its own.
 #[derive(Debug)]
-pub struct Probe {
-    recognizer: Recognizer,
+pub struct Probe<'a> {
+    recognizer: Recognizer<'a>,
 }
 
 impl Harvester {
@@ -85,9 +85,9 @@ impl Default for Harvester {
     }
 }
 
-impl Probe {
+impl<'a> Probe<'a> {
     /// A probe over the given template file.
-    pub fn new(bytes: &'static [u8]) -> Result<Self, TemplateError> {
+    pub fn new(bytes: &'a [u8]) -> Result<Self, TemplateError> {
         Ok(Self {
             recognizer: Recognizer::from_bytes(bytes)?,
         })

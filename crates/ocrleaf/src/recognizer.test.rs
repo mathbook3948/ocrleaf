@@ -354,6 +354,99 @@ fn the_embedded_template_file_is_sound() {
     );
 }
 
+const REAL: &[u8] = include_bytes!("../data/templates.bin");
+
+fn run_on_a_sample_glyph(bytes: &[u8], prepared: &Prepared) -> bool {
+    let Ok(mut recognizer) = Recognizer::from_bytes(bytes) else {
+        return false;
+    };
+    let glyph = &prepared.page.truth.chars[3];
+    let recognition = recognizer
+        .recognize(&prepared.bits, prepared.frame, region_of(glyph, prepared))
+        .unwrap();
+    let context = recognizer.calibrate(&[recognition]);
+    recognizer.rank(&recognition, None);
+    recognizer.rank(&recognition, context.as_ref());
+    true
+}
+
+fn set_field(bytes: &mut [u8], slot: usize, value: u32) {
+    bytes[8 + 4 * slot..12 + 4 * slot].copy_from_slice(&value.to_le_bytes());
+}
+
+#[test]
+fn the_extremes_of_every_accepted_range_run_without_overflow() {
+    use crate::template_file::*;
+    let prepared = prepare(&find_case("en-report", "clean"));
+    let extremes: [(usize, [u32; 2]); 9] = [
+        (5, [1, i32::MAX as u32]),
+        (6, [MIN_SHIFT, MAX_SHIFT]),
+        (7, [1, MAX_UNIT_X256]),
+        (8, [0, MAX_WEIGHT]),
+        (10, [0, MAX_WEIGHT]),
+        (11, [1, MAX_TOLERANCE_MILLI]),
+        (12, [0, MAX_RARE_PENALTY]),
+        (13, [1, MAX_EM_START_PERCENT]),
+        (14, [1, MAX_EM_STEP_PERCENT]),
+    ];
+    for (slot, values) in extremes {
+        for value in values {
+            let mut bytes = REAL.to_vec();
+            set_field(&mut bytes, slot, value);
+            assert!(
+                run_on_a_sample_glyph(&bytes, &prepared),
+                "field {slot} set to {value}"
+            );
+        }
+    }
+    let mut worst = REAL.to_vec();
+    for (slot, value) in [
+        (5, i32::MAX as u32),
+        (6, MIN_SHIFT),
+        (7, MAX_UNIT_X256),
+        (8, MAX_WEIGHT),
+        (9, MAX_WEIGHT),
+        (10, MAX_WEIGHT),
+        (11, 1),
+        (12, MAX_RARE_PENALTY),
+        (13, MAX_EM_START_PERCENT),
+        (14, MAX_EM_STEP_PERCENT),
+        (15, SHORTLIST as u32),
+    ] {
+        set_field(&mut worst, slot, value);
+    }
+    assert!(run_on_a_sample_glyph(&worst, &prepared));
+}
+
+#[test]
+fn seeded_byte_flips_never_panic() {
+    let prepared = prepare(&find_case("en-report", "clean"));
+    let mut rng = corpus::SplitMix64::new(0x00C0_FFEE);
+    let header = 8..crate::template_file::HEADER_LEN;
+    let mut accepted = 0;
+    let mut refused = 0;
+    for _ in 0..300 {
+        let mut bytes = REAL.to_vec();
+        for _ in 0..1 + rng.below(3) {
+            let at = match rng.below(4) {
+                0 | 1 => header.start + rng.below(header.len() as u32) as usize,
+                2 => crate::template_file::HEADER_LEN + rng.below(120_000) as usize,
+                _ => rng.below(bytes.len() as u32) as usize,
+            };
+            bytes[at] ^= 1 << rng.below(8);
+        }
+        if run_on_a_sample_glyph(&bytes, &prepared) {
+            accepted += 1;
+        } else {
+            refused += 1;
+        }
+    }
+    assert!(
+        refused > 0 && accepted > 0,
+        "{accepted} accepted, {refused} refused"
+    );
+}
+
 #[test]
 fn every_page_reads_well_alone_on_clean_input() {
     for page in ALL_PAGES {

@@ -1,4 +1,5 @@
 use crate::features::FEATURE_DIM;
+use crate::recognizer::SHORTLIST;
 
 /// The bytes that open a template file.
 pub const MAGIC: [u8; 8] = *b"OCRLTPL\x02";
@@ -8,6 +9,26 @@ pub const INDEX_SPAN: usize = 256;
 pub const HEADER_LEN: usize = 72;
 /// The bytes one class takes in the statistics section.
 pub const STATS_LEN: usize = 6;
+/// The most projected dimensions a template file may hold, which sizes the recognizer work area.
+pub const MAX_DIM_FULL: usize = 160;
+/// The most classes a template file may hold, one per Unicode scalar value.
+pub const MAX_CLASSES: usize = 0x11_0000;
+/// The smallest right shift of a projected sum.
+pub const MIN_SHIFT: u32 = 1;
+/// The largest right shift of a projected sum, with which no step of the projection overflows.
+pub const MAX_SHIFT: u32 = 62;
+/// The largest unit of the centroids, with which no penalty overflows.
+pub const MAX_UNIT_X256: u32 = 1 << 14;
+/// The largest weight of a shape term.
+pub const MAX_WEIGHT: u32 = 255;
+/// The largest tolerance of a shape term, in thousandths of an em.
+pub const MAX_TOLERANCE_MILLI: u32 = 1000;
+/// The largest penalty of a rare look-alike.
+pub const MAX_RARE_PENALTY: u32 = 65535;
+/// The largest first em of the calibration grid, in percent.
+pub const MAX_EM_START_PERCENT: u32 = 400;
+/// The largest step of the calibration grid, in percent.
+pub const MAX_EM_STEP_PERCENT: u32 = 50;
 
 /// Why a template file could not be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,8 +37,10 @@ pub enum TemplateError {
     Header,
     /// The dimensions in the header do not match this engine.
     Dimensions,
-    /// A section is cut short or the character list does not match the class count.
+    /// A section is cut short, or the character list or its index does not match the class count.
     Layout,
+    /// A number lies outside the range the recognizer is built for.
+    Range,
 }
 
 /// The size and position of a class relative to the em of its line, in thousandths of an em.
@@ -70,6 +93,17 @@ impl Default for Params {
 }
 
 impl Params {
+    fn in_range(&self) -> bool {
+        self.height_weight <= MAX_WEIGHT
+            && self.offset_weight <= MAX_WEIGHT
+            && self.width_weight <= MAX_WEIGHT
+            && (1..=MAX_TOLERANCE_MILLI).contains(&self.tolerance_milli)
+            && self.rare_penalty <= MAX_RARE_PENALTY
+            && (1..=MAX_EM_START_PERCENT).contains(&self.em_start_percent)
+            && (1..=MAX_EM_STEP_PERCENT).contains(&self.em_step_percent)
+            && (1..=SHORTLIST as u32).contains(&self.candidates)
+    }
+
     #[cfg(any(feature = "build", test))]
     fn fields(&self) -> [u32; 8] {
         [
@@ -128,9 +162,16 @@ impl<'a> Templates<'a> {
         let dim_coarse = field(2) as usize;
         let classes = field(3) as usize;
         let chars_len = field(4) as usize;
-        if dim_coarse == 0 || dim_coarse > dim_full || classes == 0 {
+        if dim_coarse == 0
+            || dim_coarse > dim_full
+            || dim_full > MAX_DIM_FULL
+            || classes == 0
+            || classes > MAX_CLASSES
+        {
             return Err(TemplateError::Dimensions);
         }
+        let multiplier = field(5) as i32;
+        let (shift, unit_x256) = (field(6), field(7));
         let params = Params {
             height_weight: field(8),
             offset_weight: field(9),
@@ -141,17 +182,22 @@ impl<'a> Templates<'a> {
             em_step_percent: field(14),
             candidates: field(15),
         };
-        if params.tolerance_milli == 0 || params.em_step_percent == 0 || params.candidates == 0 {
-            return Err(TemplateError::Dimensions);
+        if multiplier < 1
+            || !(MIN_SHIFT..=MAX_SHIFT).contains(&shift)
+            || !(1..=MAX_UNIT_X256).contains(&unit_x256)
+            || !params.in_range()
+        {
+            return Err(TemplateError::Range);
         }
-        let index_len = (classes.div_ceil(INDEX_SPAN) + 1) * 4;
+        let product = |a: usize, b: usize| a.checked_mul(b).ok_or(TemplateError::Layout);
+        let index_len = product(classes.div_ceil(INDEX_SPAN) + 1, 4)?;
         let sizes = [
             chars_len,
             index_len,
-            dim_full * FEATURE_DIM,
-            classes * dim_coarse,
-            classes * (dim_full - dim_coarse),
-            classes * STATS_LEN,
+            product(dim_full, FEATURE_DIM)?,
+            product(classes, dim_coarse)?,
+            product(classes, dim_full - dim_coarse)?,
+            product(classes, STATS_LEN)?,
         ];
         let mut sections: [&[u8]; 6] = [&[]; 6];
         let mut at = HEADER_LEN;
@@ -164,19 +210,32 @@ impl<'a> Templates<'a> {
             return Err(TemplateError::Layout);
         }
         let chars = std::str::from_utf8(sections[0]).map_err(|_| TemplateError::Layout)?;
-        if chars.chars().count() != classes {
+        let index = sections[1];
+        let (mut offset, mut count, mut previous) = (0usize, 0usize, None::<char>);
+        for (position, c) in chars.chars().enumerate() {
+            let strictly_up = previous.is_none_or(|before| before < c);
+            let entry_ok = position % INDEX_SPAN != 0
+                || read_u32(index, 4 * (position / INDEX_SPAN)) as usize == offset;
+            if !strictly_up || !entry_ok {
+                return Err(TemplateError::Layout);
+            }
+            offset += c.len_utf8();
+            count += 1;
+            previous = Some(c);
+        }
+        if count != classes || read_u32(index, index_len - 4) as usize != offset {
             return Err(TemplateError::Layout);
         }
         Ok(Self {
             classes,
             dim_full,
             dim_coarse,
-            multiplier: i64::from(field(5) as i32),
-            shift: field(6),
-            unit_x256: field(7),
+            multiplier: i64::from(multiplier),
+            shift,
+            unit_x256,
             params,
             chars,
-            index: sections[1],
+            index,
             projection: sections[2],
             coarse: sections[3],
             fine: sections[4],
@@ -208,9 +267,9 @@ impl<'a> Templates<'a> {
     /// The character of a class.
     pub fn char_of(&self, class: usize) -> char {
         let start = read_u32(self.index, 4 * (class / INDEX_SPAN)) as usize;
-        self.chars[start..]
-            .chars()
-            .nth(class % INDEX_SPAN)
+        self.chars
+            .get(start..)
+            .and_then(|tail| tail.chars().nth(class % INDEX_SPAN))
             .unwrap_or('\u{FFFD}')
     }
 

@@ -15,6 +15,7 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - Matching is nearest class centroid, where a coarse pass over the first 32 dimensions of every class keeps the 50 closest and the full 160 dimensions rank those.
 - Feature extraction and matching use integer arithmetic only, and the projection and centroids are quantized to 8 bits, so the same glyph gives the same bits on every platform.
 - The templates are one binary file embedded in the crate, parsed in place without copying, and a glyph needs only a fixed work area and no allocation of its own.
+- Parsing is the only gate between a file and the matcher: it checks every header number against the range the matcher is built for, checks that the characters are valid, strictly sorted, and unique, checks every entry of the character index against them, and uses checked arithmetic for every size, so a damaged file is refused and never panics or misreads.
 - The file holds the character list, the projection, the centroids, for each class its height, width, and vertical offset from the baseline relative to the em, and the weights of the line context, the rare look-alike prior, and the calibration grid.
 - A line context holds the em and baseline of the line, and a candidate whose class shape disagrees with the observed ink box gets a penalty that separates o from O and the comma from the apostrophe.
 - The line context is estimated from the glyphs of the line by choosing the em and baseline that the best few candidates of the sampled glyphs agree with most.

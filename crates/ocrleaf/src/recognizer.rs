@@ -4,6 +4,7 @@ use crate::features::Feature;
 use crate::features::RASTER_SIDE;
 use crate::features::Scratch;
 use crate::features::extract;
+use crate::template_file::MAX_DIM_FULL;
 use crate::template_file::Params;
 use crate::template_file::TemplateError;
 use crate::template_file::Templates;
@@ -72,7 +73,7 @@ struct Buffers {
     features: Scratch,
     cutter: Cutter,
     feature: Feature,
-    projected: [i32; 160],
+    projected: [i32; MAX_DIM_FULL],
 }
 
 /// Cuts the ink of one glyph out of a deskewed page and crops it tight.
@@ -84,8 +85,8 @@ pub(crate) struct Cutter {
 
 /// Matches glyph images against the templates built into the crate.
 #[derive(Debug)]
-pub(crate) struct Recognizer {
-    templates: Templates<'static>,
+pub(crate) struct Recognizer<'a> {
+    templates: Templates<'a>,
     pub(crate) params: Params,
     rare: [(usize, usize); RARE_RANGES.len()],
     buffers: Box<Buffers>,
@@ -190,14 +191,16 @@ impl Cutter {
     }
 }
 
-impl Recognizer {
+impl Recognizer<'static> {
     /// A recognizer over the embedded templates, with its work areas allocated once.
     pub(crate) fn new() -> Result<Self, TemplateError> {
         Self::from_bytes(EMBEDDED)
     }
+}
 
+impl<'a> Recognizer<'a> {
     /// A recognizer over the given template file, with its work areas allocated once.
-    pub(crate) fn from_bytes(bytes: &'static [u8]) -> Result<Self, TemplateError> {
+    pub(crate) fn from_bytes(bytes: &'a [u8]) -> Result<Self, TemplateError> {
         let templates = Templates::parse(bytes)?;
         let mut rare = [(0, 0); RARE_RANGES.len()];
         for (slot, &(first, last)) in rare.iter_mut().zip(RARE_RANGES.iter()) {
@@ -212,12 +215,12 @@ impl Recognizer {
                 features: Scratch::new(),
                 cutter: Cutter::new(),
                 feature: [0; FEATURE_DIM],
-                projected: [0; 160],
+                projected: [0; MAX_DIM_FULL],
             }),
         })
     }
 
-    pub(crate) fn templates(&self) -> &Templates<'static> {
+    pub(crate) fn templates(&self) -> &Templates<'a> {
         &self.templates
     }
 
@@ -284,7 +287,7 @@ impl Recognizer {
                 },
             );
         }
-        work::add(templates.classes as u64);
+        work::add((templates.classes * coarse_width) as u64);
         for candidate in &mut shortlist[..len] {
             let fine = templates.fine(candidate.class as usize);
             let mut distance = candidate.distance as i32;

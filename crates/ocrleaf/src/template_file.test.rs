@@ -115,9 +115,159 @@ fn the_weights_survive_a_round_trip_and_zero_divisors_are_refused() {
     for slot in [11, 14, 15] {
         let mut bytes = serialize(&sample());
         bytes[8 + 4 * slot..12 + 4 * slot].fill(0);
+        assert_eq!(Templates::parse(&bytes).unwrap_err(), TemplateError::Range);
+    }
+}
+
+const REAL: &[u8] = include_bytes!("../data/templates.bin");
+
+fn with_field(bytes: &[u8], slot: usize, value: u32) -> Vec<u8> {
+    let mut patched = bytes.to_vec();
+    patched[8 + 4 * slot..12 + 4 * slot].copy_from_slice(&value.to_le_bytes());
+    patched
+}
+
+fn real_field(slot: usize) -> u32 {
+    read_u32(REAL, 8 + 4 * slot)
+}
+
+#[test]
+fn the_real_file_parses() {
+    let parsed = Templates::parse(REAL).unwrap();
+    assert_eq!(parsed.classes as u32, real_field(3));
+    assert!(parsed.dim_full <= MAX_DIM_FULL);
+}
+
+#[test]
+fn every_header_field_out_of_range_is_refused() {
+    let classes = real_field(3);
+    let chars_len = real_field(4);
+    let cases: [(usize, &[u32], TemplateError); 16] = [
+        (0, &[0, 7, 513, u32::MAX], TemplateError::Dimensions),
+        (1, &[0, 31, 161, 4096, u32::MAX], TemplateError::Dimensions),
+        (2, &[0, 161, u32::MAX], TemplateError::Dimensions),
+        (3, &[0, 0x11_0001, u32::MAX], TemplateError::Dimensions),
+        (
+            4,
+            &[0, chars_len - 1, chars_len + 1, u32::MAX],
+            TemplateError::Layout,
+        ),
+        (5, &[0, 0x8000_0000, u32::MAX], TemplateError::Range),
+        (6, &[0, 63, 64, 200, u32::MAX], TemplateError::Range),
+        (7, &[0, MAX_UNIT_X256 + 1, u32::MAX], TemplateError::Range),
+        (8, &[MAX_WEIGHT + 1, u32::MAX], TemplateError::Range),
+        (9, &[MAX_WEIGHT + 1, u32::MAX], TemplateError::Range),
+        (10, &[MAX_WEIGHT + 1, u32::MAX], TemplateError::Range),
+        (
+            11,
+            &[0, MAX_TOLERANCE_MILLI + 1, u32::MAX],
+            TemplateError::Range,
+        ),
+        (12, &[MAX_RARE_PENALTY + 1, u32::MAX], TemplateError::Range),
+        (
+            13,
+            &[0, MAX_EM_START_PERCENT + 1, u32::MAX],
+            TemplateError::Range,
+        ),
+        (
+            14,
+            &[0, MAX_EM_STEP_PERCENT + 1, u32::MAX],
+            TemplateError::Range,
+        ),
+        (
+            15,
+            &[0, SHORTLIST as u32 + 1, u32::MAX],
+            TemplateError::Range,
+        ),
+    ];
+    for (slot, values, expected) in cases {
+        for &value in values {
+            let patched = with_field(REAL, slot, value);
+            assert_eq!(
+                Templates::parse(&patched).unwrap_err(),
+                expected,
+                "field {slot} set to {value}"
+            );
+        }
+    }
+    for wrong in [classes - 1, classes + 1] {
+        let patched = with_field(REAL, 3, wrong);
         assert_eq!(
-            Templates::parse(&bytes).unwrap_err(),
-            TemplateError::Dimensions
+            Templates::parse(&patched).unwrap_err(),
+            TemplateError::Layout
         );
     }
+}
+
+#[test]
+fn a_damaged_character_list_or_index_is_refused() {
+    let chars_at = HEADER_LEN;
+    let index_at = chars_at + real_field(4) as usize;
+    let index_count = (real_field(3) as usize).div_ceil(INDEX_SPAN) + 1;
+    let patches: [(usize, &[u8]); 3] = [
+        (chars_at + 1, &[0xFF]),
+        (chars_at, &[REAL[chars_at + 1]]),
+        (chars_at + 1, &[REAL[chars_at]]),
+    ];
+    for (at, bytes) in patches {
+        let mut patched = REAL.to_vec();
+        patched[at..at + bytes.len()].copy_from_slice(bytes);
+        assert_eq!(
+            Templates::parse(&patched).unwrap_err(),
+            TemplateError::Layout,
+            "byte {at}"
+        );
+    }
+    for entry in 0..index_count {
+        let at = index_at + 4 * entry;
+        let stored = read_u32(REAL, at);
+        for wrong in [stored + 1, stored.wrapping_sub(1), 0, u32::MAX] {
+            if wrong == stored {
+                continue;
+            }
+            let mut patched = REAL.to_vec();
+            patched[at..at + 4].copy_from_slice(&wrong.to_le_bytes());
+            assert_eq!(
+                Templates::parse(&patched).unwrap_err(),
+                TemplateError::Layout,
+                "entry {entry} set to {wrong}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_cut_or_extended_real_file_is_refused() {
+    for length in [
+        0,
+        7,
+        8,
+        HEADER_LEN - 1,
+        HEADER_LEN,
+        HEADER_LEN + 1,
+        REAL.len() - 1,
+    ] {
+        assert!(
+            Templates::parse(&REAL[..length]).is_err(),
+            "length {length}"
+        );
+    }
+    let mut longer = REAL.to_vec();
+    longer.push(0);
+    assert!(Templates::parse(&longer).is_err());
+}
+
+#[test]
+fn unsorted_or_repeated_characters_are_refused() {
+    let mut data = sample();
+    data.chars = vec!['b', 'a', 'c', 'd'];
+    assert_eq!(
+        Templates::parse(&serialize(&data)).unwrap_err(),
+        TemplateError::Layout
+    );
+    data.chars = vec!['a', 'a', 'c', 'd'];
+    assert_eq!(
+        Templates::parse(&serialize(&data)).unwrap_err(),
+        TemplateError::Layout
+    );
 }

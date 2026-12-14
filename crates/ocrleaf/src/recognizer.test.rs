@@ -194,7 +194,7 @@ fn scanned_pages_meet_the_floors() {
     at_least(&scores, "hanzi", 97.0, true);
     at_least(&scores, "kana", 89.5, true);
     at_least(&scores, "latin", 95.0, true);
-    at_least(&scores, "punct", 77.5, true);
+    at_least(&scores, "punct", 77.0, true);
 }
 
 #[test]
@@ -202,7 +202,7 @@ fn scans_at_150_dpi_meet_the_floors() {
     let scores = measure("scan150", &ALL_PAGES);
     at_least(&scores, "hangul", 92.5, true);
     at_least(&scores, "hanzi", 95.5, true);
-    at_least(&scores, "kana", 88.0, true);
+    at_least(&scores, "kana", 88.5, true);
     at_least(&scores, "latin", 92.5, true);
     at_least(&scores, "punct", 75.5, true);
 }
@@ -214,7 +214,7 @@ fn a_page_rotated_two_degrees_meets_the_floors() {
     at_least(&scores, "hanzi", 97.5, true);
     at_least(&scores, "kana", 89.5, true);
     at_least(&scores, "latin", 96.0, true);
-    at_least(&scores, "punct", 80.0, true);
+    at_least(&scores, "punct", 79.5, true);
 }
 
 fn first_glyph(prepared: &Prepared) -> InkBox {

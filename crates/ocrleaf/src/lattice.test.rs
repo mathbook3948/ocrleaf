@@ -1,6 +1,7 @@
 use super::*;
 use crate::testkit::bits_from;
 use crate::testkit::scale_300;
+use crate::work;
 
 fn read(blobs: &[(usize, usize, usize, usize)], width: usize) -> Segmented {
     let page = bits_from(width, 60, |x, y| {
@@ -117,7 +118,7 @@ fn no_edge_spans_more_than_the_limit() {
 }
 
 #[test]
-fn a_line_of_noise_is_capped() {
+fn a_line_of_noise_keeps_every_primitive() {
     let page = bits_from(8000, 60, |x, _| x % 4 < 2);
     let line = FloatBox {
         x0: 0.0,
@@ -126,5 +127,36 @@ fn a_line_of_noise_is_capped() {
         y1: 42.0,
     };
     let found = segment(&page, Frame::new(0), &line, scale_300(8000, 60));
-    assert_eq!(found.primitives.len(), MAX_PRIMITIVES);
+    assert_eq!(found.primitives.len(), 2000);
+}
+
+fn comb_work(width: usize) -> (u64, usize) {
+    let page = bits_from(width, 60, |x, y| {
+        let phase = x % 6;
+        let depth = 17 - 16 * x / width;
+        let rows = if phase < 4 { 30 } else { depth };
+        (10..10 + rows).contains(&y)
+    });
+    let line = FloatBox {
+        x0: 0.0,
+        y0: 10.0,
+        x1: width as f32,
+        y1: 42.0,
+    };
+    work::take();
+    let found = segment(&page, Frame::new(0), &line, scale_300(width, 60));
+    (work::take(), found.primitives.len())
+}
+
+#[test]
+fn the_work_of_cutting_a_comb_grows_linearly_with_its_width() {
+    let (small, small_cuts) = comb_work(1200);
+    let (large, large_cuts) = comb_work(4800);
+    println!(
+        "comb N {small} 4N {large} ratio {:.2} pieces {small_cuts} {large_cuts}",
+        large as f64 / small as f64
+    );
+    assert!(small_cuts > 100, "the comb was not cut: {small_cuts}");
+    assert!(large_cuts >= 3 * small_cuts);
+    assert!(large <= 5 * small, "{large} against {small}");
 }

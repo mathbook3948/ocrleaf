@@ -14,7 +14,7 @@ const PROFILES: [&str; 2] = ["clean", "scan"];
 const BODY_PTS: [f32; 2] = [8.5, 11.0];
 const CJK_CHARS: usize = 700;
 const LATIN_CHARS: usize = 1500;
-const THREADS: usize = 4;
+pub const THREADS: usize = 4;
 const ROUNDS: usize = 3;
 const SCALE: f64 = 1_000_000.0;
 const CHAR_SHARE: f64 = 0.8;
@@ -113,12 +113,13 @@ pub fn score_pages(
     templates: &[u8],
     bigrams: &[u8],
     pages: Vec<(String, corpus::Page, u32, i32)>,
+    threads: usize,
 ) -> Result<Vec<TunePage>, String> {
     let queue = std::sync::Mutex::new(pages.into_iter().enumerate().collect::<Vec<_>>());
     let results = std::sync::Mutex::new(Vec::new());
     let failure = std::sync::Mutex::new(None::<String>);
     std::thread::scope(|scope| {
-        for _ in 0..THREADS {
+        for _ in 0..threads {
             scope.spawn(|| {
                 let mut probe = match DecodeProbe::new(templates, bigrams) {
                     Ok(probe) => probe,

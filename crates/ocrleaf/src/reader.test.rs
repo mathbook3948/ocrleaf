@@ -117,8 +117,11 @@ fn read_pair(reader: &mut Reader, case: &EvalCase) -> Pair {
     let (_, layout) = reader.choose_orientation(&bits, &split, scale);
     let frame = layout_frame(&layout);
     let mut texts = [Vec::new(), Vec::new()];
+    let mut budget = PageBudget::new();
     for line in &layout.lines {
-        let Some((segmented, mut scored)) = reader.score_line(&bits, frame, line, scale) else {
+        let Some((segmented, mut scored)) =
+            reader.score_line(&bits, frame, line, scale, &mut budget)
+        else {
             continue;
         };
         for (slot, language_model) in texts.iter_mut().zip([false, true]) {
@@ -223,7 +226,7 @@ const GATE_CHAR_CEILING: [(&str, f64, f64); 5] = [
     ("clean", 0.0710, 0.0590),
     ("scan", 0.1010, 0.0760),
     ("rot5", 0.1260, 0.0950),
-    ("scan150", 0.1260, 0.1010),
+    ("scan150", 0.1240, 0.0990),
     ("rot90", 0.0710, 0.0590),
 ];
 
@@ -607,4 +610,76 @@ fn reading_a_page_twice_gives_the_same_text() {
     let second = read_turned(&mut Reader::new().unwrap(), &image);
     assert_eq!(first, second);
     assert!(!first.is_empty());
+}
+
+fn read_lines(reader: &mut Reader, image: &GrayImage) -> Vec<ReadLine> {
+    let spec = PageSpec {
+        width: image.width,
+        height: image.height,
+        dpi: 300,
+    };
+    let options = ReadOptions {
+        language_model: true,
+        orientation: false,
+    };
+    read_page_with(
+        reader,
+        spec,
+        image.pixels.chunks_exact(image.width),
+        options,
+    )
+    .unwrap()
+}
+
+#[test]
+fn one_reader_reads_the_same_page_the_same_every_time() {
+    let (image, _) = turned_case("en-report", 0.0);
+    let mut reader = Reader::new().unwrap();
+    let first = read_lines(&mut reader, &image);
+    let chars: usize = first.iter().map(|line| line.text.chars().count()).sum();
+    assert!(chars > 1000, "{chars}");
+    for _ in 0..3 {
+        assert_eq!(read_lines(&mut reader, &image), first);
+    }
+}
+
+#[test]
+fn noisy_lines_above_the_text_do_not_starve_the_lines_below() {
+    let (mut image, _) = turned_case("en-report", 0.0);
+    let baseline = read_lines(&mut Reader::new().unwrap(), &image);
+    let bands = 24;
+    let pitch = 50;
+    let shifted = bands * pitch;
+    let (width, height) = (image.width, image.height);
+    let mut moved = GrayImage::filled(width, height + shifted, 255);
+    for y in 0..height {
+        for x in 0..width {
+            moved.set(x, y + shifted, image.get(x, y));
+        }
+    }
+    for band in 0..bands {
+        for y in 0..32 {
+            for x in 100..width - 100 {
+                if x % 4 < 2 {
+                    moved.set(x, 20 + band * pitch + y, 0);
+                }
+            }
+        }
+    }
+    image = moved;
+    let read = read_lines(&mut Reader::new().unwrap(), &image);
+    assert!(read.len() >= baseline.len() + bands / 2, "{}", read.len());
+    let below = &read[read.len() - baseline.len()..];
+    let texts = |lines: &[ReadLine]| -> Vec<String> {
+        lines.iter().map(|line| line.text.clone()).collect()
+    };
+    let (found, wanted) = (texts(below), texts(&baseline));
+    let chars = |lines: &[String]| lines.iter().map(|line| line.chars().count()).sum::<usize>();
+    println!(
+        "noisy lines {} real chars {} against {}",
+        read.len() - baseline.len(),
+        chars(&found),
+        chars(&wanted)
+    );
+    assert_eq!(found, wanted);
 }

@@ -5,8 +5,6 @@ use crate::shapes::FloatBox;
 use crate::trig::Frame;
 use crate::work;
 
-/// The most primitive segments one line keeps, so that a page of noise cannot make one line huge.
-pub(crate) const MAX_PRIMITIVES: usize = 1536;
 /// The most primitives one edge joins.
 pub(crate) const MAX_SPAN: usize = 5;
 const MIN_INK: u32 = 5;
@@ -107,51 +105,72 @@ fn smoothed(ink: &[u32], at: usize) -> u32 {
     before + 2 * ink[at] + after
 }
 
-fn valley(
-    ink: &[u32],
-    from: usize,
-    to: usize,
-    min_part: usize,
-    depth_percent: u32,
-) -> Option<usize> {
-    let (low, high) = (from + min_part, to.checked_sub(min_part)?);
-    if low >= high {
-        return None;
-    }
-    let middle = (from + to) / 2;
-    let best = (low..high).min_by_key(|&at| (smoothed(ink, at), at.abs_diff(middle)))?;
-    let level = smoothed(ink, best);
-    let left = (from..best).map(|at| smoothed(ink, at)).max().unwrap_or(0);
-    let right = (best..to).map(|at| smoothed(ink, at)).max().unwrap_or(0);
-    (level * 100 <= left.min(right) * depth_percent).then_some(best)
-}
-
 struct Limits {
     wide: usize,
     narrow: usize,
     min_part: usize,
 }
 
+struct Dip {
+    first: usize,
+    last: usize,
+    level: u32,
+    left: u32,
+}
+
 fn split_run(ink: &[u32], from: usize, to: usize, limits: &Limits, out: &mut Vec<(usize, usize)>) {
-    let mut pending = vec![(from, to)];
-    while let Some((start, end)) = pending.pop() {
-        work::add((end - start) as u64);
-        let width = end - start;
-        let cut = if width > limits.wide {
-            valley(ink, start, end, limits.min_part, VALLEY_PERCENT)
+    let mut start = from;
+    let mut peak = 0u32;
+    let mut right = 0u32;
+    let mut dip: Option<Dip> = None;
+    for at in from..to {
+        work::add(1);
+        let width = to - start;
+        let depth = if width > limits.wide {
+            VALLEY_PERCENT
         } else if width > limits.narrow {
-            valley(ink, start, end, limits.min_part, NARROW_VALLEY_PERCENT)
+            NARROW_VALLEY_PERCENT
         } else {
-            None
+            break;
         };
-        match cut {
-            Some(at) => {
-                pending.push((at, end));
-                pending.push((start, at));
+        let level = smoothed(ink, at);
+        let eligible = at >= start + limits.min_part && at + limits.min_part < to;
+        match dip.as_mut() {
+            Some(held) if level == held.level && right == level && eligible => held.last = at,
+            Some(held) if level < held.level && eligible => {
+                *held = Dip {
+                    first: at,
+                    last: at,
+                    level,
+                    left: peak,
+                };
+                right = level;
             }
-            None => out.push((start, end)),
+            Some(_) => right = right.max(level),
+            None if eligible => {
+                dip = Some(Dip {
+                    first: at,
+                    last: at,
+                    level,
+                    left: peak,
+                });
+                right = level;
+            }
+            None => {}
+        }
+        peak = peak.max(level);
+        if let Some(held) = &dip
+            && held.level * 100 <= held.left.min(right) * depth
+        {
+            let cut = (held.first + held.last) / 2;
+            out.push((start, cut));
+            start = cut;
+            peak = right;
+            right = 0;
+            dip = None;
         }
     }
+    out.push((start, to));
 }
 
 /// Cuts a line into primitive segments in its deskewed frame. Columns that hold ink form runs,
@@ -208,9 +227,6 @@ pub(crate) fn segment(bits: &BitPage, frame: Frame, line: &FloatBox, scale: Scal
             y0: top,
             y1: bottom,
         });
-        if primitives.len() == MAX_PRIMITIVES {
-            break;
-        }
     }
     Segmented { height, primitives }
 }

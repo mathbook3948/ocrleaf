@@ -23,6 +23,8 @@ use crate::trig::Frame;
 
 const EMBEDDED: &[u8] = include_bytes!("../data/bigram.bin");
 const MAX_PAGE_EDGES: usize = 40_000;
+const MAX_PAGE_PRIMITIVES: usize = 4 * MAX_PAGE_EDGES;
+const LINE_EDGES_PER_PRIMITIVE: usize = 4;
 const ORIENTATION_LINES: usize = 6;
 const ORIENTATION_GLYPHS: usize = 5;
 const ORIENTATION_KEEP_PERCENT: u64 = 90;
@@ -74,7 +76,23 @@ pub(crate) struct Reader<'a> {
     pub(crate) recognizer: Recognizer<'a>,
     pub(crate) bigrams: Bigrams<'a>,
     pub(crate) params: crate::bigram_file::DecodeParams,
-    budget: usize,
+}
+
+/// What one page may still spend. Every page starts with a new one, so what a page reads never
+/// depends on the pages read before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PageBudget {
+    edges: usize,
+    primitives: usize,
+}
+
+impl PageBudget {
+    pub(crate) fn new() -> Self {
+        Self {
+            edges: MAX_PAGE_EDGES,
+            primitives: MAX_PAGE_PRIMITIVES,
+        }
+    }
 }
 
 fn empty_ranked() -> Ranked {
@@ -103,7 +121,6 @@ impl<'a> Reader<'a> {
             params: bigrams.params,
             bigrams,
             recognizer,
-            budget: MAX_PAGE_EDGES,
         })
     }
 
@@ -115,23 +132,31 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// Recognizes every edge of a line, as far as the page budget allows.
+    /// Recognizes the edges of a line. A line gets every edge of its lattice while the page
+    /// budget holds and the line stays within its share of it, and a line that does not gets
+    /// one edge per primitive, which costs the least and still reads. Only a page with more
+    /// primitives than the budget holds loses its last lines.
     pub(crate) fn score_line(
         &mut self,
         bits: &BitPage,
         frame: Frame,
         line: &Line,
         scale: Scale,
+        budget: &mut PageBudget,
     ) -> Option<(lattice::Segmented, Vec<Scored>)> {
         let segmented = lattice::segment(bits, frame, &line.frame_box, scale);
-        if segmented.primitives.is_empty() || self.budget < segmented.primitives.len() {
+        let count = segmented.primitives.len();
+        if count == 0 || count > budget.primitives {
             return None;
         }
+        budget.primitives -= count;
+        let share = budget.edges.min(count * LINE_EDGES_PER_PRIMITIVE);
         let mut edges = lattice::edges(&segmented, true);
-        if edges.len() > self.budget {
+        if edges.len() > share {
             edges = lattice::edges(&segmented, false);
+        } else {
+            budget.edges -= edges.len();
         }
-        self.budget -= edges.len();
         let scored = edges
             .into_iter()
             .map(|edge| Scored {
@@ -150,9 +175,11 @@ impl<'a> Reader<'a> {
         frame: Frame,
         line: &Line,
         scale: Scale,
+        budget: &mut PageBudget,
         options: ReadOptions,
     ) -> String {
-        let Some((segmented, mut scored)) = self.score_line(bits, frame, line, scale) else {
+        let Some((segmented, mut scored)) = self.score_line(bits, frame, line, scale, budget)
+        else {
             return String::new();
         };
         self.decode_line(&segmented, &mut scored, options)
@@ -233,7 +260,6 @@ impl<'a> Reader<'a> {
         split: &Split,
         scale: Scale,
     ) -> (u8, Layout) {
-        self.budget = MAX_PAGE_EDGES;
         let upright = pipeline::layout_of(bits, split, scale, 0);
         let upright_score = self.orientation_score(bits, &upright);
         let reject = u64::from(self.params.reject);
@@ -278,10 +304,11 @@ pub(crate) fn read_page_with<'a>(
     };
     drop(split);
     let frame = layout_frame(&layout);
+    let mut budget = PageBudget::new();
     let mut lines = Vec::with_capacity(layout.lines.len());
     for line in &layout.lines {
         lines.push(ReadLine {
-            text: reader.read_line(&bits, frame, line, scale, options),
+            text: reader.read_line(&bits, frame, line, scale, &mut budget, options),
             bounds: line.bounds,
         });
     }

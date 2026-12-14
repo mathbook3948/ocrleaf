@@ -102,7 +102,7 @@ pub fn build(workspace_root: &Path, tune: bool) -> Result<BigramData, Box<dyn Er
     let names: Vec<&str> = materials.iter().map(|m| m.font_name.as_str()).collect();
     eprintln!("lm: tuning on held-out fonts {}", names.join(", "));
     let pages = lm_tuning::pages_of(&materials)?;
-    let mut scored = lm_tuning::score_pages(&template_bytes, &initial, pages)?;
+    let mut scored = lm_tuning::score_pages(&template_bytes, &initial, pages, lm_tuning::THREADS)?;
     eprintln!(
         "lm: {} tuning pages scored in {:.1}s",
         scored.len(),

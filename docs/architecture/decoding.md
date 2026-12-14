@@ -13,7 +13,9 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A run wider than a fraction of the line height is cut again at the valleys of its vertical projection, and a cut is accepted only when the valley is deeper than a fraction of the lower of the two peaks beside it, with a stricter fraction for runs narrower than a character.
 - The pieces are primitive segments, and the nodes of the lattice are the cut positions between them.
 - An edge is a run of one to five consecutive primitives that is not wider than a character and holds no gap wider than a stroke gap, and every single primitive is an edge, so every line has a path.
-- Every edge is recognized by cropping its ink in the deskewed frame with the vertical extent of its primitives, and a page has a fixed budget of edges, after which lines are skipped, so that a page of noise costs bounded time.
+- Every edge is recognized by cropping its ink in the deskewed frame with the vertical extent of its primitives.
+- Every page starts with a fresh budget of edges, so that what a page reads never depends on the pages read before it.
+- A line takes every edge of its lattice while it stays within a few edges per primitive and the budget holds, and otherwise takes one edge per primitive, so that a noisy line costs bounded time and never starves the lines below it.
 - An edge either holds one of its best candidates, which costs its distance and the penalty of the line context, or it is noise, which costs the rejection threshold for every primitive it spans, so that a run of unreadable primitives never beats the characters inside it.
 - A candidate whose distance is above the rejection threshold is never taken.
 - The geometry of an edge adds a fixed cost per edge, a cost for each inner gap by its squared size over the squared line height, and a cost for being wider than a character.

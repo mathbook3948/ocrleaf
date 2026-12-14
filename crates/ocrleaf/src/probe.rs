@@ -10,6 +10,7 @@ use crate::input::Scale;
 use crate::lattice::Segmented;
 use crate::pipeline;
 use crate::pipeline::binarize;
+use crate::reader::PageBudget;
 use crate::reader::ReadOptions;
 use crate::reader::Reader;
 use crate::recognizer::Cutter;
@@ -212,9 +213,13 @@ impl<'a> DecodeProbe<'a> {
         let split = pipeline::find_components(&bits, scale);
         let layout = pipeline::layout_of(&bits, &split, scale, 0);
         let frame = Frame::with_quarter(layout.skew.milli_degrees, 0);
+        let mut budget = PageBudget::new();
         let mut lines = Vec::new();
         for line in &layout.lines {
-            if let Some(scored) = self.reader.score_line(&bits, frame, line, scale) {
+            if let Some(scored) = self
+                .reader
+                .score_line(&bits, frame, line, scale, &mut budget)
+            {
                 lines.push(scored);
             }
         }

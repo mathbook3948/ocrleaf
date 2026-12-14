@@ -11,6 +11,7 @@ fn sample() -> TemplateData {
         multiplier: 1234,
         shift: 20,
         unit_x256: 700,
+        params: Params::default(),
         projection: (0..6 * FEATURE_DIM).map(|i| (i % 200) as i8).collect(),
         centroids: (0..4 * 6).map(|i| (i as i8) - 10).collect(),
         shapes: (0..4)
@@ -95,4 +96,28 @@ fn damaged_files_are_refused() {
         Templates::parse(&dims).unwrap_err(),
         TemplateError::Dimensions
     );
+}
+
+#[test]
+fn the_weights_survive_a_round_trip_and_zero_divisors_are_refused() {
+    let params = Params {
+        height_weight: 41,
+        offset_weight: 7,
+        width_weight: 0,
+        tolerance_milli: 95,
+        rare_penalty: 300,
+        em_start_percent: 90,
+        em_step_percent: 5,
+        candidates: 3,
+    };
+    let data = TemplateData { params, ..sample() };
+    assert_eq!(Templates::parse(&serialize(&data)).unwrap().params, params);
+    for slot in [11, 14, 15] {
+        let mut bytes = serialize(&sample());
+        bytes[8 + 4 * slot..12 + 4 * slot].fill(0);
+        assert_eq!(
+            Templates::parse(&bytes).unwrap_err(),
+            TemplateError::Dimensions
+        );
+    }
 }

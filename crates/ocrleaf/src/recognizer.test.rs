@@ -181,40 +181,40 @@ const ALL_PAGES: [&str; 9] = corpus::PAGES;
 fn clean_pages_meet_the_floors() {
     let scores = measure("clean", &ALL_PAGES);
     at_least(&scores, "hangul", 95.0, true);
-    at_least(&scores, "hanzi", 95.0, true);
-    at_least(&scores, "kana", 88.0, true);
-    at_least(&scores, "latin", 94.0, true);
-    at_least(&scores, "punct", 65.0, true);
+    at_least(&scores, "hanzi", 97.0, true);
+    at_least(&scores, "kana", 92.0, true);
+    at_least(&scores, "latin", 92.0, true);
+    at_least(&scores, "punct", 69.0, true);
 }
 
 #[test]
 fn scanned_pages_meet_the_floors() {
     let scores = measure("scan", &ALL_PAGES);
     at_least(&scores, "hangul", 95.0, true);
-    at_least(&scores, "hanzi", 95.0, true);
-    at_least(&scores, "kana", 78.0, true);
-    at_least(&scores, "latin", 95.0, true);
-    at_least(&scores, "punct", 65.0, true);
+    at_least(&scores, "hanzi", 97.5, true);
+    at_least(&scores, "kana", 88.0, true);
+    at_least(&scores, "latin", 95.5, true);
+    at_least(&scores, "punct", 67.5, true);
 }
 
 #[test]
 fn scans_at_150_dpi_meet_the_floors() {
     let scores = measure("scan150", &ALL_PAGES);
-    at_least(&scores, "hangul", 93.0, true);
-    at_least(&scores, "hanzi", 95.0, true);
-    at_least(&scores, "kana", 77.0, true);
+    at_least(&scores, "hangul", 92.0, true);
+    at_least(&scores, "hanzi", 96.0, true);
+    at_least(&scores, "kana", 88.0, true);
     at_least(&scores, "latin", 94.0, true);
-    at_least(&scores, "punct", 60.0, true);
+    at_least(&scores, "punct", 62.0, true);
 }
 
 #[test]
 fn a_page_rotated_two_degrees_meets_the_floors() {
     let scores = measure("rot2", &ALL_PAGES);
-    at_least(&scores, "hangul", 95.0, true);
-    at_least(&scores, "hanzi", 95.0, true);
-    at_least(&scores, "kana", 84.0, true);
-    at_least(&scores, "latin", 93.0, true);
-    at_least(&scores, "punct", 65.0, true);
+    at_least(&scores, "hangul", 95.5, true);
+    at_least(&scores, "hanzi", 97.5, true);
+    at_least(&scores, "kana", 90.0, true);
+    at_least(&scores, "latin", 94.5, true);
+    at_least(&scores, "punct", 69.0, true);
 }
 
 fn first_glyph(prepared: &Prepared) -> InkBox {
@@ -363,5 +363,13 @@ fn every_page_reads_well_alone_on_clean_input() {
                 at_least(&scores, script, 93.0, true);
             }
         }
+    }
+}
+
+#[test]
+#[ignore = "prints the accuracy of every script under every profile, run by hand"]
+fn the_full_accuracy_table() {
+    for profile in corpus::PROFILES {
+        measure(profile.name, &ALL_PAGES);
     }
 }

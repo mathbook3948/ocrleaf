@@ -4,6 +4,7 @@ use crate::features::Feature;
 use crate::features::RASTER_SIDE;
 use crate::features::Scratch;
 use crate::features::extract;
+use crate::template_file::Params;
 use crate::template_file::TemplateError;
 use crate::template_file::Templates;
 use crate::trig::Frame;
@@ -16,14 +17,9 @@ pub(crate) const OUTPUT: usize = 8;
 
 const EMBEDDED: &[u8] = include_bytes!("../data/templates.bin");
 const COARSE_CLAMP: i32 = 255;
-const SHAPE_TOLERANCE_MILLI: i64 = 120;
-const HEIGHT_WEIGHT: i64 = 30;
-const OFFSET_WEIGHT: i64 = 30;
-const WIDTH_WEIGHT: i64 = 10;
 const CALIBRATION_SAMPLE: usize = 24;
 const CALIBRATION_BASELINES: usize = 5;
 const CALIBRATION_EMS: usize = 15;
-const CALIBRATION_CANDIDATES: usize = 5;
 const EM_SCALE: i64 = 16;
 const RARE_RANGES: [(char, char); 5] = [
     ('\u{FF10}', '\u{FF19}'),
@@ -32,7 +28,6 @@ const RARE_RANGES: [(char, char); 5] = [
     ('\u{FF0E}', '\u{FF0E}'),
     ('\u{30FB}', '\u{30FB}'),
 ];
-const RARE_PENALTY_SIGMA_SQUARED: i64 = 80;
 
 /// One class and its squared distance to the glyph, in the units of the centroids.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -85,6 +80,7 @@ struct Buffers {
 #[derive(Debug)]
 pub(crate) struct Recognizer {
     templates: Templates<'static>,
+    pub(crate) params: Params,
     rare: [(usize, usize); RARE_RANGES.len()],
     buffers: Box<Buffers>,
 }
@@ -113,7 +109,12 @@ fn insert_sorted(list: &mut [Candidate], len: &mut usize, candidate: Candidate) 
 impl Recognizer {
     /// A recognizer over the embedded templates, with its work areas allocated once.
     pub(crate) fn new() -> Result<Self, TemplateError> {
-        let templates = Templates::parse(EMBEDDED)?;
+        Self::from_bytes(EMBEDDED)
+    }
+
+    /// A recognizer over the given template file, with its work areas allocated once.
+    pub(crate) fn from_bytes(bytes: &'static [u8]) -> Result<Self, TemplateError> {
+        let templates = Templates::parse(bytes)?;
         let mut rare = [(0, 0); RARE_RANGES.len()];
         for (slot, &(first, last)) in rare.iter_mut().zip(RARE_RANGES.iter()) {
             let after = char::from_u32(last as u32 + 1).unwrap_or(last);
@@ -121,6 +122,7 @@ impl Recognizer {
         }
         Ok(Self {
             templates,
+            params: templates.params,
             rare,
             buffers: Box::new(Buffers {
                 features: Scratch::new(),
@@ -292,18 +294,16 @@ impl Recognizer {
         let width = to_milli(i64::from(ink.x1 - ink.x0) * EM_SCALE);
         let center = i64::from(ink.y0 + ink.y1) * EM_SCALE / 2;
         let offset = to_milli(i64::from(context.baseline) - center);
-        let term = |observed: i64, expected: i16, weight: i64| {
-            let difference = (observed - i64::from(expected))
-                .abs()
-                .min(3 * SHAPE_TOLERANCE_MILLI);
-            weight * difference * difference
+        let tolerance = i64::from(self.params.tolerance_milli);
+        let term = |observed: i64, expected: i16, weight: u32| {
+            let difference = (observed - i64::from(expected)).abs().min(3 * tolerance);
+            i64::from(weight) * difference * difference
         };
-        let sigma_squared = term(height, shape.height, HEIGHT_WEIGHT)
-            + term(offset, shape.offset, OFFSET_WEIGHT)
-            + term(width, shape.width, WIDTH_WEIGHT);
+        let sigma_squared = term(height, shape.height, self.params.height_weight)
+            + term(offset, shape.offset, self.params.offset_weight)
+            + term(width, shape.width, self.params.width_weight);
         let unit = i64::from(self.templates.unit_x256);
-        let scaled = sigma_squared * unit * unit
-            / (SHAPE_TOLERANCE_MILLI * SHAPE_TOLERANCE_MILLI * 256 * 256);
+        let scaled = sigma_squared * unit * unit / (tolerance * tolerance * 256 * 256);
         scaled.min(i64::from(u32::MAX / 2)) as u32
     }
 
@@ -322,7 +322,7 @@ impl Recognizer {
                 .any(|&(from, to)| (from..to).contains(&class));
             let unit = i64::from(self.templates.unit_x256);
             let prior = if rare {
-                (RARE_PENALTY_SIGMA_SQUARED * unit * unit / (256 * 256)) as u32
+                (i64::from(self.params.rare_penalty) * unit * unit / (256 * 256)) as u32
             } else {
                 0
             };
@@ -371,13 +371,15 @@ impl Recognizer {
         baselines.push(bottoms[bottoms.len() / 2] * EM_SCALE as i32);
         let mut best: Option<(u64, LineContext)> = None;
         for step in 0..CALIBRATION_EMS {
-            let em = (typical * EM_SCALE * (100 + 10 * step as i64) / 100) as i32;
+            let percent = i64::from(self.params.em_start_percent)
+                + i64::from(self.params.em_step_percent) * step as i64;
+            let em = (typical * EM_SCALE * percent / 100) as i32;
             for &baseline in &baselines {
                 let context = LineContext { em, baseline };
                 let mut total = 0u64;
                 for recognition in &sample {
                     let nearest = recognition.shortlist
-                        [..recognition.len.min(CALIBRATION_CANDIDATES)]
+                        [..recognition.len.min(self.params.candidates as usize)]
                         .iter()
                         .map(|candidate| {
                             u64::from(candidate.distance)

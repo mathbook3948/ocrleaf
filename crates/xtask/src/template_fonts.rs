@@ -8,12 +8,38 @@ use crate::fonts::url;
 
 pub const TEMPLATE_FONTS_TSV: &str = "crates/xtask/templates/fonts.tsv";
 const CACHE: &str = ".cache/fonts";
-const HEADER: &str = "name\tpath\tsha256\tweights";
+const HEADER: &str = "name\tpath\tsha256\tweights\tsplit";
+const DESIGNS: [(&str, &[&str]); 3] = [
+    (
+        "source-han-sans",
+        &[
+            "notosanskr",
+            "notosansjp",
+            "notosanssc",
+            "notosanstc",
+            "notosanshk",
+            "sourcesans3",
+        ],
+    ),
+    (
+        "source-han-serif",
+        &[
+            "notoserifkr",
+            "notoserifjp",
+            "notoserifsc",
+            "notoseriftc",
+            "notoserifhk",
+            "sourceserif4",
+        ],
+    ),
+    ("paratype-pt", &["ptsans", "ptsansnarrow", "ptserif"]),
+];
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct TemplateFont {
     pub entry: FontEntry,
     pub weights: Vec<u16>,
+    pub holdout: bool,
 }
 
 pub fn parse_template_fonts(tsv: &str) -> Result<Vec<TemplateFont>, String> {
@@ -24,9 +50,9 @@ pub fn parse_template_fonts(tsv: &str) -> Result<Vec<TemplateFont>, String> {
     let mut fonts = Vec::new();
     for (index, row) in rows.enumerate() {
         let fields: Vec<&str> = row.split('\t').collect();
-        let [name, path, sha256, weights] = fields[..] else {
+        let [name, path, sha256, weights, split] = fields[..] else {
             return Err(format!(
-                "{TEMPLATE_FONTS_TSV}:{}: expected 4 columns",
+                "{TEMPLATE_FONTS_TSV}:{}: expected 5 columns",
                 index + 2
             ));
         };
@@ -40,7 +66,21 @@ pub fn parse_template_fonts(tsv: &str) -> Result<Vec<TemplateFont>, String> {
                 .map(|weight| weight.parse::<u16>().map_err(|e| format!("{weight}: {e}")))
                 .collect::<Result<Vec<_>, _>>()?
         };
-        fonts.push(TemplateFont { entry, weights });
+        let holdout = match split {
+            "train" => false,
+            "holdout" => true,
+            other => {
+                return Err(format!(
+                    "{TEMPLATE_FONTS_TSV}:{}: split is train or holdout, not {other}",
+                    index + 2
+                ));
+            }
+        };
+        fonts.push(TemplateFont {
+            entry,
+            weights,
+            holdout,
+        });
     }
     Ok(fonts)
 }
@@ -49,16 +89,24 @@ pub fn family(path: &str) -> &str {
     path.split('/').nth(1).unwrap_or(path)
 }
 
+pub fn design(path: &str) -> &str {
+    let directory = family(path);
+    DESIGNS
+        .iter()
+        .find(|(_, members)| members.contains(&directory))
+        .map_or(directory, |(design, _)| design)
+}
+
 pub fn overlaps(templates: &[TemplateFont], eval: &[FontEntry]) -> Vec<String> {
     let mut found = Vec::new();
     for template in templates {
         for held_out in eval {
             if template.entry.path == held_out.path
                 || template.entry.sha256 == held_out.sha256
-                || family(&template.entry.path) == family(&held_out.path)
+                || design(&template.entry.path) == design(&held_out.path)
             {
                 found.push(format!(
-                    "{} shares a path, hash, or family with the evaluation font {}",
+                    "{} shares a path, hash, or design family with the evaluation font {}",
                     template.entry.name, held_out.name
                 ));
             }

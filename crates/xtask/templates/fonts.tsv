@@ -1,41 +1,49 @@
-name	path	sha256	weights
-noto-serif-kr	ofl/notoserifkr/NotoSerifKR[wght].ttf	11f8d5de6f1b79195efba3828aaa2ec95c1178f5ae976fb23c8d53250a9938f3	400,700
-noto-sans-kr	ofl/notosanskr/NotoSansKR[wght].ttf	194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252	400,700
-ibm-plex-sans-kr	ofl/ibmplexsanskr/IBMPlexSansKR-Regular.ttf	53750379270312368cf7641901f43a98dd892e3d9d5798cf25cdc245c85c71c0	-
-gowun-dodum	ofl/gowundodum/GowunDodum-Regular.ttf	a6e457933227483a11758fd0947bc74422a106d46f0bf057fdaa5af94a30067d	-
-hahmlet	ofl/hahmlet/Hahmlet[wght].ttf	892bffe530255770a7435226154a02f519055ff6bedf64254f37f21d15a59279	400,700
-song-myung	ofl/songmyung/SongMyung-Regular.ttf	7f90ab20250911560212cc5819c7b205f9c6644bb96b65095d89fcae096bbf58	-
-gothic-a1	ofl/gothica1/GothicA1-Regular.ttf	211151bea98098c579610ab1114bb1bfe909057207db561f357b896d076c21ac	-
-sunflower-medium	ofl/sunflower/Sunflower-Medium.ttf	6e216d6b2f77a850f6b73be25633d09e03385dfa63a3a632f9e7d83a90ea7f79	-
-noto-serif-sc	ofl/notoserifsc/NotoSerifSC[wght].ttf	050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9	400,700
-noto-serif-tc	ofl/notoseriftc/NotoSerifTC[wght].ttf	0077e18f57c6908f4a000969880940bdb0dad057c0e8d98b49dc364c3d1b09c6	400,700
-noto-serif-jp	ofl/notoserifjp/NotoSerifJP[wght].ttf	2fd527ba12b6a44ec30d796d633360da0aeba6c5d4af1304ce12bb4dc15a7dfc	400,700
-noto-sans-jp	ofl/notosansjp/NotoSansJP[wght].ttf	c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f	400,700
-zen-kaku-gothic-new	ofl/zenkakugothicnew/ZenKakuGothicNew-Regular.ttf	b840cd07a67d89cacca44249ae49aa99ee7640eb5ce623be8d8983d6aabac801	-
-zen-old-mincho	ofl/zenoldmincho/ZenOldMincho-Regular.ttf	4c051a78a21c4e8e9dccf1c754776d33f356b8cc6ef95d9b64761b9bae814b84	-
-biz-udp-gothic	ofl/bizudpgothic/BIZUDPGothic-Regular.ttf	258d7156c165f2ff774b6efee637c22c3b950de0d8a10e501137061bc8085d01	-
-biz-udp-mincho	ofl/bizudpmincho/BIZUDPMincho-Regular.ttf	dbcea04578ac1e9d3484525e870ce491bd04361768f4d2ba4b827d96e20f891d	-
-sawarabi-gothic	ofl/sawarabigothic/SawarabiGothic-Regular.ttf	04f2f9111bb69cb8d3706c27b44879c2c0fac593a11edf5cfe8cec1efc92c789	-
-sawarabi-mincho	ofl/sawarabimincho/SawarabiMincho-Regular.ttf	1f27e6b0c2543a311c31d2ba3e895e50028069bd24b5e0d20a5b6e0a0b03e9c4	-
-mplus-1p	ofl/mplus1p/MPLUS1p-Regular.ttf	2f294ad496432b1608f070d310e3aa2adcf1de4af429f4901df97ec4bd361ed1	-
-zen-maru-gothic	ofl/zenmarugothic/ZenMaruGothic-Regular.ttf	a0c0b53543e0993ae2225e629c833f3d51495ad31720694ff112ce4ce11111ef	-
-murecho	ofl/murecho/Murecho[wght].ttf	3a273c2f11e0164f829bc15c0689e587fe34d1493ff167d5afff8fe71a29e667	400,700
-kiwi-maru	ofl/kiwimaru/KiwiMaru-Regular.ttf	b0c3103b2639f690c1fcb44e060058383174bfd2eb72e6635bc9869b374dee87	-
-noto-serif	ofl/notoserif/NotoSerif[wdth,wght].ttf	4d8e6761424656867019081a1a01336f3cb086982682698714054fc33f782713	400,700
-noto-sans	ofl/notosans/NotoSans[wdth,wght].ttf	bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d	400,700
-source-serif-4	ofl/sourceserif4/SourceSerif4[opsz,wght].ttf	97b2d4da6e3cb494b5a1e66ae176914d852ccabef49e0c02c0df25f3e39aca0b	400,700
-roboto	ofl/roboto/Roboto[wdth,wght].ttf	d7598e12c5dbef095ff8272cfc55da0250bd07fbdecbac8a530b9b277872a134	400,700
-libre-baskerville	ofl/librebaskerville/LibreBaskerville[wght].ttf	05a95421961341c5b2556285e8415df9db27dab4f4abe22b446b3c6a8b916c5d	400,700
-lato	ofl/lato/Lato-Regular.ttf	d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251	-
-merriweather	ofl/merriweather/Merriweather[opsz,wdth,wght].ttf	d0ed0e359e396af7ad05e73dffd11a3a4c326ea0d0283c56bd9361cb2cc86a96	400,700
-open-sans	ofl/opensans/OpenSans[wdth,wght].ttf	36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878	400,700
-ibm-plex-sans	ofl/ibmplexsans/IBMPlexSans[wdth,wght].ttf	3b031aa4216174205bd8471f88a49b91f093169e9e87bd5262242bc5967fe2e3	400,700
-ibm-plex-serif	ofl/ibmplexserif/IBMPlexSerif-Regular.ttf	e882efa9c41949a528ac2369079ec5ef050c1c996bbd0bacce3c3326d44cf80d	-
-source-sans-3	ofl/sourcesans3/SourceSans3[wght].ttf	042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9	400,700
-inter	ofl/inter/Inter[opsz,wght].ttf	29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031	400,700
-lora	ofl/lora/Lora[wght].ttf	822a6621ccbe8d97d20ac88c1c41f5615c9c2c202eaa75f272cd452aac6475a7	400,700
-pt-serif	ofl/ptserif/PT_Serif-Web-Regular.ttf	a4951fade06ff8f09b7673aa81ffb65a8cd409e24d3289a6dc670bc4dda2557a	-
-arimo	ofl/arimo/Arimo[wght].ttf	e43898b143ec826ac8cb4034816458a7047fbe0836558de2a1f8c6223ae3e0ca	400,700
-tinos	ofl/tinos/Tinos-Regular.ttf	60a0e8ef0c04dd5dd69ffe91025fa2ae5836cbd35600a82ba031977557e2cb61	-
-dm-sans	ofl/dmsans/DMSans[opsz,wght].ttf	8cd08d97e89c24d0aa92edd2f0f4c8ee6195eee9b7c9f154865a58b02f0c1c0d	400,700
-roboto-serif	ofl/robotoserif/RobotoSerif[GRAD,opsz,wdth,wght].ttf	351ced75f3851806aa6d846b669361521eb1925cfc530396df9c1a1b77061ddb	400,700
+name	path	sha256	weights	split
+noto-serif-kr	ofl/notoserifkr/NotoSerifKR[wght].ttf	11f8d5de6f1b79195efba3828aaa2ec95c1178f5ae976fb23c8d53250a9938f3	400,700	train
+ibm-plex-sans-kr	ofl/ibmplexsanskr/IBMPlexSansKR-Regular.ttf	53750379270312368cf7641901f43a98dd892e3d9d5798cf25cdc245c85c71c0	-	train
+gowun-dodum	ofl/gowundodum/GowunDodum-Regular.ttf	a6e457933227483a11758fd0947bc74422a106d46f0bf057fdaa5af94a30067d	-	holdout
+hahmlet	ofl/hahmlet/Hahmlet[wght].ttf	892bffe530255770a7435226154a02f519055ff6bedf64254f37f21d15a59279	400,700	train
+song-myung	ofl/songmyung/SongMyung-Regular.ttf	7f90ab20250911560212cc5819c7b205f9c6644bb96b65095d89fcae096bbf58	-	train
+gothic-a1	ofl/gothica1/GothicA1-Regular.ttf	211151bea98098c579610ab1114bb1bfe909057207db561f357b896d076c21ac	-	train
+sunflower-medium	ofl/sunflower/Sunflower-Medium.ttf	6e216d6b2f77a850f6b73be25633d09e03385dfa63a3a632f9e7d83a90ea7f79	-	train
+noto-serif-sc	ofl/notoserifsc/NotoSerifSC[wght].ttf	050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9	400,700	train
+noto-serif-tc	ofl/notoseriftc/NotoSerifTC[wght].ttf	0077e18f57c6908f4a000969880940bdb0dad057c0e8d98b49dc364c3d1b09c6	400,700	train
+noto-serif-jp	ofl/notoserifjp/NotoSerifJP[wght].ttf	2fd527ba12b6a44ec30d796d633360da0aeba6c5d4af1304ce12bb4dc15a7dfc	400,700	train
+zen-kaku-gothic-new	ofl/zenkakugothicnew/ZenKakuGothicNew-Regular.ttf	b840cd07a67d89cacca44249ae49aa99ee7640eb5ce623be8d8983d6aabac801	-	holdout
+zen-old-mincho	ofl/zenoldmincho/ZenOldMincho-Regular.ttf	4c051a78a21c4e8e9dccf1c754776d33f356b8cc6ef95d9b64761b9bae814b84	-	train
+biz-udp-gothic	ofl/bizudpgothic/BIZUDPGothic-Regular.ttf	258d7156c165f2ff774b6efee637c22c3b950de0d8a10e501137061bc8085d01	-	train
+biz-udp-mincho	ofl/bizudpmincho/BIZUDPMincho-Regular.ttf	dbcea04578ac1e9d3484525e870ce491bd04361768f4d2ba4b827d96e20f891d	-	train
+sawarabi-gothic	ofl/sawarabigothic/SawarabiGothic-Regular.ttf	04f2f9111bb69cb8d3706c27b44879c2c0fac593a11edf5cfe8cec1efc92c789	-	train
+sawarabi-mincho	ofl/sawarabimincho/SawarabiMincho-Regular.ttf	1f27e6b0c2543a311c31d2ba3e895e50028069bd24b5e0d20a5b6e0a0b03e9c4	-	train
+mplus-1p	ofl/mplus1p/MPLUS1p-Regular.ttf	2f294ad496432b1608f070d310e3aa2adcf1de4af429f4901df97ec4bd361ed1	-	train
+zen-maru-gothic	ofl/zenmarugothic/ZenMaruGothic-Regular.ttf	a0c0b53543e0993ae2225e629c833f3d51495ad31720694ff112ce4ce11111ef	-	train
+murecho	ofl/murecho/Murecho[wght].ttf	3a273c2f11e0164f829bc15c0689e587fe34d1493ff167d5afff8fe71a29e667	400,700	train
+kiwi-maru	ofl/kiwimaru/KiwiMaru-Regular.ttf	b0c3103b2639f690c1fcb44e060058383174bfd2eb72e6635bc9869b374dee87	-	train
+noto-serif	ofl/notoserif/NotoSerif[wdth,wght].ttf	4d8e6761424656867019081a1a01336f3cb086982682698714054fc33f782713	400,700	train
+noto-sans	ofl/notosans/NotoSans[wdth,wght].ttf	bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d	400,700	train
+source-serif-4	ofl/sourceserif4/SourceSerif4[opsz,wght].ttf	97b2d4da6e3cb494b5a1e66ae176914d852ccabef49e0c02c0df25f3e39aca0b	400,700	train
+roboto	ofl/roboto/Roboto[wdth,wght].ttf	d7598e12c5dbef095ff8272cfc55da0250bd07fbdecbac8a530b9b277872a134	400,700	train
+libre-baskerville	ofl/librebaskerville/LibreBaskerville[wght].ttf	05a95421961341c5b2556285e8415df9db27dab4f4abe22b446b3c6a8b916c5d	400,700	train
+lato	ofl/lato/Lato-Regular.ttf	d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251	-	train
+merriweather	ofl/merriweather/Merriweather[opsz,wdth,wght].ttf	d0ed0e359e396af7ad05e73dffd11a3a4c326ea0d0283c56bd9361cb2cc86a96	400,700	train
+open-sans	ofl/opensans/OpenSans[wdth,wght].ttf	36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878	400,700	train
+ibm-plex-sans	ofl/ibmplexsans/IBMPlexSans[wdth,wght].ttf	3b031aa4216174205bd8471f88a49b91f093169e9e87bd5262242bc5967fe2e3	400,700	train
+ibm-plex-serif	ofl/ibmplexserif/IBMPlexSerif-Regular.ttf	e882efa9c41949a528ac2369079ec5ef050c1c996bbd0bacce3c3326d44cf80d	-	train
+inter	ofl/inter/Inter[opsz,wght].ttf	29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031	400,700	train
+lora	ofl/lora/Lora[wght].ttf	822a6621ccbe8d97d20ac88c1c41f5615c9c2c202eaa75f272cd452aac6475a7	400,700	holdout
+arimo	ofl/arimo/Arimo[wght].ttf	e43898b143ec826ac8cb4034816458a7047fbe0836558de2a1f8c6223ae3e0ca	400,700	train
+tinos	ofl/tinos/Tinos-Regular.ttf	60a0e8ef0c04dd5dd69ffe91025fa2ae5836cbd35600a82ba031977557e2cb61	-	train
+dm-sans	ofl/dmsans/DMSans[opsz,wght].ttf	8cd08d97e89c24d0aa92edd2f0f4c8ee6195eee9b7c9f154865a58b02f0c1c0d	400,700	holdout
+roboto-serif	ofl/robotoserif/RobotoSerif[GRAD,opsz,wdth,wght].ttf	351ced75f3851806aa6d846b669361521eb1925cfc530396df9c1a1b77061ddb	400,700	train
+orbit	ofl/orbit/Orbit-Regular.ttf	5d0206fb0a9e3eeac51aff8d4a6dbb7613d63fc435f1a51f96dc35cefb5f9f87	-	train
+jua	ofl/jua/Jua-Regular.ttf	769677aef240bfc3b9965f2b50748075bff885e6c6992fc591a3fb268279f898	-	train
+mplus-2	ofl/mplus2/MPLUS2[wght].ttf	2e4f45c2391355fb03195da4854ffbe85fea49bfdff5cc51020238083af6b75c	400,700	train
+mplus-rounded-1c	ofl/mplusrounded1c/MPLUSRounded1c-Regular.ttf	fd003ca21668b7f1ab5665accd1a785587b75e18b8edff65c663fa6facefd882	-	train
+zen-kaku-gothic-antique	ofl/zenkakugothicantique/ZenKakuGothicAntique-Regular.ttf	e79b874ef1ae0cfe5b9d750f5990d408874300b17c7a02cb6e86e73a14a33005	-	train
+kaisei-opti	ofl/kaiseiopti/KaiseiOpti-Regular.ttf	990cfb1fb00f311c8975c2c5f4778b2fe5462fd5eabf0884828a323dad3f18c0	-	train
+klee-one	ofl/kleeone/KleeOne-Regular.ttf	bf4063f030cc2ae6adf0a11424a1888e5c0eb4438f1f6d02f52294af868e9b3a	-	train
+zen-antique	ofl/zenantique/ZenAntique-Regular.ttf	8c5cf7a136837ee705d06bbc133ea18ac06b7dd284f38aace91f5de36725c315	-	train
+zcool-xiaowei	ofl/zcoolxiaowei/ZCOOLXiaoWei-Regular.ttf	a42b620140f493db42f741351dfbf343c0936d58588ee8004b8b2a218d997ff1	-	holdout
+lxgw-wenkai-tc	ofl/lxgwwenkaitc/LXGWWenKaiTC-Regular.ttf	4fcc5aec11cbbf737b0cfab7b63796f7f280087a7a656b2f13342cd5e5318d95	-	train
+huninn	ofl/huninn/Huninn-Regular.ttf	1bd770a5ffc0c06723b567686f8b5db5abf9ab54227f3bbc4e6fd648f4698805	-	train
+iansui	ofl/iansui/Iansui-Regular.ttf	6e6340d80d618a42b48ade9370c34fa37a8210750c6fbc8efe65f23716538a2b	-	train

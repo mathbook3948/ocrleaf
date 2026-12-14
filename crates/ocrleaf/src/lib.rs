@@ -22,6 +22,8 @@ mod features;
 mod input;
 mod lines;
 mod pipeline;
+#[cfg(feature = "build")]
+mod probe;
 mod recognizer;
 mod rules;
 mod shapes;
@@ -48,7 +50,12 @@ pub mod build {
     pub use crate::features::Scratch;
     pub use crate::features::extract;
     pub use crate::features::isqrt;
+    pub use crate::probe::Hits;
+    pub use crate::probe::Probe;
+    pub use crate::probe::ProbeLine;
+    pub use crate::probe::ProbePage;
     pub use crate::template_file::ClassShape;
+    pub use crate::template_file::Params;
     pub use crate::template_file::TemplateData;
     pub use crate::template_file::Templates;
     pub use crate::template_file::serialize;

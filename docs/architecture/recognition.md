@@ -15,12 +15,19 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - Matching is nearest class centroid, where a coarse pass over the first 32 dimensions of every class keeps the 50 closest and the full 160 dimensions rank those.
 - Feature extraction and matching use integer arithmetic only, and the projection and centroids are quantized to 8 bits, so the same glyph gives the same bits on every platform.
 - The templates are one binary file embedded in the crate, parsed in place without copying, and a glyph needs only a fixed work area and no allocation of its own.
-- The file holds the character list, the projection, the centroids, and for each class its height, width, and vertical offset from the baseline relative to the em.
+- The file holds the character list, the projection, the centroids, for each class its height, width, and vertical offset from the baseline relative to the em, and the weights of the line context, the rare look-alike prior, and the calibration grid.
 - A line context holds the em and baseline of the line, and a candidate whose class shape disagrees with the observed ink box gets a penalty that separates o from O and the comma from the apostrophe.
 - The line context is estimated from the glyphs of the line by choosing the em and baseline that the best few candidates of the sampled glyphs agree with most.
-- Rare look-alikes, such as fullwidth Latin letters and digits, carry a fixed prior penalty.
+- Rare look-alikes, such as fullwidth Latin letters and digits, carry a prior penalty, and its weight is data in the template file.
 - The character set is every Hangul syllable, the hanzi of GB 2312, Big5, and JIS X 0208, kana, ASCII, and common punctuation and symbols, built from pinned mapping tables.
-- Template fonts are listed with their hashes in `crates/xtask/templates/fonts.tsv`, and a test keeps them disjoint from the evaluation fonts by path, hash, and family.
+- Template fonts are listed with their hashes in `crates/xtask/templates/fonts.tsv`, and a test keeps them disjoint from the evaluation fonts by path, hash, and design family.
+- A design family groups fonts that share one design under different names, so the Noto Sans CJK fonts and Source Sans count as one family and the Noto Serif CJK fonts and Source Serif as another, and a template font may not share a design family with an evaluation font.
+- The weights of the line context, the rare look-alike prior, and the calibration grid are chosen by the template builder, never by hand and never on the evaluation pages.
+- A fixed, listed set of template fonts is held out, which is one Korean, one Chinese, one Japanese, and two Latin fonts, marked in the split column of `fonts.tsv`.
+- The builder first fits templates from the other fonts only, lays out lines in the held-out fonts with the code that generates the evaluation pages, degrades them with the clean and scan profiles, and recognizes them with the engine.
+- The weights come from a deterministic coordinate search over fixed grids that maximizes the mean accuracy with line context over the held-out fonts and profiles, and ties keep the earlier grid value.
+- After tuning, the held-out fonts are added back and the final templates are fitted on all fonts with the chosen weights, so no font is lost.
+- The evaluation pages are used only for the final report and the floor assertions, never to choose a parameter.
 - Each font is rendered at several sizes with seeded blur, threshold, rotation, erosion, and dilation, so that templates match binarized scans.
 - `mise run templates` rebuilds the file by hand and commits the result, and CI checks only that the file parses and that the accuracy floors hold.
 - The feature code is shared with the template builder through a `build` feature of the engine crate, which is off by default and adds no public item to the default API.

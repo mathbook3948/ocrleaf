@@ -14,6 +14,7 @@ mod render;
 mod tasks;
 mod template_fonts;
 mod templates;
+mod tuning;
 
 use std::path::Path;
 use std::process::ExitCode;

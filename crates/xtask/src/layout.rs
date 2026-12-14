@@ -71,6 +71,10 @@ impl Fonts {
         Ok(Self { fonts })
     }
 
+    pub fn from_fonts(fonts: BTreeMap<String, FontVec>) -> Self {
+        Self { fonts }
+    }
+
     fn get(&self, name: &str) -> Result<&FontVec, String> {
         self.fonts
             .get(name)

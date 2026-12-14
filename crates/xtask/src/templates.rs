@@ -10,6 +10,8 @@ use corpus::SplitMix64;
 use ocrleaf::build::ClassShape;
 use ocrleaf::build::FEATURE_DIM;
 use ocrleaf::build::FEATURE_NORM;
+use ocrleaf::build::Params;
+use ocrleaf::build::Probe;
 use ocrleaf::build::Scratch;
 use ocrleaf::build::TemplateData;
 use ocrleaf::build::extract;
@@ -24,6 +26,7 @@ use crate::render::SIZES;
 use crate::render::VARIANTS_PER_SIZE;
 use crate::render::Variant;
 use crate::template_fonts;
+use crate::tuning;
 
 pub const OUTPUT: &str = "crates/ocrleaf/data/templates.bin";
 const THREADS: usize = 4;
@@ -36,6 +39,14 @@ const MULTIPLIER_SHIFT: u32 = 28;
 struct Instance {
     name: String,
     font: FontVec,
+    holdout: bool,
+}
+
+struct Totals {
+    moments: Moments,
+    shapes: Vec<[f64; 3]>,
+    renders: Vec<f64>,
+    samples: usize,
 }
 
 struct ChunkResult {
@@ -52,7 +63,7 @@ fn env_number(name: &str, default: f64) -> f64 {
         .unwrap_or(default)
 }
 
-fn fnv1a(parts: &[&[u8]]) -> u64 {
+pub fn fnv1a(parts: &[&[u8]]) -> u64 {
     let mut hash = 0xCBF2_9CE4_8422_2325u64;
     for part in parts {
         for &byte in *part {
@@ -75,19 +86,21 @@ fn instances(workspace_root: &Path) -> Result<Vec<Instance>, Box<dyn Error>> {
             out.push(Instance {
                 name: font.entry.name.clone(),
                 font: render::instance(&bytes, None)?,
+                holdout: font.holdout,
             });
         }
         for &weight in &font.weights {
             out.push(Instance {
                 name: format!("{}-{weight}", font.entry.name),
                 font: render::instance(&bytes, Some(weight))?,
+                holdout: font.holdout,
             });
         }
     }
     Ok(out)
 }
 
-fn accumulate_chunk(chars: &[char], instances: &[Instance]) -> ChunkResult {
+fn accumulate_chunk(chars: &[char], instances: &[&Instance]) -> ChunkResult {
     let mut moments = Moments::new(FEATURE_DIM, chars.len());
     let mut shapes = vec![[0f64; 3]; chars.len()];
     let mut renders = vec![0f64; chars.len()];
@@ -154,6 +167,139 @@ fn quantize(values: &[f64], scale: f64) -> Vec<i8> {
         .collect()
 }
 
+fn accumulate(chars: &[char], instances: &[&Instance]) -> Result<Totals, Box<dyn Error>> {
+    let per_chunk = chars.len().div_ceil(CHUNKS);
+    let ranges: Vec<(usize, usize)> = (0..CHUNKS)
+        .map(|k| (k * per_chunk, ((k + 1) * per_chunk).min(chars.len())))
+        .filter(|(from, to)| from < to)
+        .collect();
+    let next = AtomicUsize::new(0);
+    let mut results: Vec<Option<ChunkResult>> = (0..ranges.len()).map(|_| None).collect();
+    let finished = std::sync::Mutex::new(&mut results);
+    std::thread::scope(|scope| {
+        for _ in 0..THREADS {
+            scope.spawn(|| {
+                loop {
+                    let index = next.fetch_add(1, Ordering::SeqCst);
+                    let Some(&(from, to)) = ranges.get(index) else {
+                        break;
+                    };
+                    let result = accumulate_chunk(&chars[from..to], instances);
+                    if let Ok(mut slots) = finished.lock() {
+                        slots[index] = Some(result);
+                    }
+                }
+            });
+        }
+    });
+    let mut totals = Totals {
+        moments: Moments::new(FEATURE_DIM, chars.len()),
+        shapes: vec![[0f64; 3]; chars.len()],
+        renders: vec![0f64; chars.len()],
+        samples: 0,
+    };
+    for (result, &(from, _)) in results.into_iter().zip(&ranges) {
+        let Some(result) = result else {
+            return Err("a chunk produced nothing".into());
+        };
+        totals.moments.merge_at(&result.moments, from);
+        for (offset, shape) in result.shapes.iter().enumerate() {
+            totals.shapes[from + offset] = *shape;
+            totals.renders[from + offset] = result.renders[offset];
+        }
+        totals.samples += result.samples;
+    }
+    Ok(totals)
+}
+
+fn combine(first: &Totals, second: &Totals) -> Totals {
+    let mut moments = Moments::new(FEATURE_DIM, first.renders.len());
+    moments.merge_at(&first.moments, 0);
+    moments.merge_at(&second.moments, 0);
+    let add = |a: &[[f64; 3]], b: &[[f64; 3]]| -> Vec<[f64; 3]> {
+        a.iter()
+            .zip(b)
+            .map(|(x, y)| [x[0] + y[0], x[1] + y[1], x[2] + y[2]])
+            .collect()
+    };
+    Totals {
+        moments,
+        shapes: add(&first.shapes, &second.shapes),
+        renders: first
+            .renders
+            .iter()
+            .zip(&second.renders)
+            .map(|(a, b)| a + b)
+            .collect(),
+        samples: first.samples + second.samples,
+    }
+}
+
+fn model(
+    chars: &[char],
+    totals: &Totals,
+    ridge: f64,
+    params: Params,
+    started: Instant,
+) -> TemplateData {
+    let all = &totals.moments;
+    let kept: Vec<usize> = (0..chars.len())
+        .filter(|&class| all.count[class] > 0.0)
+        .collect();
+    let mut moments = Moments::new(FEATURE_DIM, kept.len());
+    moments.second.copy_from_slice(&all.second);
+    for (new, &old) in kept.iter().enumerate() {
+        moments.count[new] = all.count[old];
+        moments.sums[new * FEATURE_DIM..(new + 1) * FEATURE_DIM]
+            .copy_from_slice(&all.sums[old * FEATURE_DIM..(old + 1) * FEATURE_DIM]);
+    }
+    eprintln!(
+        "templates: {} samples, {} of {} characters have a template font",
+        totals.samples,
+        kept.len(),
+        chars.len()
+    );
+    let projection = lda::fit(&moments, FULL_DIM, ridge, THREADS);
+    eprintln!(
+        "templates: fitted in {:.1}s",
+        started.elapsed().as_secs_f64()
+    );
+    let matrix_max = projection.matrix.iter().fold(0f64, |m, v| m.max(v.abs()));
+    let centroid_max = projection
+        .centroids
+        .iter()
+        .fold(0f64, |m, v| m.max(v.abs()));
+    let matrix_scale = 127.0 / matrix_max;
+    let centroid_scale = 127.0 / centroid_max;
+    let multiplier = (centroid_scale / matrix_scale / FEATURE_NORM as f64
+        * (1u64 << MULTIPLIER_SHIFT) as f64)
+        .round();
+    let shapes = kept
+        .iter()
+        .map(|&class| {
+            let renders = totals.renders[class].max(1.0);
+            let milli = |value: f64| (value / renders * 1000.0).round() as i16;
+            ClassShape {
+                height: milli(totals.shapes[class][0]),
+                offset: milli(totals.shapes[class][1]),
+                width: milli(totals.shapes[class][2]),
+            }
+        })
+        .collect();
+    TemplateData {
+        chars: kept.iter().map(|&class| chars[class]).collect(),
+        dim_full: FULL_DIM,
+        dim_coarse: COARSE_DIM,
+        multiplier: multiplier as i32,
+        shift: MULTIPLIER_SHIFT,
+        unit_x256: (centroid_scale * 256.0).round() as u32,
+        params,
+        projection: quantize(&projection.matrix, matrix_scale),
+        centroids: quantize(&projection.centroids, centroid_scale),
+        shapes,
+    }
+}
+
 pub fn build(workspace_root: &Path) -> Result<TemplateData, Box<dyn Error>> {
     let started = Instant::now();
     let stride = env_number("OCRLEAF_STRIDE", 1.0) as usize;
@@ -182,114 +328,51 @@ pub fn build(workspace_root: &Path) -> Result<TemplateData, Box<dyn Error>> {
         .filter(|(index, _)| index % stride.max(1) == 0)
         .map(|(_, c)| c)
         .collect();
-    let instances = instances(workspace_root)?;
+    let (held_out, trained): (Vec<Instance>, Vec<Instance>) = instances(workspace_root)?
+        .into_iter()
+        .partition(|instance| instance.holdout);
     eprintln!(
-        "templates: {} characters, {} font instances, loaded in {:.1}s",
+        "templates: {} characters, {} training and {} held-out font instances, loaded in {:.1}s",
         chars.len(),
-        instances.len(),
+        trained.len(),
+        held_out.len(),
         started.elapsed().as_secs_f64()
     );
-
-    let per_chunk = chars.len().div_ceil(CHUNKS);
-    let ranges: Vec<(usize, usize)> = (0..CHUNKS)
-        .map(|k| (k * per_chunk, ((k + 1) * per_chunk).min(chars.len())))
-        .filter(|(from, to)| from < to)
-        .collect();
-    let next = AtomicUsize::new(0);
-    let mut results: Vec<Option<ChunkResult>> = (0..ranges.len()).map(|_| None).collect();
-    let finished = std::sync::Mutex::new(&mut results);
-    std::thread::scope(|scope| {
-        for _ in 0..THREADS {
-            scope.spawn(|| {
-                loop {
-                    let index = next.fetch_add(1, Ordering::SeqCst);
-                    let Some(&(from, to)) = ranges.get(index) else {
-                        break;
-                    };
-                    let result = accumulate_chunk(&chars[from..to], &instances);
-                    if let Ok(mut slots) = finished.lock() {
-                        slots[index] = Some(result);
-                    }
-                }
-            });
-        }
-    });
+    let trained_refs: Vec<&Instance> = trained.iter().collect();
+    let held_refs: Vec<&Instance> = held_out.iter().collect();
+    let training = accumulate(&chars, &trained_refs)?;
+    let holding = accumulate(&chars, &held_refs)?;
     eprintln!(
         "templates: rendered in {:.1}s",
         started.elapsed().as_secs_f64()
     );
 
-    let mut all = Moments::new(FEATURE_DIM, chars.len());
-    let mut shape_sums = vec![[0f64; 3]; chars.len()];
-    let mut render_counts = vec![0f64; chars.len()];
-    let mut samples = 0;
-    for (result, &(from, _)) in results.into_iter().zip(&ranges) {
-        let Some(result) = result else {
-            return Err("a chunk produced nothing".into());
-        };
-        all.merge_at(&result.moments, from);
-        for (offset, shape) in result.shapes.iter().enumerate() {
-            shape_sums[from + offset] = *shape;
-            render_counts[from + offset] = result.renders[offset];
+    let params = if held_out.is_empty() {
+        Params::default()
+    } else {
+        let trained_only = model(&chars, &training, ridge, Params::default(), started);
+        let bytes: &'static [u8] = Box::leak(serialize(&trained_only).into_boxed_slice());
+        let mut probe = Probe::new(bytes).map_err(|error| format!("{error:?}"))?;
+        let names: Vec<String> = held_out.iter().map(|i| i.name.clone()).collect();
+        eprintln!("templates: tuning on held-out fonts {}", names.join(", "));
+        let groups = tuning::groups(
+            held_out
+                .into_iter()
+                .map(|instance| (instance.name, instance.font))
+                .collect(),
+            &trained_only.chars,
+            &mut probe,
+        )?;
+        let tuned = tuning::tune(&mut probe, &groups);
+        for line in &tuned.report {
+            eprintln!("templates: held out {line}");
         }
-        samples += result.samples;
-    }
-
-    let kept: Vec<usize> = (0..chars.len())
-        .filter(|&class| all.count[class] > 0.0)
-        .collect();
-    let mut moments = Moments::new(FEATURE_DIM, kept.len());
-    moments.second = all.second;
-    for (new, &old) in kept.iter().enumerate() {
-        moments.count[new] = all.count[old];
-        moments.sums[new * FEATURE_DIM..(new + 1) * FEATURE_DIM]
-            .copy_from_slice(&all.sums[old * FEATURE_DIM..(old + 1) * FEATURE_DIM]);
-    }
-    eprintln!(
-        "templates: {samples} samples, {} of {} characters have a template font",
-        kept.len(),
-        chars.len()
-    );
-
-    let projection = lda::fit(&moments, FULL_DIM, ridge, THREADS);
-    eprintln!(
-        "templates: fitted in {:.1}s",
-        started.elapsed().as_secs_f64()
-    );
-
-    let matrix_max = projection.matrix.iter().fold(0f64, |m, v| m.max(v.abs()));
-    let centroid_max = projection
-        .centroids
-        .iter()
-        .fold(0f64, |m, v| m.max(v.abs()));
-    let matrix_scale = 127.0 / matrix_max;
-    let centroid_scale = 127.0 / centroid_max;
-    let multiplier = (centroid_scale / matrix_scale / FEATURE_NORM as f64
-        * (1u64 << MULTIPLIER_SHIFT) as f64)
-        .round();
-    let shapes = kept
-        .iter()
-        .map(|&class| {
-            let renders = render_counts[class].max(1.0);
-            let milli = |value: f64| (value / renders * 1000.0).round() as i16;
-            ClassShape {
-                height: milli(shape_sums[class][0]),
-                offset: milli(shape_sums[class][1]),
-                width: milli(shape_sums[class][2]),
-            }
-        })
-        .collect();
-    Ok(TemplateData {
-        chars: kept.iter().map(|&class| chars[class]).collect(),
-        dim_full: FULL_DIM,
-        dim_coarse: COARSE_DIM,
-        multiplier: multiplier as i32,
-        shift: MULTIPLIER_SHIFT,
-        unit_x256: (centroid_scale * 256.0).round() as u32,
-        projection: quantize(&projection.matrix, matrix_scale),
-        centroids: quantize(&projection.centroids, centroid_scale),
-        shapes,
-    })
+        eprintln!("templates: chosen weights {:?}", tuned.params);
+        tuned.params
+    };
+    let everything = combine(&training, &holding);
+    let data = model(&chars, &everything, ridge, params, started);
+    Ok(data)
 }
 
 pub fn write(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {

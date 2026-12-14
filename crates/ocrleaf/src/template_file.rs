@@ -1,11 +1,11 @@
 use crate::features::FEATURE_DIM;
 
 /// The bytes that open a template file.
-pub const MAGIC: [u8; 8] = *b"OCRLTPL\x01";
+pub const MAGIC: [u8; 8] = *b"OCRLTPL\x02";
 /// How many classes one entry of the character index spans.
 pub const INDEX_SPAN: usize = 256;
 /// The length of the fixed header.
-pub const HEADER_LEN: usize = 40;
+pub const HEADER_LEN: usize = 72;
 /// The bytes one class takes in the statistics section.
 pub const STATS_LEN: usize = 6;
 
@@ -31,6 +31,60 @@ pub struct ClassShape {
     pub width: i16,
 }
 
+/// The weights that decide how a line context and the prior on rare look-alikes move the ranking,
+/// which start from `Params::default()` when the template builder tunes them.
+/// The template builder chooses them on held-out fonts, and the template file carries them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Params {
+    /// The weight of the height of the ink box against the class, per squared tolerance.
+    pub height_weight: u32,
+    /// The weight of the vertical offset from the baseline against the class.
+    pub offset_weight: u32,
+    /// The weight of the width of the ink box against the class.
+    pub width_weight: u32,
+    /// The disagreement with a class shape, in thousandths of an em, that counts as one unit.
+    pub tolerance_milli: u32,
+    /// The penalty of a rare look-alike such as a fullwidth letter, in squared standard deviations.
+    pub rare_penalty: u32,
+    /// The smallest em the calibration tries, as a percentage of the typical glyph height.
+    pub em_start_percent: u32,
+    /// The distance between two ems of the calibration grid, in percent of the typical height.
+    pub em_step_percent: u32,
+    /// How many of the best shape candidates of a glyph the calibration scores.
+    pub candidates: u32,
+}
+
+impl Default for Params {
+    fn default() -> Self {
+        Self {
+            height_weight: 30,
+            offset_weight: 30,
+            width_weight: 10,
+            tolerance_milli: 120,
+            rare_penalty: 80,
+            em_start_percent: 100,
+            em_step_percent: 10,
+            candidates: 5,
+        }
+    }
+}
+
+impl Params {
+    #[cfg(any(feature = "build", test))]
+    fn fields(&self) -> [u32; 8] {
+        [
+            self.height_weight,
+            self.offset_weight,
+            self.width_weight,
+            self.tolerance_milli,
+            self.rare_penalty,
+            self.em_start_percent,
+            self.em_step_percent,
+            self.candidates,
+        ]
+    }
+}
+
 /// The parsed view of a template file, borrowing the bytes it was read from.
 #[derive(Clone, Copy, Debug)]
 pub struct Templates<'a> {
@@ -46,6 +100,8 @@ pub struct Templates<'a> {
     pub shift: u32,
     /// Units of the centroids that make one within-class standard deviation, times 256.
     pub unit_x256: u32,
+    /// The weights of the line context and of the prior on rare look-alikes.
+    pub params: Params,
     chars: &'a str,
     index: &'a [u8],
     projection: &'a [u8],
@@ -73,6 +129,19 @@ impl<'a> Templates<'a> {
         let classes = field(3) as usize;
         let chars_len = field(4) as usize;
         if dim_coarse == 0 || dim_coarse > dim_full || classes == 0 {
+            return Err(TemplateError::Dimensions);
+        }
+        let params = Params {
+            height_weight: field(8),
+            offset_weight: field(9),
+            width_weight: field(10),
+            tolerance_milli: field(11),
+            rare_penalty: field(12),
+            em_start_percent: field(13),
+            em_step_percent: field(14),
+            candidates: field(15),
+        };
+        if params.tolerance_milli == 0 || params.em_step_percent == 0 || params.candidates == 0 {
             return Err(TemplateError::Dimensions);
         }
         let index_len = (classes.div_ceil(INDEX_SPAN) + 1) * 4;
@@ -105,6 +174,7 @@ impl<'a> Templates<'a> {
             multiplier: i64::from(field(5) as i32),
             shift: field(6),
             unit_x256: field(7),
+            params,
             chars,
             index: sections[1],
             projection: sections[2],
@@ -205,6 +275,8 @@ pub struct TemplateData {
     pub shift: u32,
     /// Units of the centroids that make one within-class standard deviation, times 256.
     pub unit_x256: u32,
+    /// The weights of the line context and of the prior on rare look-alikes.
+    pub params: Params,
     /// Row-major projection, `dim_full` rows of `FEATURE_DIM` values.
     pub projection: Vec<i8>,
     /// Row-major centroids, one row of `dim_full` values per class.
@@ -238,7 +310,10 @@ pub fn serialize(data: &TemplateData) -> Vec<u8> {
         data.multiplier as u32,
         data.shift,
         data.unit_x256,
-    ] {
+    ]
+    .into_iter()
+    .chain(data.params.fields())
+    {
         out.extend_from_slice(&value.to_le_bytes());
     }
     out.extend_from_slice(text.as_bytes());

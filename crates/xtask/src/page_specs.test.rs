@@ -2,7 +2,8 @@ use super::*;
 
 fn all_text(block: &Block, out: &mut Vec<&'static str>) {
     match block {
-        Block::Title(text) | Block::Paragraph(text) => out.push(text),
+        Block::Title(text) | Block::Heading(text) | Block::Paragraph(text) => out.push(text),
+        Block::List(list) => out.extend(list.items.iter().copied()),
         Block::Table(table) => out.extend(table.rows.iter().flat_map(|row| row.iter().copied())),
     }
 }

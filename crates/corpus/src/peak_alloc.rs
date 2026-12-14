@@ -1,13 +1,20 @@
 use std::alloc::GlobalAlloc;
 use std::alloc::Layout;
 use std::alloc::System;
+use std::cell::Cell;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
 
+thread_local! {
+    static LOCAL_CURRENT: Cell<isize> = const { Cell::new(0) };
+    static LOCAL_PEAK: Cell<isize> = const { Cell::new(0) };
+}
+
 /// A global allocator that delegates to the system allocator and tracks live and peak bytes.
 ///
-/// Install it with `#[global_allocator]` in a test binary. Count only one test at a time, since
-/// the counters cover every thread of the process.
+/// Install it with `#[global_allocator]` in a test binary. The process-wide counters cover every
+/// thread, so count only one test at a time with them, or use the per-thread counters, which see
+/// only the allocations made on the calling thread.
 #[derive(Debug)]
 pub struct PeakAlloc {
     current: AtomicUsize,
@@ -37,12 +44,34 @@ impl PeakAlloc {
         self.peak.store(self.current(), Ordering::SeqCst);
     }
 
+    /// Bytes the calling thread allocated minus the bytes it freed, which is negative when it
+    /// frees more than it allocated.
+    pub fn thread_current(&self) -> isize {
+        LOCAL_CURRENT.with(Cell::get)
+    }
+
+    /// The most `thread_current` reached on the calling thread since the last thread reset.
+    pub fn thread_peak(&self) -> isize {
+        LOCAL_PEAK.with(Cell::get)
+    }
+
+    /// Restarts the calling thread's peak from its current bytes.
+    pub fn reset_thread_peak(&self) {
+        LOCAL_PEAK.with(|peak| peak.set(self.thread_current()));
+    }
+
     fn grow(&self, bytes: usize) {
+        LOCAL_CURRENT.with(|current| {
+            let now = current.get() + bytes as isize;
+            current.set(now);
+            LOCAL_PEAK.with(|peak| peak.set(peak.get().max(now)));
+        });
         let now = self.current.fetch_add(bytes, Ordering::SeqCst) + bytes;
         self.peak.fetch_max(now, Ordering::SeqCst);
     }
 
     fn shrink(&self, bytes: usize) {
+        LOCAL_CURRENT.with(|current| current.set(current.get() - bytes as isize));
         self.current.fetch_sub(bytes, Ordering::SeqCst);
     }
 }

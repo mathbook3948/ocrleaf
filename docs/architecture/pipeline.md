@@ -1,0 +1,35 @@
+# Page pipeline
+
+Decides how a page image becomes text lines before any character is recognized.
+
+## Background
+
+A page is read in stages that each hold less than the whole page in memory and do work linear in its size. The stages before recognition find ink, glyph-sized components, the skew of the text, and the lines with their reading order.
+
+## Decisions
+
+- Rows of 8-bit gray arrive one at a time with the page width, height, and dpi, and the whole gray page is never held.
+- Resolution is normalized while the rows stream: above 300 dpi the rows are averaged down by area, below 200 dpi they are enlarged to 300 dpi with bilinear interpolation whose step is the fixed-point ratio of the resolutions, a page between 200 and 300 dpi passes through, and the scale is kept so boxes map back to input pixels.
+- Binarization is Sauvola's local threshold with sums and sums of squares of columns over a band of rows, so memory follows the window and not the page.
+- The threshold is also capped at the local mean minus one deviation, so that the ink edge stays near the middle of the gray ramp and strokes do not grow a halo.
+- Binarization uses integer arithmetic only, so the same input gives the same bits on every platform.
+- The binarized page is packed 1-bit rows of 64-bit words, where a set bit is ink.
+- Components are found from runs in one pass over the rows with 8-connectivity, and each component keeps only its box and pixel count.
+- A component label lives only while its component touches the previous row and is then reused, so memory follows the page width, specks are dropped when they close, and a page with more components than the cap hands on the largest ones instead of failing.
+- Specks are dropped, and long thin or sparse components, such as underlines, borders, and whole table grids, are split out as line art and never read as text.
+- Rules are found inside line art in the deskewed frame by counting ink along rows and columns without the ink of the text inside, and each candidate is traced on the packed page for its true extent.
+- Skew is the projection profile method: the bottom centers of glyph-sized components are projected for each candidate angle, and the sharpest profile wins, searched within 45 degrees.
+- Sine and cosine come from an integer Taylor series, and never from float functions, so skew is bit-identical across platforms.
+- The page is never rotated, and the skew angle defines a frame that components, lines, and rules are turned into mathematically.
+- Lines are grown in the deskewed frame by vertical overlap, a gap limit relative to the typical glyph height, and rules across the gap, which keeps pieces of one syllable together and cells apart.
+- Pieces of one glyph that stack or sit apart, such as a radical, a stop, or the two halves of a lone character, join when the cluster stays within one and a half glyph heights.
+- Lines are ordered by a recursive cut: columns first, then bands from top to bottom, then left to right, and a cut that nests deeper than a fixed depth reads the rest row by row, so that work stays linear on a layout built to peel one block per cut.
+- A column cut needs white gaps that no horizontal rule spans, at least two lines in each column, and gaps no wider than half the narrower column, so that a table of short cells reads row by row and text columns read column by column.
+- Consecutive bands that form such columns together are kept in one section before the cut, so that a heading across the page cannot split the columns below it into rows.
+- Each line is reported as its box in the deskewed frame and as the axis-aligned box of its corners turned back to input pixels.
+- Every stage type is crate-internal until recognition exists and decides the public API.
+- Work is counted in loop iterations by a crate-internal counter, and tests assert that four times the page costs at most five times the work.
+
+## Open
+
+- A quarter turn or a half turn cannot be told from the upright page before recognition, so the orientation is decided later by trying the four orientations with the recognizer.

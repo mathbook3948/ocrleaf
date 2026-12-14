@@ -63,3 +63,11 @@ fn skew_follows_the_rotation_steps() {
     assert_eq!(skew("rot15"), 15.0);
     assert_eq!(skew("rot90"), -90.0);
 }
+
+#[test]
+fn held_out_pages_are_marked_and_the_rest_are_tuning_pages() {
+    assert!(HELD_OUT.iter().all(|page| PAGES.contains(page)));
+    let held_out = cases().iter().filter(|case| case.is_held_out()).count();
+    assert_eq!(held_out, HELD_OUT.len() * PROFILES.len());
+    assert!(HELD_OUT.len() < PAGES.len());
+}

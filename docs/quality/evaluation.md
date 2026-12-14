@@ -12,6 +12,10 @@ Later changes to the engine need the same pages and the same scores to be compar
 - The evaluation fonts are used only to make these pages, and are never used for the templates that recognition matches against.
 - The clean pages and their ground truth are committed under `eval/pages`, so tests need no network, and generating them twice gives identical files.
 - Ground truth is a tab-separated file per page that lists each text line in reading order with the tight box of its ink, its text, and its block.
+- Pages are either tuning pages or held-out pages, marked in the corpus crate, and the held-out pages have layouts and text that no tuning page has.
+- Constants are tuned only on tuning pages, and held-out pages are never used to choose a parameter.
+- A held-out page that fails a threshold is a defect of the method to fix at its cause, never a reason to move a threshold or a constant to fit it.
+- Threshold assertions run over the held-out pages as the gate and over the tuning pages as a regression check.
 - Degradations such as skew, blur, noise, lower resolution, and uneven lighting are applied in code at test time, seeded, and move the truth boxes with the pixels.
 - Every page is scored under every degradation profile, and the profiles cover clean, scan, rotation of 2, 5, 15, and 90 degrees, 150 and 100 dpi, a photo-like page, and a dark scan.
 - Scorers are character error rate, word accuracy, line box recall that matches truth and predicted boxes one to one at an intersection over union of at least one half, and skew angle error.

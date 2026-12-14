@@ -1,4 +1,5 @@
 use crate::layout::Block;
+use crate::layout::List;
 use crate::layout::PageSpec;
 use crate::layout::Table;
 
@@ -212,6 +213,148 @@ const EN_REPORT: &[Block] = &[
     ),
 ];
 
+const KO_REPORT_HEADER: &[Block] = &[
+    Block::Title("2025학년도 학생 상담 운영 결과"),
+    Block::Paragraph(
+        "이 글은 지난 학년도에 학교 상담실이 맡은 개별 상담과 집단 프로그램의 결과를 모아 적은 것입니다. 상담 건수는 분기마다 집계하였고, 만족도는 상담을 마친 학생이 직접 적은 설문을 바탕으로 계산하였습니다.",
+    ),
+    Block::Table(Table {
+        ruled: true,
+        widths: &[3, 2, 2, 3],
+        rows: &[
+            &["구분", "상담 건수", "참여 인원", "만족도"],
+            &["개별 상담", "412", "187", "4.6점"],
+            &["집단 프로그램", "58", "336", "4.4점"],
+            &["학부모 상담", "129", "104", "4.7점"],
+            &["진로 검사 해설", "76", "251", "4.2점"],
+        ],
+    }),
+    Block::Title("분야별 상담 내용"),
+];
+
+const KO_REPORT_FIRST: &[Block] = &[
+    Block::Paragraph(
+        "학업과 진로에 관한 상담이 가장 많았습니다. 시험 기간에 접수가 몰려 평소보다 두 배가량 늘었고, 학생들은 공부 계획을 세우는 방법과 선택 과목을 고르는 기준을 주로 물었습니다.",
+    ),
+    Block::Paragraph(
+        "상담 교사는 같은 질문이 반복되는 점을 살펴 짧은 안내 자료를 만들어 나누어 주었습니다.",
+    ),
+];
+
+const KO_REPORT_SECOND: &[Block] = &[
+    Block::Paragraph(
+        "친구 관계와 학교 적응에 관한 상담은 학년 초에 집중되었습니다. 전학 온 학생과 새 학급에 낯선 학생에게는 담임 교사와 함께 점심시간 모임을 마련하여 서로 알아 가는 시간을 주었습니다.",
+    ),
+    Block::Paragraph(
+        "모임에 나온 학생의 대부분이 한 달 안에 새로운 친구를 사귀었다고 답하였습니다.",
+    ),
+];
+
+const KO_REPORT_THIRD: &[Block] = &[
+    Block::Paragraph(
+        "마음 건강과 관련한 상담은 정기 검진 결과를 받은 직후에 늘어났습니다. 도움이 더 필요한 학생은 보호자의 동의를 얻어 지역 센터와 이어 주었으며, 이어 준 뒤에도 상담실에서 한 달에 한 번 안부를 확인하였습니다.",
+    ),
+    Block::Paragraph("올해에는 상담실 이용 시간을 저녁까지 늘리는 방안을 검토하고 있습니다."),
+];
+
+const ZH_HANS_FORUM_LEFT: &[Block] = &[
+    Block::Title("社区图书角开放说明"),
+    Block::Paragraph(
+        "为了方便居民就近阅读，社区在活动中心一楼设立了图书角。图书角里的书都是居民自愿捐赠的，内容涵盖文学、历史、生活常识和儿童读物，现有藏书约两千册。",
+    ),
+    Block::Paragraph(
+        "借阅不收费用，凭身份证登记即可。每人一次最多借三本，借期为三十天，到期可以续借一次。归还时请把书放回原来的书架，并保持书页整洁。",
+    ),
+    Block::Paragraph(
+        "如果您家里有不再需要的图书，欢迎捐赠。我们接收九成新以上的书籍，不接收过期的报刊和破损严重的书。捐书的居民可以在登记簿上留下姓名，也可以选择匿名。",
+    ),
+    Block::Paragraph(
+        "每个月的最后一个星期日，图书角会举办读书分享会，由志愿者带领大家一起讨论一本书。欢迎各个年龄的居民前来参加。",
+    ),
+];
+
+const ZH_HANS_FORUM_RIGHT: &[Block] = &[
+    Block::Title("开放时间与服务"),
+    Block::Table(Table {
+        ruled: true,
+        widths: &[2, 3],
+        rows: &[
+            &["时间", "服务内容"],
+            &["周一至周五", "上午九点至十一点半，开放借阅"],
+            &["周六", "下午两点至五点，开放借阅"],
+            &["周日", "下午三点，儿童故事会"],
+            &["节假日", "闭馆休息"],
+        ],
+    }),
+    Block::Paragraph(
+        "上表中的时间如有变化，会提前一周张贴在活动中心的公告栏上。遇到天气恶劣的日子，图书角也可能临时关闭。",
+    ),
+    Block::Paragraph(
+        "图书角由三位志愿者轮流值班。如果您愿意加入，每月只需要抽出半天时间，请到活动中心的服务台报名，我们会安排熟悉流程的老志愿者陪您上手。",
+    ),
+];
+
+const JA_PLAN: &[Block] = &[
+    Block::Title("町内清掃活動のご案内"),
+    Block::Paragraph(
+        "町内会では、毎年春と秋に地域の清掃活動を行っています。今年の春の活動について、次のとおりご案内いたします。お住まいの地域をきれいに保つため、多くの方のご参加をお待ちしております。",
+    ),
+    Block::Title("持ち物と服装"),
+    Block::List(List {
+        marker: "●",
+        items: &[
+            "動きやすい服装と、汚れてもよい靴でお越しください。",
+            "軍手とごみ袋は町内会で用意しますので、持参する必要はありません。",
+            "日差しが強い場合に備えて、帽子と飲み物をお持ちください。",
+            "小さなお子さまは、保護者の方と一緒にご参加ください。",
+        ],
+    }),
+    Block::Title("当日の流れ"),
+    Block::List(List {
+        marker: "●",
+        items: &[
+            "午前八時四十五分に、集会所の前に集まって受付をします。",
+            "九時から班ごとに分かれて、決められた道路と公園を掃除します。",
+            "十一時に集会所へ戻り、集めたごみを種類ごとに分けます。",
+            "終了後、お茶とお菓子を用意しておりますので、ぜひご歓談ください。",
+        ],
+    }),
+    Block::Paragraph(
+        "雨天の場合は中止とし、翌週の同じ時間に延期します。中止の連絡は、前日の夕方に回覧板とメールでお知らせします。",
+    ),
+    Block::Paragraph(
+        "ご不明な点は、町内会の事務局までお問い合わせください。皆さまのご協力をよろしくお願いいたします。",
+    ),
+];
+
+const EN_DENSE: &[Block] = &[
+    Block::Heading("Field notes on the survey of river crossings"),
+    Block::Paragraph(
+        "The survey covered thirty-one crossings along the lower valley, from the old stone bridge at the mill to the ferry landing near the estuary. Each site was visited twice, once in the dry weeks of late summer and once after the first autumn rains, so that the changes in water level could be compared on the same banks.",
+    ),
+    Block::Paragraph(
+        "At every crossing the team recorded the width of the channel, the depth at three points, the material of the bed, and the condition of the structure. Wooden decks were checked for rot by tapping and by probing the joints, and iron fittings were examined for rust. Photographs were taken from both banks and from the middle of the span wherever it was safe to stand.",
+    ),
+    Block::Heading("Condition of the structures"),
+    Block::Paragraph(
+        "Nineteen of the crossings were found in good order, with only light wear on the surface. Seven needed minor repairs, mostly loose boards, worn handrails, and blocked drains at the approaches. Four showed damage that should be dealt with before the next flood season, including a cracked pier at the third bridge and a deck that had sagged by almost a hand's width. One footbridge was closed on the day of the visit because the steps at its far end had washed away.",
+    ),
+    Block::Paragraph(
+        "The older masonry bridges had held up better than expected. Their arches were sound, and most of the trouble sat in the pointing between the stones, where water had worked its way in and frost had pushed the mortar out. The newer steel spans suffered from a different problem. Paint had flaked near the bearings, and the bare metal had begun to rust at the points where rainwater collects.",
+    ),
+    Block::Heading("Water levels and the bed"),
+    Block::Paragraph(
+        "Between the two visits the river rose by an average of forty centimetres, and by more than a metre at the narrowest gorge. At six sites the bed shifted noticeably, with gravel moving from the upstream side of a pier to the downstream side. Where the bed is made of fine silt, the foundations of the piers should be inspected again after every large flood, because scouring can leave them exposed without any sign on the surface.",
+    ),
+    Block::Paragraph(
+        "Three fords are still used by farmers to move cattle in the dry season. They were crossed on foot to test the footing. The stones at two of them were firm and the depth stayed below the knee, but the third had a soft patch in the middle that could trap a young animal, and a warning marker has been placed on the bank.",
+    ),
+    Block::Heading("Recommendations"),
+    Block::Paragraph(
+        "The repairs on the four damaged structures should be scheduled first, starting with the cracked pier, because a failure there would cut off the road to the upper villages. The minor repairs can be done by the local crews during the winter months, when the water is low. A short checklist for annual inspections is attached, so that the next survey can compare its findings against the same measures.",
+    ),
+];
+
 pub const SPECS: &[PageSpec] = &[
     PageSpec {
         name: "ko-mixed",
@@ -284,6 +427,38 @@ pub const SPECS: &[PageSpec] = &[
         body_pt: 12.0,
         header: &[],
         columns: &[EN_REPORT],
+    },
+    PageSpec {
+        name: "ko-report",
+        font: "gowun-batang",
+        title_font: "nanum-gothic",
+        body_pt: 11.0,
+        header: KO_REPORT_HEADER,
+        columns: &[KO_REPORT_FIRST, KO_REPORT_SECOND, KO_REPORT_THIRD],
+    },
+    PageSpec {
+        name: "zh-hans-forum",
+        font: "noto-sans-sc",
+        title_font: "noto-sans-sc",
+        body_pt: 10.5,
+        header: &[],
+        columns: &[ZH_HANS_FORUM_LEFT, ZH_HANS_FORUM_RIGHT],
+    },
+    PageSpec {
+        name: "ja-plan",
+        font: "shippori-mincho",
+        title_font: "shippori-mincho",
+        body_pt: 11.0,
+        header: &[],
+        columns: &[JA_PLAN],
+    },
+    PageSpec {
+        name: "en-dense",
+        font: "crimson-text",
+        title_font: "pt-sans",
+        body_pt: 8.5,
+        header: &[],
+        columns: &[EN_DENSE],
     },
 ];
 

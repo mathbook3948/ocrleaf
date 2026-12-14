@@ -26,3 +26,23 @@ fn tracks_current_and_peak() {
     }
     assert_eq!(alloc.current(), 0);
 }
+
+#[test]
+#[expect(
+    unsafe_code,
+    reason = "the test drives the unsafe GlobalAlloc methods directly"
+)]
+fn thread_counters_follow_the_calling_thread() {
+    let alloc = PeakAlloc::new();
+    let layout = Layout::from_size_align(512, 8).unwrap();
+    let base = alloc.thread_current();
+    alloc.reset_thread_peak();
+    // SAFETY: the layout has a non-zero size, and the pointer is freed once with its own layout.
+    unsafe {
+        let pointer = alloc.alloc(layout);
+        assert_eq!(alloc.thread_current() - base, 512);
+        alloc.dealloc(pointer, layout);
+    }
+    assert_eq!(alloc.thread_current(), base);
+    assert_eq!(alloc.thread_peak() - base, 512);
+}

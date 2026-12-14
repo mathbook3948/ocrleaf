@@ -1,0 +1,44 @@
+# Page decoding
+
+Decides how the glyphs of a text line become text, with the line cut into pieces, a language model, and the spaces between words.
+
+## Background
+
+Characters touch, break into pieces, and stand beside noise, so one glyph image per character cannot be assumed. A line is therefore read as the best path through a lattice of possible cuts, scored by the recognizer, the geometry of the line, and a character bigram table.
+
+## Decisions
+
+- A line is cut in its deskewed frame, by looking up the page through the frame and never by turning pixels.
+- The columns of a line that hold ink form runs, which joins every part that overlaps another horizontally, such as the pieces of a Hangul syllable and the dot of an i, and runs of ink too small to be a glyph are dropped.
+- A run wider than a fraction of the line height is cut again at the valleys of its vertical projection, and a cut is accepted only when the valley is deeper than a fraction of the lower of the two peaks beside it, with a stricter fraction for runs narrower than a character.
+- The pieces are primitive segments, and the nodes of the lattice are the cut positions between them.
+- An edge is a run of one to five consecutive primitives that is not wider than a character and holds no gap wider than a stroke gap, and every single primitive is an edge, so every line has a path.
+- Every edge is recognized by cropping its ink in the deskewed frame with the vertical extent of its primitives, and a page has a fixed budget of edges, after which lines are skipped, so that a page of noise costs bounded time.
+- An edge either holds one of its best candidates, which costs its distance and the penalty of the line context, or it is noise, which costs the rejection threshold for every primitive it spans, so that a run of unreadable primitives never beats the characters inside it.
+- A candidate whose distance is above the rejection threshold is never taken.
+- The geometry of an edge adds a fixed cost per edge, a cost for each inner gap by its squared size over the squared line height, and a cost for being wider than a character.
+- A first path through the lattice by shape alone gives the line context, which is the em and baseline estimated from the glyphs of that path, and the gaps from which the word gap is found.
+- The final reading is a beam search over the lattice whose states are the last character, so that the language model sees the pair it scores.
+- The language model is a table of bigram costs over the classes and a space token, and the weight of its costs is chosen with the other decoding weights.
+- The table is hashed, stores four bits of cost and four bits of fingerprint per cell, and a pair it does not hold costs the unigram cost of the second token plus a backoff of the first token.
+- The cost of a stored pair is discounted from its count and the backoff of a token is the probability left over by its stored pairs, so that a pair the corpus never showed is not ruled out.
+- The table is built from public statutes and court texts in Korean, Chinese, and Japanese and from public domain books in English, each language weighted to the same mass so that no language drowns the others.
+- Traditional Chinese has no corpus of its own, so its characters that no other language shares fall back to the unigram cost.
+- The corpus is read from pinned files with pinned hashes, only counts are kept, and the raw text is never committed.
+- The tuning pages are made from text written fresh for the purpose, in the style of office notices, and no line of any evaluation page is in the language model corpus or the tuning text.
+- The weights of the decoder are chosen on pages of the held-out template fonts laid out from that fresh text, first without the language model for the shape weights and then with it for the model weights, and they live in the bigram file.
+- Word gaps are found from the gaps between the characters of the first path by a two-class threshold on the logarithm of the gaps, with every gap capped near a character height, so that a dropped character cannot pull the threshold up.
+- Lines whose gaps do not fall into two clearly different groups get no spaces, which keeps CJK text without spaces from getting spurious ones.
+- A space is put where a gap that is long for the threshold and the language model agree, and the cost of a gap that disagrees with the threshold grows with its distance from it.
+- The language model can be turned off, which leaves the recognizer, the geometry, and the word gap.
+- The orientation of a page is one of four quarter turns, decided by recognizing a few glyphs of a few lines in each, and the one whose glyphs match their templates best wins, with the upright page kept unless another beats it by a margin.
+- A quarter turn is a turn of the way the page is looked up and of the component boxes, never of the pixels, and rules are traced only on the upright page.
+- The bigram file is parsed through one validating gate that refuses a file with a wrong size, a number out of range, or a character list other than that of the templates in use.
+- The page reader is crate-internal, and the public API comes with its own design.
+
+## Open
+
+- A page turned a quarter turn loses the cell separation of its table rules, since rules are traced only on the upright page.
+- Fullwidth digits and punctuation cannot be told from their ASCII forms by shape, and the language model only helps when the neighbours settle it.
+- The decoding weights are chosen on fonts that are also in the final templates, so the distances they see are a little closer than those of an unseen font.
+- Traditional Chinese wants a variant table that maps the simplified counts to traditional forms.

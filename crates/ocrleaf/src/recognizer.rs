@@ -140,7 +140,6 @@ impl Cutter {
         }
         let step = width.max(height).div_ceil(RASTER_SIDE);
         let (raster_width, raster_height) = (width.div_ceil(step), height.div_ceil(step));
-        let (sin, cos) = (i64::from(frame.sin_q16()), i64::from(frame.cos_q16()));
         let (mut x0, mut y0, mut x1, mut y1) = (raster_width, raster_height, 0, 0);
         for ry in 0..raster_height {
             for rx in 0..raster_width {
@@ -149,8 +148,7 @@ impl Cutter {
                     for dx in 0..step {
                         let fx = region.x0 as i64 + (rx * step + dx) as i64;
                         let fy = region.y0 as i64 + (ry * step + dy) as i64;
-                        let x = (cos * (2 * fx + 1) - sin * (2 * fy + 1)).div_euclid(1 << 17);
-                        let y = (sin * (2 * fx + 1) + cos * (2 * fy + 1)).div_euclid(1 << 17);
+                        let (x, y) = frame.page_pixel(fx, fy, bits.width, bits.height);
                         if x >= 0
                             && y >= 0
                             && (x as usize) < bits.width

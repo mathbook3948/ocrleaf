@@ -34,15 +34,41 @@ pub(crate) struct Frame {
     pub(crate) milli_degrees: i32,
     sin: i32,
     cos: i32,
+    quarter: u8,
 }
 
 impl Frame {
     pub(crate) fn new(milli_degrees: i32) -> Self {
+        Self::with_quarter(milli_degrees, 0)
+    }
+
+    /// A frame for a page that is first turned `quarter` quarter turns clockwise and then by the
+    /// angle, which stays mathematical, as a page pixel is only looked up through it.
+    pub(crate) fn with_quarter(milli_degrees: i32, quarter: u8) -> Self {
         let (sin, cos) = sin_cos_q16(milli_degrees);
         Self {
             milli_degrees,
             sin,
             cos,
+            quarter: quarter % 4,
+        }
+    }
+
+    pub(crate) fn quarter(&self) -> u8 {
+        self.quarter
+    }
+
+    /// The page pixel under the center of a frame pixel, which may lie outside the page.
+    pub(crate) fn page_pixel(&self, fx: i64, fy: i64, width: usize, height: usize) -> (i64, i64) {
+        let (sin, cos) = (i64::from(self.sin), i64::from(self.cos));
+        let x = (cos * (2 * fx + 1) - sin * (2 * fy + 1)).div_euclid(1 << 17);
+        let y = (sin * (2 * fx + 1) + cos * (2 * fy + 1)).div_euclid(1 << 17);
+        let (w, h) = (width as i64, height as i64);
+        match self.quarter {
+            0 => (x, y),
+            1 => (y, h - 1 - x),
+            2 => (w - 1 - x, h - 1 - y),
+            _ => (w - 1 - y, x),
         }
     }
 

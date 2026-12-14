@@ -1,0 +1,130 @@
+use super::*;
+use crate::testkit::bits_from;
+use crate::testkit::scale_300;
+
+fn read(blobs: &[(usize, usize, usize, usize)], width: usize) -> Segmented {
+    let page = bits_from(width, 60, |x, y| {
+        blobs
+            .iter()
+            .any(|&(x0, y0, x1, y1)| (x0..x1).contains(&x) && (y0..y1).contains(&y))
+    });
+    let line = FloatBox {
+        x0: 0.0,
+        y0: 10.0,
+        x1: width as f32,
+        y1: 42.0,
+    };
+    segment(&page, Frame::new(0), &line, scale_300(width, 60))
+}
+
+#[test]
+fn separate_blobs_are_separate_primitives_with_their_own_rows() {
+    let found = read(&[(10, 12, 24, 40), (30, 20, 44, 40)], 80);
+    assert_eq!(found.height, 32);
+    assert_eq!(
+        found.primitives,
+        vec![
+            Primitive {
+                x0: 10,
+                x1: 24,
+                y0: 12,
+                y1: 40
+            },
+            Primitive {
+                x0: 30,
+                x1: 44,
+                y0: 20,
+                y1: 40
+            },
+        ]
+    );
+}
+
+#[test]
+fn pieces_that_overlap_horizontally_are_one_primitive() {
+    let found = read(&[(20, 24, 23, 40), (20, 12, 23, 16)], 60);
+    assert_eq!(found.primitives.len(), 1);
+    assert_eq!(found.primitives[0].y0, 12);
+    assert_eq!(found.primitives[0].y1, 40);
+}
+
+#[test]
+fn a_speck_is_dropped() {
+    let found = read(&[(10, 20, 11, 22), (30, 12, 44, 40)], 60);
+    assert_eq!(found.primitives.len(), 1);
+    assert_eq!(found.primitives[0].x0, 30);
+}
+
+#[test]
+fn two_touching_squares_are_cut_at_their_bridge() {
+    let found = read(&[(10, 12, 40, 40), (40, 24, 42, 28), (42, 12, 72, 40)], 90);
+    assert_eq!(found.primitives.len(), 2);
+    assert!((38..=44).contains(&found.primitives[0].x1));
+    assert!((38..=44).contains(&found.primitives[1].x0));
+}
+
+#[test]
+fn a_solid_wide_bar_stays_whole() {
+    let found = read(&[(10, 30, 70, 34)], 90);
+    assert_eq!(found.primitives.len(), 1);
+}
+
+fn primitives(spans: &[(i32, i32)]) -> Segmented {
+    Segmented {
+        height: 32,
+        primitives: spans
+            .iter()
+            .map(|&(x0, x1)| Primitive {
+                x0,
+                x1,
+                y0: 0,
+                y1: 32,
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn edges_join_runs_of_near_primitives() {
+    let found = edges(&primitives(&[(0, 10), (12, 22), (24, 34)]), true);
+    let spans: Vec<(u32, u32)> = found.iter().map(|e| (e.from, e.to)).collect();
+    assert_eq!(spans, vec![(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]);
+    assert_eq!(found[1].gap_squared, 4);
+    assert_eq!(found[2].gap_squared, 8);
+}
+
+#[test]
+fn edges_do_not_cross_a_wide_gap_or_grow_wider_than_a_character() {
+    let found = edges(&primitives(&[(0, 10), (30, 40)]), true);
+    assert_eq!(found.len(), 2);
+    let found = edges(&primitives(&[(0, 18), (20, 38), (40, 58)]), true);
+    let spans: Vec<(u32, u32)> = found.iter().map(|e| (e.from, e.to)).collect();
+    assert_eq!(spans, vec![(0, 1), (0, 2), (1, 2), (1, 3), (2, 3)]);
+}
+
+#[test]
+fn edges_without_joins_are_the_primitives_alone() {
+    let found = edges(&primitives(&[(0, 10), (12, 22)]), false);
+    assert_eq!(found.len(), 2);
+    assert!(found.iter().all(|e| e.to == e.from + 1));
+}
+
+#[test]
+fn no_edge_spans_more_than_the_limit() {
+    let spans: Vec<(i32, i32)> = (0..12).map(|i| (i * 3, i * 3 + 2)).collect();
+    let found = edges(&primitives(&spans), true);
+    assert!(found.iter().all(|e| (e.to - e.from) as usize <= MAX_SPAN));
+}
+
+#[test]
+fn a_line_of_noise_is_capped() {
+    let page = bits_from(8000, 60, |x, _| x % 4 < 2);
+    let line = FloatBox {
+        x0: 0.0,
+        y0: 10.0,
+        x1: 8000.0,
+        y1: 42.0,
+    };
+    let found = segment(&page, Frame::new(0), &line, scale_300(8000, 60));
+    assert_eq!(found.primitives.len(), MAX_PRIMITIVES);
+}

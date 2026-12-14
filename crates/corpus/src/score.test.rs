@@ -80,3 +80,13 @@ fn skew_error_is_the_angle_distance() {
     assert_eq!(skew_error(0.0, 180.0), 0.0);
     assert_eq!(skew_error(89.0, -89.0), 2.0);
 }
+
+#[test]
+fn one_box_over_two_lines_counts_once() {
+    let truth = [
+        Rect::new(0.0, 0.0, 100.0, 10.0),
+        Rect::new(0.0, 10.0, 100.0, 20.0),
+    ];
+    let merged = [Rect::new(0.0, 0.0, 100.0, 20.0)];
+    assert_eq!(line_recall(&truth, &merged), 0.5);
+}

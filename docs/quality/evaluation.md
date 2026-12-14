@@ -14,7 +14,7 @@ Later changes to the engine need the same pages and the same scores to be compar
 - Ground truth is a tab-separated file per page that lists each text line in reading order with the tight box of its ink, its text, and its block.
 - Degradations such as skew, blur, noise, lower resolution, and uneven lighting are applied in code at test time, seeded, and move the truth boxes with the pixels.
 - Every page is scored under every degradation profile, and the profiles cover clean, scan, rotation of 2, 5, 15, and 90 degrees, 150 and 100 dpi, a photo-like page, and a dark scan.
-- Scorers are character error rate, word accuracy, line box recall at an intersection over union of one half, and skew angle error.
+- Scorers are character error rate, word accuracy, line box recall that matches truth and predicted boxes one to one at an intersection over union of at least one half, and skew angle error.
 - Character error rate ignores whitespace and compares Unicode scalar values without normalization.
 - The corpus crate is unpublished and holds the pages, degradations, and scorers, and the engine crate uses it only as a dev-dependency.
 - Peak heap is measured by a counting allocator in an integration test of the engine crate, and the 20 MB bound is asserted there.
@@ -22,4 +22,4 @@ Later changes to the engine need the same pages and the same scores to be compar
 
 ## Open
 
-None
+- A line on a page rotated by more than a few degrees gets an axis-aligned truth box that overlaps its neighbours, so line box recall there is loose until truth boxes carry the line's own angle.

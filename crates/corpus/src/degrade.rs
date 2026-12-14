@@ -26,7 +26,7 @@ pub enum Degradation {
     /// Scales the distance from mid gray by a percentage, then shifts the level.
     Contrast { percent: i32, shift: i32 },
     /// Darkens the page toward its bottom right corner by up to the given level out of 255.
-    Lighting { strength: u32 },
+    Lighting { strength: u8 },
 }
 
 impl Degradation {
@@ -125,14 +125,14 @@ fn contrast(image: &GrayImage, percent: i32, shift: i32) -> GrayImage {
     out
 }
 
-fn lighting(image: &GrayImage, strength: u32) -> GrayImage {
+fn lighting(image: &GrayImage, strength: u8) -> GrayImage {
     let (width, height) = (image.width, image.height);
     let mut out = image.clone();
     for y in 0..height {
         let down = (y * 1000 / height) as u32;
         for x in 0..width {
             let across = (x * 1000 / width) as u32;
-            let darkness = strength * (2 * across + down) / 3000;
+            let darkness = u32::from(strength) * (2 * across + down) / 3000;
             let keep = 255 - darkness;
             let level = u32::from(image.get(x, y)) * keep / 255;
             out.set(x, y, level as u8);

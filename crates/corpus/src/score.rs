@@ -58,16 +58,33 @@ pub fn word_accuracy(reference: &str, hypothesis: &str) -> f64 {
     previous[hypothesis.len()] as f64 / reference.len() as f64
 }
 
-/// Line box recall: the share of truth boxes that some predicted box overlaps with an
-/// intersection over union of at least one half. No truth boxes scores one.
+/// Line box recall: the share of truth boxes matched one to one with a predicted box whose
+/// intersection over union is at least one half. Pairs are taken by descending overlap, so a
+/// predicted box that merges two lines counts for at most one of them. No truth boxes scores one.
 pub fn line_recall(truth: &[Rect], predicted: &[Rect]) -> f64 {
     if truth.is_empty() {
         return 1.0;
     }
-    let found = truth
-        .iter()
-        .filter(|line| predicted.iter().any(|guess| line.iou(guess) >= MATCH_IOU))
-        .count();
+    let mut pairs: Vec<(f32, usize, usize)> = Vec::new();
+    for (line_index, line) in truth.iter().enumerate() {
+        for (guess_index, guess) in predicted.iter().enumerate() {
+            let overlap = line.iou(guess);
+            if overlap >= MATCH_IOU {
+                pairs.push((overlap, line_index, guess_index));
+            }
+        }
+    }
+    pairs.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    let mut line_taken = vec![false; truth.len()];
+    let mut guess_taken = vec![false; predicted.len()];
+    let mut found = 0;
+    for (_, line_index, guess_index) in pairs {
+        if !line_taken[line_index] && !guess_taken[guess_index] {
+            line_taken[line_index] = true;
+            guess_taken[guess_index] = true;
+            found += 1;
+        }
+    }
     found as f64 / truth.len() as f64
 }
 

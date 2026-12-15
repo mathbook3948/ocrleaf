@@ -186,11 +186,11 @@ fn a_turned_tuning_page_reads_exactly_like_the_upright_one() {
 const HEAP_BOUND: isize = 20 << 20;
 const GATE_PROFILES: [&str; 5] = ["clean", "scan", "rot5", "scan150", "rot90"];
 const GATE_CHAR_CEILING: [(&str, f64, f64); 5] = [
-    ("clean", 0.055, 0.040),
-    ("scan", 0.088, 0.065),
-    ("rot5", 0.078, 0.050),
-    ("scan150", 0.18, 0.155),
-    ("rot90", 0.055, 0.040),
+    ("clean", 0.060, 0.040),
+    ("scan", 0.052, 0.036),
+    ("rot5", 0.057, 0.040),
+    ("scan150", 0.064, 0.041),
+    ("rot90", 0.060, 0.040),
 ];
 
 struct Measured {

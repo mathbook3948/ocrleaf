@@ -9,6 +9,7 @@ fn component() -> Component {
         x1: 40,
         y1: 50,
         pixels: 5,
+        edges: 20,
     }
 }
 
@@ -67,5 +68,18 @@ fn a_point_turns_back_to_where_it_came_from() {
             page_corners.contains(&corner),
             "quarter {quarter}: {corner:?}"
         );
+    }
+}
+
+#[test]
+fn an_odd_number_of_quarter_turns_swaps_the_sides_of_the_page() {
+    let scale = scale_300(200, 100);
+    assert_eq!(turned_scale(scale, 0), scale);
+    assert_eq!(turned_scale(scale, 2), scale);
+    for quarter in [1, 3] {
+        let turned = turned_scale(scale, quarter);
+        assert_eq!((turned.width, turned.height), (100, 200));
+        assert_eq!((turned.input_width, turned.input_height), (100, 200));
+        assert_eq!(turned_scale(turned, quarter), scale);
     }
 }

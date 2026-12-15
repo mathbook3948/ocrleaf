@@ -1,6 +1,7 @@
 //! Evaluation corpus for ocrleaf: page images, ground truth, degradations, scorers, and a peak
 //! heap counter. Nothing here needs the network.
 
+mod artwork;
 mod cases;
 mod degrade;
 mod geometry;
@@ -12,6 +13,7 @@ mod rect;
 mod score;
 mod truth;
 
+pub use artwork::Artwork;
 pub use cases::EvalCase;
 pub use cases::HELD_OUT;
 pub use cases::PAGES;

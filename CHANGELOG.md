@@ -4,6 +4,14 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- Latin words are no longer split at ordinary letter gaps, such as `a nd`, `val ley`, and `autu m n`, at 150, 200, 300, and 500 dpi, since gaps under the typical gap of a line, taken from the gaps that cannot be word gaps, now count as that gap, so that touching letters no longer make a group of their own and a line with few spaces still splits at them.
+- Maps, logos, charts, halftone, and other drawings are no longer read as lines of text such as `■`, `\`, and `l`, while short labels, single characters, list bullets, table digits, and glyphs without a hole, such as 十, 八, 小, and a word of l and i, are still read.
+- A box drawn tightly around a word is set apart as line art, so the word inside it is read.
+- A page turned by a quarter or a half turn is read exactly like the upright page, since its component boxes are now ordered as an upright page's and its skew is measured against the turned page's own width and height, which had moved the skew by a few thousandths of a degree and changed some glyphs and spaces, and a broken upright strip is no longer turned for an orientation that matches no better than noise, while a page of table cells that reads far better turned is turned even when its sideways reading has more closely matched glyphs.
+- A short page of a few lines turned by a half or a quarter turn is detected again, since an orientation is now penalized only for the glyphs it cannot supply next to the orientation that supplies the most on that page, where a fixed budget of 30 glyphs had given every orientation the same missing slots and hidden the difference.
+
 ## 0.1.1
 
 ### Changed

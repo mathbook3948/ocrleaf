@@ -127,6 +127,21 @@ fn gaps_in_two_groups_give_a_word_gap_between_them() {
 }
 
 #[test]
+fn a_lone_word_gap_among_uneven_letter_gaps_is_the_only_split() {
+    let mut boxes = vec![(0, 10)];
+    let mut x = 10;
+    for step in [
+        0, 3, 6, 2, 8, 1, 7, 3, 5, 0, 6, 2, 30, 4, 7, 1, 8, 3, 5, 2, 6, 0, 7,
+    ] {
+        boxes.push((x + step, x + step + 10));
+        x += step + 10;
+    }
+    let (items, path) = path_at(&boxes);
+    let gap = word_gap_of(&items, &path).unwrap();
+    assert!((9..=29).contains(&gap), "{gap}");
+}
+
+#[test]
 fn even_gaps_give_no_word_gap() {
     let (items, path) = path_at(&[(0, 10), (12, 22), (25, 35), (37, 47), (49, 59), (62, 72)]);
     assert_eq!(word_gap_of(&items, &path), None);
@@ -414,4 +429,16 @@ fn digits_and_marks_take_no_side_in_the_script_of_a_line() {
     let (items, path) = path_of_class(4, &[(0, 10), (12, 22), (24, 34), (36, 46)]);
     let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [8, 0, 0, 0]);
     assert!(spacing.script[Kind::Latin.index()] > spacing.script[Kind::Hangul.index()]);
+}
+
+#[test]
+fn spaces_do_not_lift_the_letter_gap() {
+    let gaps = [3, 3, 3, 3, 15, 15, 15, 16, 15];
+    let (height, floor) = (27, 4);
+    assert_eq!(letter_gap(&gaps, 0, height, floor), 3);
+}
+
+#[test]
+fn a_line_with_no_small_gap_counts_its_letters_at_a_share_of_the_height() {
+    assert_eq!(letter_gap(&[15, 16, 15], 0, 100, 12), 9);
 }

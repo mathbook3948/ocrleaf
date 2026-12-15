@@ -36,14 +36,14 @@ pub const PAGES: [&str; 25] = [
     "zh-hans-roster",
 ];
 
-/// The pages of held-out round 3, which no constant, weight, or fix was chosen by looking at.
-/// Every other page is a tuning page, including the pages of rounds 1 and 2, which drove fixes.
-pub const HELD_OUT: [&str; 6] = [
-    "ja-timetable",
+/// The pages of held-out round 3 that nobody looked at before the measurement, which no constant,
+/// weight, or fix was chosen by looking at. Every other page is a tuning page, including the
+/// pages of rounds 1 and 2 and `ja-timetable` and `en-fine-print` of round 3, which were looked
+/// at to diagnose a fix.
+pub const HELD_OUT: [&str; 4] = [
     "zh-hant-guide",
     "ko-en-form",
     "en-two-columns",
-    "en-fine-print",
     "zh-hans-roster",
 ];
 

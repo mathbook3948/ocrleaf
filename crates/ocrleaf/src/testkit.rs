@@ -31,6 +31,7 @@ pub(crate) fn component(x0: u32, y0: u32, x1: u32, y1: u32) -> Component {
         x1,
         y1,
         pixels: (x1 - x0) * (y1 - y0) * 6 / 10,
+        edges: 4 * (x1 - x0 + y1 - y0),
     }
 }
 
@@ -112,9 +113,12 @@ pub(crate) fn dense_stripe_page(
 ) -> GrayImage {
     let mut image = GrayImage::filled(width, height, 255);
     let top = height / 2 - bar / 2;
+    let wall = 1;
     for y in top..top + bar {
         for x in 0..width {
-            if x % (ink + gap) < ink {
+            let column = x % (ink + gap);
+            let edge = y < top + wall || y + wall >= top + bar;
+            if column < ink && (edge || column < wall || column + wall >= ink) {
                 image.set(x, y, 0);
             }
         }

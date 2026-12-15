@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::components::Component;
+use crate::components::Ink;
 use crate::input::Scale;
 use crate::orient;
 use crate::rules::Rule;
@@ -18,6 +19,7 @@ const BAND_TOLERANCE_PERCENT: f32 = 20.0;
 const RULE_REACH: f32 = 3.0;
 const COMPACT_GAP_PERCENT: f32 = 25.0;
 const COMPACT_SIDE_PERCENT: f32 = 150.0;
+const NEIGHBOUR_REACH_PERCENT: f32 = 700.0;
 const MAX_CUT_DEPTH: u32 = 32;
 const RULE_SLACK: f32 = 0.25;
 const GUTTER_PERCENT: f32 = 50.0;
@@ -34,10 +36,50 @@ pub(crate) struct Line {
     pub(crate) bounds: FloatBox,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+struct Mass {
+    pixels: u32,
+    letters: u32,
+    bars: u32,
+    marks: u32,
+}
+
+impl Mass {
+    fn of(component: &Component) -> Self {
+        let mut mass = Self {
+            pixels: component.pixels,
+            ..Self::default()
+        };
+        match component.ink() {
+            Ink::Letter => mass.letters = 1,
+            Ink::Bar => mass.bars = 1,
+            Ink::Mark => mass.marks = 1,
+        }
+        mass
+    }
+
+    fn reads_as_glyphs(&self) -> bool {
+        self.letters > 0 || self.bars > self.marks
+    }
+
+    fn add(&mut self, other: &Self) {
+        self.pixels += other.pixels;
+        self.letters += other.letters;
+        self.bars += other.bars;
+        self.marks += other.marks;
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Neighbours {
+    glyphs: i64,
+    junk: i64,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Fragment {
     frame_box: FloatBox,
-    pixels: u32,
+    mass: Mass,
 }
 
 struct RuleIndex {
@@ -83,7 +125,7 @@ impl RuleIndex {
     }
 }
 
-fn frame_boxes(text: &[Component], frame: Frame) -> Vec<(FloatBox, u32)> {
+fn frame_boxes(text: &[Component], frame: Frame) -> Vec<(FloatBox, Mass)> {
     let (sin, cos) = (
         frame.sin_q16().abs() as f32 / 65536.0,
         frame.cos_q16() as f32 / 65536.0,
@@ -113,13 +155,13 @@ fn frame_boxes(text: &[Component], frame: Frame) -> Vec<(FloatBox, u32)> {
                     x1: fx + w / 2.0,
                     y1: fy + h / 2.0,
                 },
-                component.pixels,
+                Mass::of(component),
             )
         })
         .collect()
 }
 
-fn sorted_by_left(items: &[(FloatBox, u32)]) -> Vec<usize> {
+fn sorted_by_left(items: &[(FloatBox, Mass)]) -> Vec<usize> {
     let Some(low) = items.iter().map(|(b, _)| b.x0.floor() as i64).min() else {
         return Vec::new();
     };
@@ -155,7 +197,7 @@ fn is_compact(a: &FloatBox, b: &FloatBox, em: f32) -> bool {
 }
 
 fn group(
-    items: &[(FloatBox, u32)],
+    items: &[(FloatBox, Mass)],
     rules: &RuleIndex,
     typical: f32,
     gap_percent: f32,
@@ -169,7 +211,7 @@ fn group(
     let mut matches: Vec<(u32, f32)> = Vec::new();
     for index in sorted_by_left(items) {
         work::add(1);
-        let (item, pixels) = items[index];
+        let (item, mass) = items[index];
         let key = (((item.y0 + item.y1) / 2.0) / bucket).floor() as i32;
         matches.clear();
         for neighbour in key - 1..=key + 1 {
@@ -204,19 +246,19 @@ fn group(
             alive.push(true);
             slab.push(Fragment {
                 frame_box: item,
-                pixels,
+                mass,
             });
             buckets.entry(key).or_default().push(slab.len() as u32 - 1);
             continue;
         };
         let mut merged = Fragment {
             frame_box: item,
-            pixels,
+            mass,
         };
         for &(id, _) in &matches {
             let other = slab[id as usize];
             merged.frame_box = merged.frame_box.union(&other.frame_box);
-            merged.pixels += other.pixels;
+            merged.mass.add(&other.mass);
             alive[id as usize] = false;
         }
         alive[keeper as usize] = true;
@@ -466,6 +508,54 @@ pub(crate) fn to_input_bounds(frame_box: &FloatBox, frame: Frame, scale: Scale) 
     })
 }
 
+fn text_groups(groups: Vec<Fragment>, drawing: &[FloatBox], typical: f32) -> Vec<Fragment> {
+    let cell_size = typical * NEIGHBOUR_REACH_PERCENT / 100.0;
+    let cell = |b: &FloatBox| {
+        (
+            ((b.x0 + b.x1) / 2.0 / cell_size).floor() as i32,
+            ((b.y0 + b.y1) / 2.0 / cell_size).floor() as i32,
+        )
+    };
+    let mut tally: BTreeMap<(i32, i32), Neighbours> = BTreeMap::new();
+    for group in &groups {
+        work::add(1);
+        let entry = tally.entry(cell(&group.frame_box)).or_default();
+        if group.mass.letters > 0 {
+            entry.glyphs += 1;
+        } else if !group.mass.reads_as_glyphs() {
+            entry.junk += 1;
+        }
+    }
+    for b in drawing {
+        work::add(1);
+        tally.entry(cell(b)).or_default().junk += 1;
+    }
+    groups
+        .into_iter()
+        .filter(|group| {
+            work::add(1);
+            if group.mass.letters > 0 {
+                return true;
+            }
+            let tall = group.frame_box.height() >= typical * MIN_LINE_HEIGHT_PERCENT / 100.0;
+            if !group.mass.reads_as_glyphs() || !tall {
+                return false;
+            }
+            let (cx, cy) = cell(&group.frame_box);
+            let mut around = Neighbours::default();
+            for x in cx - 1..=cx + 1 {
+                for y in cy - 1..=cy + 1 {
+                    if let Some(found) = tally.get(&(x, y)) {
+                        around.glyphs += found.glyphs;
+                        around.junk += found.junk;
+                    }
+                }
+            }
+            around.junk <= around.glyphs + 1
+        })
+        .collect()
+}
+
 /// Groups the text components into lines and orders them for reading.
 ///
 /// Component boxes are turned into the deskewed frame mathematically, never as pixels. Left to
@@ -476,6 +566,7 @@ pub(crate) fn to_input_bounds(frame_box: &FloatBox, frame: Frame, scale: Scale) 
 /// bands from top to bottom.
 pub(crate) fn build_lines(
     text: &[Component],
+    drawing: &[Component],
     rules: &[Rule],
     frame: Frame,
     scale: Scale,
@@ -486,20 +577,24 @@ pub(crate) fn build_lines(
     let items = frame_boxes(text, frame);
     let piece = median(text.iter().map(Component::height)).max(scale.pixels(8)) as f32;
     let index = RuleIndex::new(rules);
-    let pieces: Vec<(FloatBox, u32)> = group(&items, &index, piece, PIECE_GAP_PERCENT, None)
+    let pieces: Vec<(FloatBox, Mass)> = group(&items, &index, piece, PIECE_GAP_PERCENT, None)
         .into_iter()
-        .map(|f| (f.frame_box, f.pixels))
+        .map(|f| (f.frame_box, f.mass))
         .collect();
     let min_pixels = MIN_LINE_PIXELS * scale.dpi * scale.dpi / 90_000;
-    let em_of = |parts: &[(FloatBox, u32)]| {
-        weighted_median(parts.iter().map(|(b, pixels)| (b.height() as u32, *pixels)))
-            .max(scale.pixels(8)) as f32
+    let em_of = |parts: &[(FloatBox, Mass)]| {
+        weighted_median(
+            parts
+                .iter()
+                .map(|(b, mass)| (b.height() as u32, mass.pixels)),
+        )
+        .max(scale.pixels(8)) as f32
     };
     let first_em = em_of(&pieces);
-    let phrases: Vec<(FloatBox, u32)> =
+    let phrases: Vec<(FloatBox, Mass)> =
         group(&pieces, &index, first_em, MERGE_GAP_PERCENT, Some(first_em))
             .into_iter()
-            .map(|f| (f.frame_box, f.pixels))
+            .map(|f| (f.frame_box, f.mass))
             .collect();
     let typical = em_of(&phrases);
     let fragments: Vec<Fragment> =
@@ -507,11 +602,16 @@ pub(crate) fn build_lines(
             .into_iter()
             .filter(|f| {
                 let (width, height) = (f.frame_box.x1 - f.frame_box.x0, f.frame_box.height());
-                f.pixels >= min_pixels.max(3)
+                f.mass.pixels >= min_pixels.max(3)
                     && (height >= typical * MIN_LINE_HEIGHT_PERCENT / 100.0
                         || width >= typical * MIN_WIDE_LINE_PERCENT / 100.0)
             })
             .collect();
+    let drawing_boxes: Vec<FloatBox> = frame_boxes(drawing, frame)
+        .into_iter()
+        .map(|(b, _)| b)
+        .collect();
+    let fragments = text_groups(fragments, &drawing_boxes, typical);
     reading_order(&fragments, &index, typical)
         .into_iter()
         .map(|position| {

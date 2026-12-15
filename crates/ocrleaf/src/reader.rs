@@ -48,6 +48,8 @@ const GLYPH_REJECT: i64 = 7000;
 const ORIENTATION_LINES: usize = 6;
 const ORIENTATION_GLYPHS: usize = 5;
 const ORIENTATION_KEEP_PERCENT: u64 = 90;
+const ORIENTATION_TURNED_PERCENT: u64 = 80;
+const ORIENTATION_DECISIVE_PERCENT: u64 = 75;
 const ORIENTATION_CONFIDENT_COST: i64 = 2500;
 const ORIENTATION_SURE_PERCENT: u64 = 50;
 
@@ -100,7 +102,7 @@ impl Default for ReadOptions {
 
 /// An upper bound on the bytes one text component costs through the component, skew, line, and
 /// orientation stages together.
-pub(crate) const COMPONENT_BYTES: usize = 232;
+pub(crate) const COMPONENT_BYTES: usize = 352;
 /// An upper bound on the bytes of the component sweep for each column of the page.
 pub(crate) const SWEEP_COLUMN_BYTES: usize = 96;
 /// An upper bound on the bytes one primitive costs while its window is decoded.
@@ -624,23 +626,21 @@ impl<'a> Engine<'a> {
                 }
             }
         }
-        if count == 0 {
-            return OrientationScore::NONE;
-        }
-        let slots = (ORIENTATION_LINES * ORIENTATION_GLYPHS) as i64;
-        let missing = (slots - count).max(0);
         OrientationScore {
-            cost: ((total + missing * 2 * reject) / slots.max(count)) as u64,
+            total,
+            count,
             confident,
         }
     }
 
     /// Decides how many quarter turns the page needs to read upright, by recognizing a few
     /// glyphs of the longest lines in each of the four orientations and keeping the one whose
-    /// glyphs match their templates best, where a glyph that an orientation cannot supply costs
-    /// as much as noise, so that sideways lines of single glyphs cannot win on the few they read
-    /// well. A page leaves upright only for an orientation that matches better on average and
-    /// also has more glyphs that match their templates closely, because a page whose strokes were
+    /// glyphs match their templates best, where a glyph that an orientation cannot supply, counted
+    /// against the orientation that supplies the most on this page, costs as much as noise, so
+    /// that sideways lines of single glyphs cannot win on the few they read well, while a short
+    /// page is not diluted by slots that no orientation can fill. A page leaves upright only for an orientation that matches better on average, by a margin
+    /// per glyph as well as in total, and also has more glyphs that match their templates closely or matches by a wide margin, and
+    /// only if its glyphs match clearly better than noise, because a page whose strokes were
     /// broken before it got here matches every orientation about as badly, and an average alone
     /// lets noise win by a small margin. The page is never turned, only the way it is looked up.
     pub(crate) fn choose_orientation(
@@ -652,21 +652,33 @@ impl<'a> Engine<'a> {
         let upright = pipeline::layout_of(bits, split, scale, 0);
         let upright_score = self.orientation_score(bits, &upright);
         let reject = GLYPH_REJECT as u64;
-        if upright_score.cost <= reject / 100 * ORIENTATION_SURE_PERCENT {
+        if upright_score.cost(upright_score.count) <= reject / 100 * ORIENTATION_SURE_PERCENT {
             return (0, upright);
         }
-        let mut best: Option<(u8, Layout, OrientationScore)> = None;
+        let mut turned = Vec::with_capacity(3);
         for quarter in 1..4u8 {
             let layout = pipeline::layout_of(bits, split, scale, quarter);
             let score = self.orientation_score(bits, &layout);
-            if best.as_ref().is_none_or(|held| score.cost < held.2.cost) {
-                best = Some((quarter, layout, score));
-            }
+            turned.push((quarter, layout, score));
         }
+        let slots = turned
+            .iter()
+            .map(|held| held.2.count)
+            .fold(upright_score.count, i64::max);
+        let upright_cost = upright_score.cost(slots);
+        let best = turned.into_iter().min_by_key(|held| held.2.cost(slots));
         match best {
             Some((quarter, layout, score))
-                if score.cost < upright_score.cost / 100 * ORIENTATION_KEEP_PERCENT
-                    && score.confident > upright_score.confident =>
+                if score.cost(slots) < upright_cost / 100 * ORIENTATION_KEEP_PERCENT
+                    && score.cost(slots) <= reject / 100 * ORIENTATION_TURNED_PERCENT
+                    && (upright_score.count == 0
+                        || score.total * upright_score.count * 100
+                            < upright_score.total
+                                * score.count
+                                * ORIENTATION_KEEP_PERCENT as i64)
+                    && (score.confident > upright_score.confident
+                        || score.cost(slots)
+                            < upright_cost / 100 * ORIENTATION_DECISIVE_PERCENT) =>
             {
                 (quarter, layout)
             }
@@ -677,15 +689,26 @@ impl<'a> Engine<'a> {
 
 #[derive(Clone, Copy)]
 struct OrientationScore {
-    cost: u64,
+    total: i64,
+    count: i64,
     confident: u32,
 }
 
 impl OrientationScore {
     const NONE: Self = Self {
-        cost: u64::MAX,
+        total: 0,
+        count: 0,
         confident: 0,
     };
+
+    fn cost(self, slots: i64) -> u64 {
+        if self.count == 0 {
+            return u64::MAX;
+        }
+        let slots = slots.clamp(1, (ORIENTATION_LINES * ORIENTATION_GLYPHS) as i64);
+        let missing = (slots - self.count).max(0);
+        ((self.total + missing * 2 * GLYPH_REJECT) / slots.max(self.count)) as u64
+    }
 }
 
 fn longest_lines(lines: &[Line]) -> impl Iterator<Item = &Line> {

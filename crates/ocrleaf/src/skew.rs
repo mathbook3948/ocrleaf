@@ -1,4 +1,5 @@
 use crate::components::Component;
+use crate::components::Ink;
 use crate::input::Scale;
 use crate::stats::median;
 use crate::trig::sin_cos_q16;
@@ -9,6 +10,7 @@ const FINE_STEP_MILLI: i32 = 100;
 const BIN_SHIFT: u32 = 18;
 const MAX_POINTS: usize = 60_000;
 const MIN_HEIGHT_PERCENT: u32 = 60;
+const MIN_LETTERS: usize = 16;
 
 /// The skew of a page in thousandths of a degree, within -45000 to 45000.
 ///
@@ -53,15 +55,22 @@ impl Projection {
 }
 
 /// Estimates the skew of the text with the projection profile method of Postl and Baird. The
-/// bottom center of every glyph-sized component is projected onto the axis across the text for
+/// bottom center of every glyph-sized component that has the shape of a letter, or of every
+/// component when the page holds hardly any letters, is projected onto the axis across the text for
 /// each candidate angle, and the angle whose projection has the sharpest peaks, measured by the
 /// sum of squared bin counts, wins. It searches whole degrees from -45 to 45, then tenths of a
 /// degree around the best, and finishes with a parabola through the best tenth and its two
 /// neighbours.
 pub(crate) fn estimate(text: &[Component], scale: Scale) -> Skew {
-    let typical = median(text.iter().map(Component::height));
+    let letters = text.iter().filter(|c| c.ink() == Ink::Letter).count();
+    let votes = |c: &&Component| letters < MIN_LETTERS || c.ink() == Ink::Letter;
+    let typical = median(text.iter().filter(votes).map(Component::height));
     let floor = typical * MIN_HEIGHT_PERCENT / 100;
-    let eligible: Vec<&Component> = text.iter().filter(|c| c.height() >= floor).collect();
+    let eligible: Vec<&Component> = text
+        .iter()
+        .filter(votes)
+        .filter(|c| c.height() >= floor)
+        .collect();
     let stride = eligible.len().div_ceil(MAX_POINTS).max(1);
     let points: Vec<(i64, i64)> = eligible
         .iter()

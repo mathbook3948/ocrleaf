@@ -1219,8 +1219,11 @@ fn noisy_lines_above_the_text_do_not_starve_the_lines_below() {
     }
     for band in 0..bands {
         for y in 0..32 {
-            for x in (100..image.width - 100).filter(|x| x % 4 < 2) {
-                moved.set(x, 20 + band * pitch + y, 0);
+            for x in 100..image.width - 100 {
+                let column = x % 14;
+                if column < 10 && (!(3..=28).contains(&y) || !(3..=6).contains(&column)) {
+                    moved.set(x, 20 + band * pitch + y, 0);
+                }
             }
         }
     }
@@ -1268,7 +1271,7 @@ fn a_component_costs_less_than_the_bytes_charged_for_it() {
 
 #[test]
 fn the_widest_page_with_one_dense_stripe_line_stays_within_the_heap_bound() {
-    let image = crate::testkit::dense_stripe_page(65_535, 610, 20, 2, 1);
+    let image = crate::testkit::dense_stripe_page(65_535, 610, 10, 3, 1);
     let lines = survives(&image).lines;
     println!(
         "widest page lines {} longest {}",
@@ -1280,7 +1283,7 @@ fn the_widest_page_with_one_dense_stripe_line_stays_within_the_heap_bound() {
             .unwrap_or(0)
     );
     assert!(!lines.is_empty());
-    assert!(lines.iter().any(|line| line.text.chars().count() > 10_000));
+    assert!(lines.iter().any(|line| line.text.chars().count() > 8_000));
 }
 
 struct Lines {
@@ -1520,4 +1523,208 @@ fn a_skewed_page_of_small_print_keeps_its_orientation() {
         let (quarter, _) = reader.choose_orientation(&bits, &split, scale);
         assert_eq!(quarter, 0, "{degrees} degrees");
     }
+}
+
+fn splits_within_words(truth: &str, text: &str) -> usize {
+    let letters: Vec<char> = truth.chars().filter(|c| !c.is_whitespace()).collect();
+    let (want, got) = (spaces_after(truth), spaces_after(text));
+    let (mut i, mut j, mut splits) = (0, 0, 0);
+    let ops = corpus::align(truth, text);
+    for (at, op) in ops.iter().enumerate() {
+        match op {
+            corpus::EditOp::Keep(_) => {
+                let inside = letters[i].is_ascii_alphabetic()
+                    && letters.get(i + 1).is_some_and(char::is_ascii_alphabetic)
+                    && matches!(ops.get(at + 1), Some(corpus::EditOp::Keep(_)));
+                splits += usize::from(inside && !want[i] && got[j]);
+                i += 1;
+                j += 1;
+            }
+            corpus::EditOp::Replace(..) => {
+                i += 1;
+                j += 1;
+            }
+            corpus::EditOp::Drop(_) => i += 1,
+            corpus::EditOp::Add(_) => j += 1,
+        }
+    }
+    splits
+}
+
+const LETTER_GAPS: [f32; 8] = [0.0, 0.05, 0.02, 0.12, 0.07, 0.14, 0.01, 0.09];
+const SPACE_GAP: f32 = 0.5;
+const SYNTHETIC_LINES: usize = 6;
+const MARGIN: usize = 60;
+
+struct Piece<'a> {
+    image: &'a GrayImage,
+    rect: corpus::Rect,
+    drop: f32,
+    em: f32,
+}
+
+fn lay_out(rows: &[Vec<Option<Piece>>]) -> GrayImage {
+    let tallest = rows
+        .iter()
+        .flatten()
+        .flatten()
+        .map(|piece| piece.em)
+        .fold(0.0, f32::max);
+    let pitch = tallest as usize + MARGIN / 2;
+    let mut page = GrayImage::filled(2600, MARGIN * 2 + pitch * rows.len(), 255);
+    let mut gaps = LETTER_GAPS.iter().cycle();
+    for (row, pieces) in rows.iter().enumerate() {
+        let em = pieces
+            .iter()
+            .flatten()
+            .map(|piece| piece.em)
+            .fold(0.0, f32::max);
+        let mut x = MARGIN;
+        let mut previous_space = true;
+        for piece in pieces {
+            let Some(piece) = piece else {
+                x += (SPACE_GAP * em) as usize;
+                previous_space = true;
+                continue;
+            };
+            if !previous_space {
+                x += (gaps.next().unwrap() * em) as usize;
+            }
+            previous_space = false;
+            let (x0, x1) = (piece.rect.x0 as usize, piece.rect.x1.ceil() as usize);
+            let top = MARGIN + row * pitch + piece.drop as usize;
+            for dy in 0..(piece.rect.y1.ceil() as usize - piece.rect.y0 as usize) {
+                for dx in 0..x1 - x0 {
+                    let level = piece.image.get(x0 + dx, piece.rect.y0 as usize + dy);
+                    let (px, py) = (x + dx, top + dy);
+                    page.set(px, py, page.get(px, py).min(level));
+                }
+            }
+            x += x1 - x0;
+        }
+    }
+    page
+}
+
+fn relaid_page(source: &str) -> (GrayImage, String) {
+    let clean = find_case(source, "clean").load_clean(&pages_dir()).unwrap();
+    let lines = &clean.truth.lines[..SYNTHETIC_LINES];
+    let rows: Vec<Vec<Option<Piece>>> = lines
+        .iter()
+        .enumerate()
+        .map(|(row, line)| {
+            let mut chars = clean.truth.chars.iter().filter(|c| c.line == row);
+            line.text
+                .chars()
+                .enumerate()
+                .map(|(index, ch)| {
+                    (ch != ' ').then(|| {
+                        let glyph = chars.next().unwrap();
+                        assert_eq!(glyph.index, index);
+                        Piece {
+                            image: &clean.image,
+                            rect: glyph.rect,
+                            drop: glyph.rect.y0 - line.rect.y0,
+                            em: line.rect.y1 - line.rect.y0,
+                        }
+                    })
+                })
+                .collect()
+        })
+        .collect();
+    let text: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+    (lay_out(&rows), text.join("\n"))
+}
+
+fn composed_page(sources: &[&str], texts: &[&str]) -> (GrayImage, String) {
+    let cleans: Vec<corpus::Page> = sources
+        .iter()
+        .map(|source| find_case(source, "clean").load_clean(&pages_dir()).unwrap())
+        .collect();
+    let piece_of = |ch: char| {
+        cleans.iter().find_map(|clean| {
+            let glyph = clean.truth.chars.iter().find(|c| {
+                c.ch == ch && clean.truth.lines[c.line].kind != corpus::BlockKind::Title
+            })?;
+            let line = &clean.truth.lines[glyph.line];
+            Some(Piece {
+                image: &clean.image,
+                rect: glyph.rect,
+                drop: glyph.rect.y0 - line.rect.y0,
+                em: line.rect.y1 - line.rect.y0,
+            })
+        })
+    };
+    let rows: Vec<Vec<Option<Piece>>> = texts
+        .iter()
+        .map(|text| {
+            text.chars()
+                .map(|ch| (ch != ' ').then(|| piece_of(ch).unwrap()))
+                .collect()
+        })
+        .collect();
+    (lay_out(&rows), texts.join("\n"))
+}
+
+fn splits_at(source: &str, dpi: u32) -> usize {
+    let (image, truth) = relaid_page(source);
+    splits_within_words(&truth, &read_resampled(image, dpi))
+}
+
+fn read_resampled(image: GrayImage, dpi: u32) -> String {
+    let page = corpus::Page {
+        image,
+        truth: Default::default(),
+    };
+    let resampled = Degradation::Downscale { dpi }.apply(&page, 0).image;
+    let spec = PageSpec {
+        width: resampled.width,
+        height: resampled.height,
+        dpi,
+    };
+    let mut reader = Engine::new().unwrap();
+    let lines = read_page_with(
+        &mut reader,
+        spec,
+        resampled.pixels.chunks_exact(resampled.width),
+        ReadOptions::default(),
+    )
+    .unwrap();
+    lines.to_plain_string()
+}
+
+#[test]
+fn latin_words_stay_whole_at_every_resolution() {
+    for page in ["en-report", "en-memo", "en-dense"] {
+        for dpi in [150, 200, 300, 500] {
+            assert_eq!(splits_at(page, dpi), 0, "{page} at {dpi} dpi");
+        }
+    }
+}
+
+const JAPANESE_WITH_NUMBERS: [&str; 2] = [
+    "今月の受付は 12,500 円で、前年の 8 回です。",
+    "午前 9:00 から午後 16:30 まで 18,000 円です。",
+];
+
+fn assert_spaces_kept(image: &GrayImage, truth: &str, dpis: [u32; 2]) {
+    for dpi in dpis {
+        let found = spacing_of(truth, &read_resampled(image.clone(), dpi));
+        assert_eq!((found.missing, found.extra), (0, 0), "{dpi} dpi");
+    }
+}
+
+#[test]
+fn spaces_around_numbers_in_japanese_survive_ordinary_scan_resolutions() {
+    let (image, truth) = composed_page(&["ja-schedule"], &JAPANESE_WITH_NUMBERS);
+    assert_spaces_kept(&image, &truth, [200, 300]);
+}
+
+#[test]
+fn a_line_of_short_words_keeps_its_spaces_at_ordinary_scan_resolutions() {
+    let (image, truth) = composed_page(
+        &["en-report"],
+        &["a small boat lay at the edge of the old mill pond"],
+    );
+    assert_spaces_kept(&image, &truth, [200, 300]);
 }

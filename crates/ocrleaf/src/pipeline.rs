@@ -208,24 +208,33 @@ pub(crate) fn find_components_within(bits: &BitPage, scale: Scale, limit: usize)
 /// Runs the stages after the components on a page seen after `quarter` quarter turns. Rules are
 /// found only on the upright page, since they are traced on the pixels of the page itself.
 pub(crate) fn layout_of(bits: &BitPage, split: &rules::Split, scale: Scale, quarter: u8) -> Layout {
-    let turned: Vec<components::Component> = if quarter == 0 {
-        Vec::new()
-    } else {
-        split
-            .text
+    let turn = |parts: &[components::Component]| {
+        let mut turned: Vec<components::Component> = parts
             .iter()
             .map(|component| orient::turn_component(component, quarter, scale))
-            .collect()
+            .collect();
+        turned.sort_by_key(|c| (c.y0, c.x0, c.y1, c.x1));
+        turned
+    };
+    let (turned, turned_drawing) = if quarter == 0 {
+        (Vec::new(), Vec::new())
+    } else {
+        (turn(&split.text), turn(&split.drawing))
     };
     let text: &[components::Component] = if quarter == 0 { &split.text } else { &turned };
-    let skew = skew::estimate(text, scale);
+    let drawing: &[components::Component] = if quarter == 0 {
+        &split.drawing
+    } else {
+        &turned_drawing
+    };
+    let skew = skew::estimate(text, orient::turned_scale(scale, quarter));
     let frame = Frame::with_quarter(skew.milli_degrees, quarter);
     let found = if quarter == 0 {
         rules::find_rules(bits, text, &split.line_art, frame, scale)
     } else {
         Vec::new()
     };
-    let lines = lines::build_lines(text, &found, frame, scale);
+    let lines = lines::build_lines(text, drawing, &found, frame, scale);
     Layout {
         scale,
         quarter,

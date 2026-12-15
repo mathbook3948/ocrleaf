@@ -20,8 +20,10 @@ Later changes to the engine need the same pages and the same scores to be compar
 - Round 1 was `en-dense`, `ja-plan`, `ko-report`, and `zh-hans-forum`, and these are tuning pages now.
 - Round 2 was `ko-letter`, `ko-terms`, `zh-hant-notice`, `ja-schedule`, `en-memo`, and `ko-invoice`, and these are tuning pages now, since their weak spots drove changes.
 - Round 3 is `ja-timetable`, `zh-hant-guide`, `ko-en-form`, `en-two-columns`, `en-fine-print`, and `zh-hans-roster`, with a Japanese table, a traditional Chinese text page, a Korean and English mixed form, a two-column page, a small-print page, and a Chinese table, and nobody looks at their results while a method is being changed, only once when the changes are done.
+- `ja-timetable` and `en-fine-print` were looked at to diagnose the rejection of non-text drawings, so they are tuning pages now, and round 3 holds `zh-hant-guide`, `ko-en-form`, `en-two-columns`, and `zh-hans-roster`.
 - The orientation fix that came after the round 3 measurement was checked against it, and every round 3 number stayed the same.
 - The gate ceilings of a new round stay loose until that one measurement, and are then set one to two points above it.
+- The round 3 gate ceilings were set once from the measurement of its four remaining pages after the turned-page and orientation fixes, one and a half points above it.
 - The text of round 3 was written apart from the method work and shares no line with the tuning text or the language model corpus.
 - Constants are tuned only on tuning pages, and held-out pages are never used to choose a parameter.
 - A held-out page that fails a threshold is a defect of the method to fix at its cause, never a reason to move a threshold or a constant to fit it.

@@ -248,6 +248,7 @@ impl<'a> Templates<'a> {
         &self.projection[row * FEATURE_DIM..(row + 1) * FEATURE_DIM]
     }
 
+    #[cfg(any(test, feature = "build"))]
     /// The coarse part of a class centroid, as two's complement bytes.
     pub fn coarse(&self, class: usize) -> &'a [u8] {
         &self.coarse[class * self.dim_coarse..(class + 1) * self.dim_coarse]
@@ -292,6 +293,7 @@ impl<'a> Templates<'a> {
         low
     }
 
+    #[cfg(any(test, feature = "build"))]
     /// The class of a character, by search over the sorted list.
     pub fn class_of(&self, wanted: char) -> Option<usize> {
         let (mut low, mut high) = (0, self.classes);

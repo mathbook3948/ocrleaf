@@ -36,9 +36,9 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A space is put where a gap that is long for the threshold and the language model agree, and the cost of a gap that disagrees with the threshold grows with its distance from it.
 - The language model can be turned off, which leaves the recognizer, the geometry, and the word gap.
 - The orientation of a page is one of four quarter turns, decided by recognizing a few glyphs of a few lines in each, and the one whose glyphs match their templates best wins, with the upright page kept unless another beats it by a margin.
-- A quarter turn is a turn of the way the page is looked up and of the component boxes, never of the pixels, and rules are traced only on the upright page.
+- A quarter turn is a turn of the way the page is looked up and of the component boxes, never of the pixels, and rules are traced on the pixels of the page itself, which the line stages see only on the upright page.
 - The bigram file is parsed through one validating gate that refuses a file with a wrong size, a number out of range, or a character list other than that of the templates in use.
-- The page reader is crate-internal, and the public API comes with its own design.
+- The page reader is crate-internal, and the public API is decided in the public API doc.
 
 ## Open
 

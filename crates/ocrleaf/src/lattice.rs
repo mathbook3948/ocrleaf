@@ -173,6 +173,18 @@ fn split_run(ink: &[u32], from: usize, to: usize, limits: &Limits, out: &mut Vec
     out.push((start, to));
 }
 
+/// The most parts a line of `width` columns is cut into, since runs of ink are apart by at least
+/// one empty column and every cut leaves at least two columns on each side.
+pub(crate) fn max_parts(width: usize) -> usize {
+    width.div_ceil(2) + 1
+}
+
+/// The bytes [`segment`] allocates for a line of `width` columns besides the projection: the
+/// parts and the primitives, each allocated once at their most.
+pub(crate) fn segment_bytes(width: usize) -> usize {
+    max_parts(width).saturating_mul(size_of::<(usize, usize)>() + size_of::<Primitive>())
+}
+
 /// Cuts a line into primitive segments in its deskewed frame. Columns that hold ink form runs,
 /// which joins every part that overlaps another horizontally, such as the pieces of a Hangul
 /// syllable and the dot of an i, and a run wider than a character is cut again at the valleys of
@@ -192,8 +204,8 @@ pub(crate) fn segment(bits: &BitPage, frame: Frame, line: &FloatBox, scale: Scal
         narrow: (height * NARROW_SPLIT_PERCENT / 100).max(2) as usize,
         min_part: (height * MIN_PART_PERCENT / 100).max(2) as usize,
     };
-    let mut parts: Vec<(usize, usize)> = Vec::new();
     let width = columns.ink.len();
+    let mut parts: Vec<(usize, usize)> = Vec::with_capacity(max_parts(width));
     let mut at = 0;
     while at < width {
         if columns.ink[at] == 0 {
@@ -212,7 +224,7 @@ pub(crate) fn segment(bits: &BitPage, frame: Frame, line: &FloatBox, scale: Scal
         }
     }
     parts.sort_unstable();
-    let mut primitives = Vec::new();
+    let mut primitives = Vec::with_capacity(max_parts(width));
     for (start, end) in parts {
         let mut inked = (start..end).filter(|&column| columns.ink[column] > 0);
         let Some(first) = inked.next() else {
@@ -244,22 +256,25 @@ pub(crate) fn primitive_edge(index: usize, primitive: &Primitive) -> Edge {
     }
 }
 
-/// Every edge of the lattice: for each cut position, the runs of one to `MAX_SPAN` primitives
-/// that are not wider than a character and do not hold a gap wider than a stroke gap.
-pub(crate) fn edges(segmented: &Segmented, allow_joins: bool) -> Vec<Edge> {
+fn walk_edges(
+    segmented: &Segmented,
+    (allow_joins, counted): (bool, bool),
+    visit: &mut impl FnMut(Edge),
+) {
     let primitives = &segmented.primitives;
     let height = segmented.height;
     let widest = height * MAX_WIDTH_PERCENT / 100;
     let widest_gap = height * MAX_JOIN_GAP_PERCENT / 100;
-    let mut found = Vec::with_capacity(primitives.len() * 2);
     for (from, first) in primitives.iter().enumerate() {
         let mut edge = primitive_edge(from, first);
-        found.push(edge);
+        visit(edge);
         if !allow_joins {
             continue;
         }
         for (offset, next) in primitives[from + 1..].iter().take(MAX_SPAN - 1).enumerate() {
-            work::add(1);
+            if counted {
+                work::add(1);
+            }
             let gap = next.x0 - edge.x1;
             if gap > widest_gap || next.x1 - edge.x0 > widest {
                 break;
@@ -273,9 +288,24 @@ pub(crate) fn edges(segmented: &Segmented, allow_joins: bool) -> Vec<Edge> {
                 y1: edge.y1.max(next.y1),
                 gap_squared: edge.gap_squared + (gap.max(0) as u64) * (gap.max(0) as u64),
             };
-            found.push(edge);
+            visit(edge);
         }
     }
+}
+
+/// How many edges [`edges`] returns for the same arguments, found without allocating them.
+pub(crate) fn count_edges(segmented: &Segmented, allow_joins: bool) -> usize {
+    let mut count = 0;
+    walk_edges(segmented, (allow_joins, false), &mut |_| count += 1);
+    count
+}
+
+/// Every edge of the lattice: for each cut position, the runs of one to `MAX_SPAN` primitives
+/// that are not wider than a character and do not hold a gap wider than a stroke gap. The vector
+/// is allocated once, at the size [`count_edges`] gives.
+pub(crate) fn edges(segmented: &Segmented, allow_joins: bool) -> Vec<Edge> {
+    let mut found = Vec::with_capacity(count_edges(segmented, allow_joins));
+    walk_edges(segmented, (allow_joins, true), &mut |edge| found.push(edge));
     found
 }
 

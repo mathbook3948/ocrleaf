@@ -13,8 +13,6 @@ use crate::input::PageSpec;
 use crate::input::Scale;
 use crate::pipeline::binarize;
 
-const SCRIPTS: [&str; 5] = ["hangul", "hanzi", "kana", "latin", "punct"];
-
 struct Prepared {
     bits: BitPage,
     scale: Scale,

@@ -58,6 +58,25 @@ impl Weights {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Reading {
     pub(crate) chars: Vec<(u32, Edge)>,
+    pub(crate) distances: Vec<u32>,
+}
+
+impl Reading {
+    /// Keeps the characters whose edge `keep` accepts.
+    pub(crate) fn retain(&mut self, keep: impl Fn(&Edge) -> bool) {
+        let mut at = 0;
+        let distances = &self.distances;
+        let mut kept = Vec::with_capacity(distances.len());
+        self.chars.retain(|(_, edge)| {
+            let held = keep(edge);
+            if held {
+                kept.push(distances.get(at).copied().unwrap_or(0));
+            }
+            at += 1;
+            held
+        });
+        self.distances = kept;
+    }
 }
 
 fn plain_cost(weights: &Weights, scored: &Scored) -> i64 {
@@ -200,11 +219,18 @@ struct Hypothesis {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Step {
+pub(crate) struct Step {
     previous: u32,
     edge: u32,
     class: u32,
+    distance: u32,
 }
+
+/// The bytes of one step of the beam search.
+pub(crate) const STEP_BYTES: usize = size_of::<Step>();
+/// The most steps the beam search keeps for one edge: each hypothesis at its start extends it
+/// as noise and as each of the best candidates.
+pub(crate) const STEPS_PER_EDGE: usize = BEAM * (1 + CANDIDATES);
 
 /// What the language model and the word gap of a line say about the text between two characters.
 #[derive(Clone, Copy, Debug)]
@@ -307,6 +333,7 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
                     previous: hypothesis.trace,
                     edge: index as u32,
                     class: JUNK,
+                    distance: 0,
                 });
                 at_node[target].push(Hypothesis {
                     cost: hypothesis.cost + junk_cost,
@@ -334,6 +361,7 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
                         previous: hypothesis.trace,
                         edge: index as u32,
                         class: candidate.class,
+                        distance: candidate.distance,
                     });
                     at_node[target].push(Hypothesis {
                         cost: hypothesis.cost + own + geometry + link,
@@ -360,47 +388,82 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
         return Reading::default();
     };
     let mut chars = Vec::new();
+    let mut distances = Vec::new();
     let mut trace = winner.trace;
     while trace != NO_TRACE {
         let step = steps[trace as usize];
         if step.class != JUNK {
             chars.push((step.class, scored[step.edge as usize].edge));
+            distances.push(step.distance);
         }
         trace = step.previous;
     }
     chars.reverse();
-    Reading { chars }
+    distances.reverse();
+    Reading { chars, distances }
 }
 
+/// One word of a reading: its text, the box of its characters in the line's deskewed frame, and
+/// the sum of the template distances of its characters.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Word {
+    pub(crate) text: String,
+    pub(crate) x0: i32,
+    pub(crate) y0: i32,
+    pub(crate) x1: i32,
+    pub(crate) y1: i32,
+    pub(crate) distance_sum: u64,
+    pub(crate) chars: u32,
+}
+
+/// Adds the characters of a reading to words that end in the character `previous` names, as its
+/// class and the right edge of its box, and leaves `previous` at the last character added. A
+/// reading that continues another one joins its last word unless the gap calls for a space.
+pub(crate) fn append_words(
+    words: &mut Vec<Word>,
+    previous: &mut Option<(u32, i32)>,
+    reading: &Reading,
+    linker: &Linker,
+    char_of: &dyn Fn(u32) -> char,
+) {
+    for (index, &(class, edge)) in reading.chars.iter().enumerate() {
+        let distance = u64::from(reading.distances.get(index).copied().unwrap_or(0));
+        let spaced = previous.is_none_or(|(last, last_x1)| {
+            let gap = (edge.x0 - last_x1).max(0);
+            linker.link(last, class, gap).1
+        });
+        match words.last_mut() {
+            Some(word) if !spaced => {
+                word.text.push(char_of(class));
+                word.x0 = word.x0.min(edge.x0);
+                word.y0 = word.y0.min(edge.y0);
+                word.x1 = word.x1.max(edge.x1);
+                word.y1 = word.y1.max(edge.y1);
+                word.distance_sum += distance;
+                word.chars += 1;
+            }
+            _ => words.push(Word {
+                text: char_of(class).to_string(),
+                x0: edge.x0,
+                y0: edge.y0,
+                x1: edge.x1,
+                y1: edge.y1,
+                distance_sum: distance,
+                chars: 1,
+            }),
+        }
+        *previous = Some((class, edge.x1));
+    }
+}
+
+#[cfg(any(test, feature = "build"))]
 /// The characters of a reading as text, with a space where the gap and the language model call
 /// for one.
 pub(crate) fn text_of(reading: &Reading, linker: &Linker, char_of: &dyn Fn(u32) -> char) -> String {
-    let mut out = String::new();
-    append_text(&mut out, None, &reading.chars, linker, char_of);
-    out
-}
-
-/// Appends characters to a text that ends in the character `previous` names, as its class and
-/// the right edge of its box, and returns the last character appended or `previous` if there is
-/// none.
-pub(crate) fn append_text(
-    out: &mut String,
-    mut previous: Option<(u32, i32)>,
-    chars: &[(u32, Edge)],
-    linker: &Linker,
-    char_of: &dyn Fn(u32) -> char,
-) -> Option<(u32, i32)> {
-    for &(class, edge) in chars {
-        if let Some((last, last_x1)) = previous {
-            let gap = (edge.x0 - last_x1).max(0);
-            if linker.link(last, class, gap).1 {
-                out.push(' ');
-            }
-        }
-        out.push(char_of(class));
-        previous = Some((class, edge.x1));
-    }
-    previous
+    let mut words = Vec::new();
+    append_words(&mut words, &mut None, reading, linker, char_of);
+    let texts: Vec<String> = words.into_iter().map(|word| word.text).collect();
+    texts.join(" ")
 }
 
 #[cfg(test)]

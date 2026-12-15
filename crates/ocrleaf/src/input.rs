@@ -108,62 +108,86 @@ pub(crate) struct Resampler {
     mode: Mode,
 }
 
-impl Resampler {
-    pub(crate) fn new(spec: PageSpec) -> Result<Self, StageError> {
-        if spec.width == 0 || spec.height == 0 || spec.dpi == 0 {
-            return Err(StageError::InvalidPage);
-        }
-        if spec.width > MAX_SIDE * 8 || spec.height > MAX_SIDE * 8 {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Plan {
+    Pass,
+    Down,
+    Up,
+}
+
+/// Checks a declared page and works out the normalized page its rows are turned into, without
+/// holding any memory.
+pub(crate) fn scale_of(spec: PageSpec) -> Result<Scale, StageError> {
+    plan_of(spec).map(|(scale, _)| scale)
+}
+
+fn plan_of(spec: PageSpec) -> Result<(Scale, Plan), StageError> {
+    if spec.width == 0 || spec.height == 0 || spec.dpi == 0 {
+        return Err(StageError::InvalidPage);
+    }
+    if spec.width > MAX_SIDE * 8 || spec.height > MAX_SIDE * 8 {
+        return Err(StageError::TooLarge);
+    }
+    let (width, height, dpi, plan) = if spec.dpi > TARGET_DPI {
+        let shrink = |size: usize| {
+            ((size as u64 * u64::from(TARGET_DPI) + u64::from(spec.dpi) / 2) / u64::from(spec.dpi))
+                .max(1) as usize
+        };
+        (
+            shrink(spec.width),
+            shrink(spec.height),
+            TARGET_DPI,
+            Plan::Down,
+        )
+    } else if spec.dpi < MIN_DPI {
+        let grow = |size: usize| {
+            (size as u64 * u64::from(TARGET_DPI) + u64::from(spec.dpi) / 2) / u64::from(spec.dpi)
+        };
+        let (width, height) = (grow(spec.width), grow(spec.height));
+        if width > MAX_SIDE as u64 || height > MAX_SIDE as u64 {
             return Err(StageError::TooLarge);
         }
-        let (width, height, dpi, mode) = if spec.dpi > TARGET_DPI {
-            let shrink = |size: usize| {
-                ((size as u64 * u64::from(TARGET_DPI) + u64::from(spec.dpi) / 2)
-                    / u64::from(spec.dpi))
-                .max(1) as usize
-            };
-            let (width, height) = (shrink(spec.width), shrink(spec.height));
-            let down = Down {
+        (width as usize, height as usize, TARGET_DPI, Plan::Up)
+    } else {
+        (spec.width, spec.height, spec.dpi, Plan::Pass)
+    };
+    if width > MAX_SIDE || height > MAX_SIDE || (width as u64) * (height as u64) > MAX_PIXELS {
+        return Err(StageError::TooLarge);
+    }
+    let scale = Scale {
+        input_width: spec.width,
+        input_height: spec.height,
+        width,
+        height,
+        dpi,
+    };
+    Ok((scale, plan))
+}
+
+impl Resampler {
+    pub(crate) fn new(spec: PageSpec) -> Result<Self, StageError> {
+        let (scale, plan) = plan_of(spec)?;
+        let width = scale.width;
+        let mode = match plan {
+            Plan::Pass => Mode::Pass,
+            Plan::Down => Mode::Down(Down {
                 across: vec![0; width],
                 current: vec![0; width],
                 next: vec![0; width],
                 out_row: vec![0; width],
-            };
-            (width, height, TARGET_DPI, Mode::Down(down))
-        } else if spec.dpi < MIN_DPI {
-            let grow = |size: usize| {
-                (size as u64 * u64::from(TARGET_DPI) + u64::from(spec.dpi) / 2)
-                    / u64::from(spec.dpi)
-            };
-            let (width, height) = (grow(spec.width), grow(spec.height));
-            if width > MAX_SIDE as u64 || height > MAX_SIDE as u64 {
-                return Err(StageError::TooLarge);
-            }
-            let (width, height) = (width as usize, height as usize);
-            let up = Up {
+            }),
+            Plan::Up => Mode::Up(Up {
                 columns: (0..width)
                     .map(|x| tap(x, spec.dpi, spec.width - 1))
                     .collect(),
                 previous: vec![0; width],
                 current: vec![0; width],
                 out_row: vec![0; width],
-            };
-            (width, height, TARGET_DPI, Mode::Up(up))
-        } else {
-            (spec.width, spec.height, spec.dpi, Mode::Pass)
+            }),
         };
-        if width > MAX_SIDE || height > MAX_SIDE || (width as u64) * (height as u64) > MAX_PIXELS {
-            return Err(StageError::TooLarge);
-        }
         Ok(Self {
             spec,
-            scale: Scale {
-                input_width: spec.width,
-                input_height: spec.height,
-                width,
-                height,
-                dpi,
-            },
+            scale,
             received: 0,
             emitted: 0,
             mode,

@@ -2,13 +2,46 @@
 //!
 //! ocrleaf is an optical character recognizer for printed, structured documents, such as office
 //! documents exported to PDF and their scans. It is written in pure Rust, uses no trained model,
-//! and keeps its peak memory within a fixed bound.
+//! and keeps its peak memory within a limit that defaults to 20 MiB.
+//!
+//! A page arrives row by row, as 8-bit gray with [`Reader::push_row`] or as packed 1-bit with
+//! [`Reader::push_bits`], so that a caller decoding an image never holds the whole gray page:
+//!
+//! ```
+//! # let (width, height) = (96, 64);
+//! # let row = vec![255u8; width];
+//! let options = ocrleaf::Options::default();
+//! let mut reader = ocrleaf::Reader::new(width, height, Some(300), &options)?;
+//! for _ in 0..height {
+//!     reader.push_row(&row)?;
+//! }
+//! let text = reader.finish()?;
+//! for line in &text.lines {
+//!     println!("{}", line.text);
+//! }
+//! # assert!(text.lines.is_empty());
+//! # Ok::<(), ocrleaf::Error>(())
+//! ```
+//!
+//! A page that is already in memory reads with [`read_gray`], and the resolution may be unknown:
+//!
+//! ```no_run
+//! # let (width, height, pixels) = (2480, 3508, vec![255u8; 2480 * 3508]);
+//! let text = ocrleaf::read_gray(width, height, None, &pixels, &ocrleaf::Options::default())?;
+//! println!("{}", text.to_plain_string());
+//! # Ok::<(), ocrleaf::Error>(())
+//! ```
+//!
+//! [`Text`] holds the lines in reading order, each with its words, their boxes in pixels of the
+//! input image, and a confidence per word. It also holds the straight rules of the page, which
+//! are table borders and underlines, and the rotation and skew of the page. A page that passes
+//! one of the [`Limits`] fails with an [`Error`] of kind [`ErrorKind::LimitExceeded`], and a
+//! hostile image fails with an error or yields what can be read, and never panics.
+//!
+//! The recognizer needs a resolution near 200 to 300 dpi, and a page above that is averaged down
+//! while a page below it is enlarged. Pass the resolution of the image when it is known.
 
 #![warn(missing_docs)]
-#![allow(
-    dead_code,
-    reason = "the stages are wired to the public API when recognition exists"
-)]
 
 #[cfg(test)]
 #[global_allocator]
@@ -17,6 +50,7 @@ static ALLOCATOR: corpus::PeakAlloc = corpus::PeakAlloc::new();
 mod bigram_file;
 mod binarize;
 mod bitmap;
+mod budget;
 mod components;
 mod decode;
 mod error;
@@ -24,6 +58,7 @@ mod features;
 mod input;
 mod lattice;
 mod lines;
+mod options;
 mod orient;
 mod pipeline;
 #[cfg(feature = "build")]
@@ -34,11 +69,26 @@ mod rules;
 mod shapes;
 mod skew;
 mod stats;
+mod stream;
 mod template_file;
 #[cfg(test)]
 mod testkit;
+mod text;
 mod trig;
 mod work;
+
+pub use error::Error;
+pub use error::ErrorKind;
+pub use error::Result;
+pub use options::Limits;
+pub use options::Options;
+pub use stream::Reader;
+pub use stream::read_gray;
+pub use text::Line;
+pub use text::Rect;
+pub use text::Rule;
+pub use text::Text;
+pub use text::Word;
 
 /// The feature extractor and the template file format, for the tool that builds the templates.
 ///

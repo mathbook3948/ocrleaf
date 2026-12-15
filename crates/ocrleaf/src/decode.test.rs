@@ -253,6 +253,7 @@ fn text_has_a_space_where_the_gap_calls_for_one() {
             .iter()
             .map(|item| (item.ranked.items[0].class, item.edge))
             .collect(),
+        distances: Vec::new(),
     };
     let text = text_of(&reading, &linker(None, Some(8)), &|class| {
         char::from(b'a' + class as u8)

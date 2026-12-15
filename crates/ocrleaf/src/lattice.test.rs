@@ -160,3 +160,32 @@ fn the_work_of_cutting_a_comb_grows_linearly_with_its_width() {
     assert!(large_cuts >= 3 * small_cuts);
     assert!(large <= 5 * small, "{large} against {small}");
 }
+
+#[test]
+fn the_edge_count_is_the_length_of_the_edges_without_counting_work() {
+    let found = primitives(&[(0, 6), (8, 14), (16, 22), (24, 30), (60, 66)]);
+    for joins in [true, false] {
+        work::take();
+        let counted = count_edges(&found, joins);
+        assert_eq!(work::take(), 0);
+        let built = edges(&found, joins);
+        assert_eq!(counted, built.len());
+        assert_eq!(built.capacity(), built.len());
+    }
+}
+
+#[test]
+fn a_dense_line_stays_within_the_parts_the_charge_allows() {
+    let width = 200;
+    let page = bits_from(width, 60, |x, y| x % 3 < 2 && (20..40).contains(&y));
+    let line = FloatBox {
+        x0: 0.0,
+        y0: 10.0,
+        x1: width as f32,
+        y1: 50.0,
+    };
+    let found = segment(&page, Frame::new(0), &line, scale_300(width, 60));
+    assert!(found.primitives.len() > 10);
+    assert!(found.primitives.capacity() <= max_parts(width + 2));
+    assert!(segment_bytes(width + 2) >= found.primitives.capacity() * size_of::<Primitive>());
+}

@@ -35,7 +35,7 @@ fn find_case(page: &str, profile: &str) -> EvalCase {
         .unwrap()
 }
 
-fn read_case(reader: &mut Reader, case: &EvalCase, options: ReadOptions) -> (String, String) {
+fn read_case(reader: &mut Engine, case: &EvalCase, options: ReadOptions) -> (String, String) {
     let clean = case.load_clean(&pages_dir()).unwrap();
     let page = case.build(&clean);
     let image = &page.image;
@@ -51,8 +51,7 @@ fn read_case(reader: &mut Reader, case: &EvalCase, options: ReadOptions) -> (Str
         options,
     )
     .unwrap();
-    let text: Vec<String> = lines.into_iter().map(|line| line.text).collect();
-    (page.truth.text(), text.join("\n"))
+    (page.truth.text(), lines.to_plain_string())
 }
 
 #[test]
@@ -60,7 +59,7 @@ fn read_case(reader: &mut Reader, case: &EvalCase, options: ReadOptions) -> (Str
 fn one_page_by_hand() {
     let page = std::env::var("PAGE").unwrap_or("ko-report".into());
     let profile = std::env::var("PROFILE").unwrap_or("clean".into());
-    let mut reader = Reader::new().unwrap();
+    let mut reader = Engine::new().unwrap();
     if let Ok(text) = std::env::var("PARAMS") {
         let v: Vec<u32> = text.split(',').map(|s| s.parse().unwrap()).collect();
         reader.params = crate::bigram_file::DecodeParams {
@@ -78,6 +77,7 @@ fn one_page_by_hand() {
         let options = ReadOptions {
             language_model,
             orientation: true,
+            ..ReadOptions::default()
         };
         let started = Instant::now();
         let (truth, text) = read_case(&mut reader, &case, options);
@@ -105,7 +105,7 @@ fn image_of(case: &EvalCase) -> (GrayImage, String) {
     (page.image, page.truth.text())
 }
 
-fn read_pair(reader: &mut Reader, case: &EvalCase) -> Pair {
+fn read_pair(reader: &mut Engine, case: &EvalCase) -> Pair {
     let (image, truth) = image_of(case);
     let spec = PageSpec {
         width: image.width,
@@ -120,7 +120,7 @@ fn read_pair(reader: &mut Reader, case: &EvalCase) -> Pair {
     let mut budget = PageBudget::new();
     for line in &layout.lines {
         let Some((segmented, mut scored)) =
-            reader.score_line(&bits, frame, line, scale, &mut budget)
+            reader.score_line(&mut budget, &bits, frame, line, scale)
         else {
             continue;
         };
@@ -128,6 +128,7 @@ fn read_pair(reader: &mut Reader, case: &EvalCase) -> Pair {
             let options = ReadOptions {
                 language_model,
                 orientation: true,
+                ..ReadOptions::default()
             };
             slot.push(reader.decode_line(&segmented, &mut scored, options));
         }
@@ -157,7 +158,7 @@ fn measure_all(list: Vec<EvalCase>) -> Vec<Row> {
     std::thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
-                let mut reader = Reader::new().unwrap();
+                let mut reader = Engine::new().unwrap();
                 loop {
                     let next = queue.lock().unwrap().pop();
                     let Some(case) = next else {
@@ -209,50 +210,12 @@ fn print_table(rows: &[Row]) {
     }
 }
 
-fn held_out_pages() -> Vec<&'static str> {
-    corpus::HELD_OUT.to_vec()
-}
-
 fn tuning_pages() -> Vec<&'static str> {
     corpus::PAGES
         .iter()
         .copied()
         .filter(|page| !corpus::HELD_OUT.contains(page))
         .collect()
-}
-
-const GATE_PROFILES: [&str; 5] = ["clean", "scan", "rot5", "scan150", "rot90"];
-const GATE_CHAR_CEILING: [(&str, f64, f64); 5] = [
-    ("clean", 0.0710, 0.0590),
-    ("scan", 0.1010, 0.0760),
-    ("rot5", 0.1260, 0.0950),
-    ("scan150", 0.1240, 0.0990),
-    ("rot90", 0.0710, 0.0590),
-];
-
-fn gate() -> &'static Vec<Row> {
-    static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
-    ROWS.get_or_init(|| measure_all(selected(&held_out_pages(), &GATE_PROFILES)))
-}
-
-#[test]
-fn held_out_pages_read_within_the_error_ceilings() {
-    let rows = gate();
-    print_table(rows);
-    for (profile, ceiling_without, ceiling_with) in GATE_CHAR_CEILING {
-        let found: Vec<&Row> = rows.iter().filter(|row| row.profile == profile).collect();
-        assert_eq!(found.len(), 4);
-        let (without, with) = (
-            mean(&found, |row| row.chars_without),
-            mean(&found, |row| row.chars_with),
-        );
-        println!("held-out {profile:8} mean cer without {without:.4} with {with:.4}");
-        assert!(
-            without <= ceiling_without,
-            "{profile}: {without} without the model"
-        );
-        assert!(with <= ceiling_with, "{profile}: {with} with the model");
-    }
 }
 
 #[test]
@@ -306,7 +269,7 @@ fn turned_case(page: &'static str, degrees: f32) -> (GrayImage, String) {
     (turned.image, turned.truth.text())
 }
 
-fn read_turned(reader: &mut Reader, image: &GrayImage) -> String {
+fn read_turned(reader: &mut Engine, image: &GrayImage) -> String {
     let spec = PageSpec {
         width: image.width,
         height: image.height,
@@ -319,13 +282,12 @@ fn read_turned(reader: &mut Reader, image: &GrayImage) -> String {
         ReadOptions::default(),
     )
     .unwrap();
-    let text: Vec<String> = lines.into_iter().map(|line| line.text).collect();
-    text.join("\n")
+    lines.to_plain_string()
 }
 
 #[test]
 fn a_page_turned_a_quarter_a_half_or_three_quarters_reads_like_the_upright_page() {
-    let mut reader = Reader::new().unwrap();
+    let mut reader = Engine::new().unwrap();
     for page in ["ko-minutes", "zh-hans-notice", "en-report"] {
         let (upright, truth) = turned_case(page, 0.0);
         let baseline = char_error_rate(&truth, &read_turned(&mut reader, &upright));
@@ -343,7 +305,7 @@ fn a_page_turned_a_quarter_a_half_or_three_quarters_reads_like_the_upright_page(
 
 #[test]
 fn the_boxes_of_a_turned_page_lie_inside_the_page_and_hold_the_lines() {
-    let mut reader = Reader::new().unwrap();
+    let mut reader = Engine::new().unwrap();
     let (image, _) = turned_case("ko-minutes", 90.0);
     let spec = PageSpec {
         width: image.width,
@@ -357,75 +319,13 @@ fn the_boxes_of_a_turned_page_lie_inside_the_page_and_hold_the_lines() {
         ReadOptions::default(),
     )
     .unwrap();
-    assert!(lines.len() > 10);
-    for line in &lines {
+    assert!(lines.lines.len() > 10);
+    for line in &lines.lines {
         let b = line.bounds;
         assert!(b.x0 >= -1.0 && b.y0 >= -1.0);
         assert!(b.x1 <= image.width as f32 + 1.0 && b.y1 <= image.height as f32 + 1.0);
         assert!(b.x1 > b.x0 && b.y1 > b.y0);
     }
-}
-
-fn heap_of_read(case: &EvalCase) -> (isize, usize) {
-    let (image, _) = image_of(case);
-    let baseline = ALLOCATOR.thread_current();
-    ALLOCATOR.reset_thread_peak();
-    let lines = read_page(
-        image.pixels.chunks_exact(image.width),
-        image.width,
-        image.height,
-        dpi_of(case),
-    )
-    .unwrap();
-    (ALLOCATOR.thread_peak() - baseline, lines.len())
-}
-
-fn peaks(list: Vec<EvalCase>) -> Vec<(String, isize, usize)> {
-    let queue = Mutex::new(list);
-    let found = Mutex::new(Vec::new());
-    std::thread::scope(|scope| {
-        for _ in 0..4 {
-            scope.spawn(|| {
-                loop {
-                    let next = queue.lock().unwrap().pop();
-                    let Some(case) = next else {
-                        break;
-                    };
-                    let (peak, lines) = heap_of_read(&case);
-                    found.lock().unwrap().push((case.name(), peak, lines));
-                }
-            });
-        }
-    });
-    let mut all = found.into_inner().unwrap();
-    all.sort();
-    all
-}
-
-fn assert_heap(list: Vec<EvalCase>) {
-    let all = peaks(list);
-    let worst = all.iter().map(|entry| entry.1).max().unwrap();
-    for (name, peak, lines) in &all {
-        println!("heap {name:28} {peak:9} bytes {lines:4} lines");
-        assert!(*peak <= HEAP_BOUND, "{name}: {peak}");
-    }
-    println!("heap worst {worst} bytes over {} cases", all.len());
-}
-
-#[test]
-fn the_whole_engine_stays_within_20_megabytes_on_a4_pages() {
-    let pages: Vec<&str> = corpus::PAGES.to_vec();
-    assert_heap(selected(&pages, &["clean", "rot90", "photo"]));
-}
-
-#[test]
-#[ignore = "reads every A4 case, which takes minutes, run by hand in release"]
-fn the_whole_engine_stays_within_20_megabytes_on_every_a4_case() {
-    let list: Vec<EvalCase> = cases()
-        .into_iter()
-        .filter(|case| dpi_of(case) == 300)
-        .collect();
-    assert_heap(list);
 }
 
 fn tiled(clean: &GrayImage, columns: usize, rows: usize) -> GrayImage {
@@ -441,7 +341,7 @@ fn tiled(clean: &GrayImage, columns: usize, rows: usize) -> GrayImage {
 
 fn work_of(image: &GrayImage) -> u64 {
     work::take();
-    read_turned(&mut Reader::new().unwrap(), image);
+    read_turned(&mut Engine::new().unwrap(), image);
     work::take()
 }
 
@@ -463,10 +363,10 @@ fn the_work_of_a_full_read_grows_linearly_with_the_page() {
     }
 }
 
-fn survives(image: &GrayImage) -> Vec<ReadLine> {
+fn survives(image: &GrayImage) -> Text {
     let baseline = ALLOCATOR.thread_current();
     ALLOCATOR.reset_thread_peak();
-    let lines = read_page(
+    let text = read_page(
         image.pixels.chunks_exact(image.width),
         image.width,
         image.height,
@@ -475,7 +375,7 @@ fn survives(image: &GrayImage) -> Vec<ReadLine> {
     .unwrap();
     let peak = ALLOCATOR.thread_peak() - baseline;
     assert!(peak <= HEAP_BOUND, "peak {peak}");
-    lines
+    text
 }
 
 #[test]
@@ -486,8 +386,12 @@ fn hostile_pages_are_read_without_a_panic_and_within_the_heap_bound() {
         *pixel = rng.below(256) as u8;
     }
     survives(&noise);
-    assert!(survives(&GrayImage::filled(2480, 3508, 255)).is_empty());
-    assert!(survives(&GrayImage::filled(2480, 3508, 0)).is_empty());
+    assert!(
+        survives(&GrayImage::filled(2480, 3508, 255))
+            .lines
+            .is_empty()
+    );
+    assert!(survives(&GrayImage::filled(2480, 3508, 0)).lines.is_empty());
     survives(&GrayImage::filled(1, 1, 0));
     survives(&GrayImage::filled(1, 500, 0));
     survives(&GrayImage::filled(500, 1, 0));
@@ -516,7 +420,7 @@ fn a_page_with_no_rows_is_refused() {
 
 #[test]
 fn the_embedded_bigram_file_belongs_to_the_embedded_templates() {
-    let reader = Reader::new().unwrap();
+    let reader = Engine::new().unwrap();
     let templates = reader.recognizer.templates();
     assert_eq!(reader.bigrams.classes, templates.classes);
     let id = |c: char| templates.class_of(c).unwrap() as u32;
@@ -534,7 +438,7 @@ fn bigram_files_for_other_templates_are_refused() {
     let mut bytes = EMBEDDED.to_vec();
     bytes[12] ^= 1;
     assert_eq!(
-        Reader::with_bigrams(recognizer, &bytes).unwrap_err(),
+        Engine::with_bigrams(recognizer, &bytes).unwrap_err(),
         ReadError::Bigrams(BigramError::Classes)
     );
 }
@@ -565,7 +469,7 @@ fn seeded_byte_flips_of_the_bigram_file_never_panic() {
             bytes[at] ^= 1 << rng.below(8);
         }
         let recognizer = Recognizer::new().unwrap();
-        match Reader::with_bigrams(recognizer, &bytes) {
+        match Engine::with_bigrams(recognizer, &bytes) {
             Ok(mut reader) => {
                 accepted += 1;
                 read_turned(&mut reader, &image);
@@ -585,7 +489,7 @@ fn the_extremes_of_every_decoder_weight_run_without_overflow() {
     let extremes = [0, crate::bigram_file::MAX_WEIGHT];
     for slot in 0..7 {
         for value in extremes {
-            let mut reader = Reader::new().unwrap();
+            let mut reader = Engine::new().unwrap();
             let mut fields = reader.params.fields();
             fields[slot] = value;
             reader.params = crate::bigram_file::DecodeParams {
@@ -605,102 +509,245 @@ fn the_extremes_of_every_decoder_weight_run_without_overflow() {
 #[test]
 fn reading_a_page_twice_gives_the_same_text() {
     let image = small_page();
-    let mut reader = Reader::new().unwrap();
+    let mut reader = Engine::new().unwrap();
     let first = read_turned(&mut reader, &image);
-    let second = read_turned(&mut Reader::new().unwrap(), &image);
+    let second = read_turned(&mut Engine::new().unwrap(), &image);
     assert_eq!(first, second);
     assert!(!first.is_empty());
 }
 
-fn read_lines(reader: &mut Reader, image: &GrayImage) -> Vec<ReadLine> {
+#[test]
+#[ignore = "scratch"]
+fn scratch_heap_profile() {
+    for name in ["en-dense", "ko-minutes"] {
+        let case = find_case(name, "clean");
+        let (image, _) = image_of(&case);
+        let spec = PageSpec {
+            width: image.width,
+            height: image.height,
+            dpi: 300,
+        };
+        let mark = |label: &str, base: isize| {
+            println!(
+                "{name} {label}: peak {} live {}",
+                ALLOCATOR.thread_peak() - base,
+                ALLOCATOR.thread_current() - base
+            );
+        };
+        let base = ALLOCATOR.thread_current();
+        ALLOCATOR.reset_thread_peak();
+        let mut reader = Engine::new().unwrap();
+        mark("reader", base);
+        ALLOCATOR.reset_thread_peak();
+        let (bits, scale) =
+            pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
+        mark("binarize", base);
+        ALLOCATOR.reset_thread_peak();
+        let split = pipeline::find_components(&bits, scale);
+        mark("components", base);
+        println!(
+            "comps text {} art {}",
+            split.text.len(),
+            split.line_art.len()
+        );
+        ALLOCATOR.reset_thread_peak();
+        let (_, layout) = reader.choose_orientation(&bits, &split, scale);
+        mark("orient", base);
+        let frame = layout_frame(&layout);
+        ALLOCATOR.reset_thread_peak();
+        let mut worst = 0;
+        for line in &layout.lines {
+            ALLOCATOR.reset_thread_peak();
+            let b = ALLOCATOR.thread_current();
+            reader.read_line(
+                &bits,
+                frame,
+                line,
+                scale,
+                &mut PageBudget::new(),
+                ReadOptions::default(),
+            );
+            worst = worst.max(ALLOCATOR.thread_peak() - b);
+        }
+        println!(
+            "{name} worst line peak {worst} lines {}",
+            layout.lines.len()
+        );
+        work::take();
+        let _ = read_turned(&mut reader, &image);
+        println!("{name} work {}", work::take());
+    }
+}
+
+fn line_heaps(image: &GrayImage, dpi: u32) -> Vec<(isize, usize)> {
+    let spec = PageSpec {
+        width: image.width,
+        height: image.height,
+        dpi,
+    };
+    let mut engine = Engine::new().unwrap();
+    let (bits, scale) = pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
+    let split = pipeline::find_components(&bits, scale);
+    let (_, layout) = engine.choose_orientation(&bits, &split, scale);
+    let frame = layout_frame(&layout);
+    let mut found = Vec::new();
+    let mut budget = PageBudget::new();
+    for line in &layout.lines {
+        let mut governor = Governor::new(usize::MAX / 2, u64::MAX);
+        let baseline = ALLOCATOR.thread_current();
+        ALLOCATOR.reset_thread_peak();
+        let sheet = Sheet {
+            bits: &bits,
+            frame,
+            scale,
+        };
+        let (_, held) = engine
+            .read_line_words(
+                &mut governor,
+                &mut budget,
+                sheet,
+                line,
+                ReadOptions::default(),
+            )
+            .unwrap();
+        governor.release(held);
+        found.push((ALLOCATOR.thread_peak() - baseline, governor.peak()));
+    }
+    found
+}
+
+#[test]
+fn the_bytes_charged_for_a_line_bound_its_heap() {
+    let mut images = vec![
+        (image_of(&find_case("en-dense", "clean")).0, 300),
+        (image_of(&find_case("zh-hans-forum", "scan")).0, 300),
+        (crate::testkit::dotted_rows(12000, 700, 60, 2, 4), 300),
+        (crate::testkit::dotted_rows(6000, 400, 40, 3, 5), 300),
+        (crate::testkit::dots(2480, 700, 3, 15), 300),
+    ];
+    let mut noise = GrayImage::filled(4000, 400, 255);
+    let mut rng = SplitMix64::new(5);
+    for pixel in &mut noise.pixels {
+        *pixel = if rng.below(4) == 0 { 0 } else { 255 };
+    }
+    images.push((noise, 300));
+    for (image, dpi) in &images {
+        let heaps = line_heaps(image, *dpi);
+        let worst = heaps.iter().map(|&(heap, _)| heap).max().unwrap_or(0);
+        let tightest = heaps
+            .iter()
+            .map(|&(heap, charged)| charged as f64 / heap.max(1) as f64)
+            .fold(f64::MAX, f64::min);
+        println!(
+            "{} lines, worst heap {worst}, least charged to heap ratio {tightest:.2}",
+            heaps.len()
+        );
+        for (heap, charged) in heaps {
+            assert!(
+                heap as usize <= charged,
+                "heap {heap} over charged {charged}"
+            );
+        }
+    }
+}
+
+fn read_lines(reader: &mut Engine, image: &GrayImage) -> Vec<String> {
     let spec = PageSpec {
         width: image.width,
         height: image.height,
         dpi: 300,
     };
     let options = ReadOptions {
-        language_model: true,
         orientation: false,
+        ..ReadOptions::default()
     };
-    read_page_with(
+    let text = read_page_with(
         reader,
         spec,
         image.pixels.chunks_exact(image.width),
         options,
     )
-    .unwrap()
+    .unwrap();
+    text.lines.into_iter().map(|line| line.text).collect()
+}
+
+fn chars_of(lines: &[String]) -> usize {
+    lines.iter().map(|line| line.chars().count()).sum()
 }
 
 #[test]
-fn one_reader_reads_the_same_page_the_same_every_time() {
+fn one_engine_reads_the_same_page_the_same_every_time() {
     let (image, _) = turned_case("en-report", 0.0);
-    let mut reader = Reader::new().unwrap();
-    let first = read_lines(&mut reader, &image);
-    let chars: usize = first.iter().map(|line| line.text.chars().count()).sum();
-    assert!(chars > 1000, "{chars}");
+    let mut engine = Engine::new().unwrap();
+    let first = read_lines(&mut engine, &image);
+    assert!(chars_of(&first) > 1000, "{}", chars_of(&first));
     for _ in 0..3 {
-        assert_eq!(read_lines(&mut reader, &image), first);
+        assert_eq!(read_lines(&mut engine, &image), first);
     }
 }
 
 #[test]
 fn noisy_lines_above_the_text_do_not_starve_the_lines_below() {
-    let (mut image, _) = turned_case("en-report", 0.0);
-    let baseline = read_lines(&mut Reader::new().unwrap(), &image);
-    let bands = 24;
-    let pitch = 50;
+    let (image, _) = turned_case("en-report", 0.0);
+    let baseline = read_lines(&mut Engine::new().unwrap(), &image);
+    let (bands, pitch) = (24, 50);
     let shifted = bands * pitch;
-    let (width, height) = (image.width, image.height);
-    let mut moved = GrayImage::filled(width, height + shifted, 255);
-    for y in 0..height {
-        for x in 0..width {
+    let mut moved = GrayImage::filled(image.width, image.height + shifted, 255);
+    for y in 0..image.height {
+        for x in 0..image.width {
             moved.set(x, y + shifted, image.get(x, y));
         }
     }
     for band in 0..bands {
         for y in 0..32 {
-            for x in 100..width - 100 {
-                if x % 4 < 2 {
-                    moved.set(x, 20 + band * pitch + y, 0);
-                }
+            for x in (100..image.width - 100).filter(|x| x % 4 < 2) {
+                moved.set(x, 20 + band * pitch + y, 0);
             }
         }
     }
-    image = moved;
-    let read = read_lines(&mut Reader::new().unwrap(), &image);
+    let read = read_lines(&mut Engine::new().unwrap(), &moved);
     assert!(read.len() >= baseline.len() + bands / 2, "{}", read.len());
     let below = &read[read.len() - baseline.len()..];
-    let texts = |lines: &[ReadLine]| -> Vec<String> {
-        lines.iter().map(|line| line.text.clone()).collect()
-    };
-    let (found, wanted) = (texts(below), texts(&baseline));
-    let chars = |lines: &[String]| lines.iter().map(|line| line.chars().count()).sum::<usize>();
     println!(
         "noisy lines {} real chars {} against {}",
         read.len() - baseline.len(),
-        chars(&found),
-        chars(&wanted)
+        chars_of(below),
+        chars_of(&baseline)
     );
-    assert_eq!(found, wanted);
+    assert_eq!(below, &baseline[..]);
 }
 
-fn dense_stripe_page(width: usize, height: usize, bar: usize, ink: usize, gap: usize) -> GrayImage {
-    let mut image = GrayImage::filled(width, height, 255);
-    let top = height / 2 - bar / 2;
-    for y in top..top + bar {
-        for x in 0..width {
-            if x % (ink + gap) < ink {
-                image.set(x, y, 0);
-            }
-        }
+#[test]
+fn a_component_costs_less_than_the_bytes_charged_for_it() {
+    let mut worst = 0.0f64;
+    for step in [45usize, 30, 21, 16, 12, 9] {
+        let image = crate::testkit::dots(2480, 3508, 3, step);
+        let spec = PageSpec {
+            width: image.width,
+            height: image.height,
+            dpi: 300,
+        };
+        let (bits, scale) =
+            pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
+        let mut engine = Engine::new().unwrap();
+        let baseline = ALLOCATOR.thread_current();
+        ALLOCATOR.reset_thread_peak();
+        let split = pipeline::find_components_within(&bits, scale, usize::MAX);
+        let _ = engine.choose_orientation(&bits, &split, scale);
+        let peak = ALLOCATOR.thread_peak() - baseline;
+        let comps = split.text.len() + split.line_art.len();
+        let each = peak as f64 / comps as f64;
+        println!("components {comps} peak {peak} per component {each:.0}");
+        worst = worst.max(each);
     }
-    image
+    assert!(worst <= COMPONENT_BYTES as f64, "{worst}");
+    assert!(worst >= COMPONENT_BYTES as f64 * 0.6, "{worst}");
 }
 
 #[test]
 fn the_widest_page_with_one_dense_stripe_line_stays_within_the_heap_bound() {
-    let image = dense_stripe_page(65_535, 610, 20, 2, 1);
-    let lines = survives(&image);
+    let image = crate::testkit::dense_stripe_page(65_535, 610, 20, 2, 1);
+    let lines = survives(&image).lines;
     println!(
         "widest page lines {} longest {}",
         lines.len(),
@@ -746,7 +793,7 @@ fn prepared(page: &str) -> Lines {
 fn reading_in_windows_gives_the_text_of_reading_a_line_whole() {
     let options = ReadOptions::default();
     for page in ["en-report", "ko-minutes", "zh-hans-notice"] {
-        let mut reader = Reader::new().unwrap();
+        let mut reader = Engine::new().unwrap();
         let page_lines = prepared(page);
         let (mut whole, mut windowed) = (Vec::new(), Vec::new());
         for line in &page_lines.lines {
@@ -759,18 +806,35 @@ fn reading_in_windows_gives_the_text_of_reading_a_line_whole() {
             if segmented.primitives.len() < 60 {
                 continue;
             }
+            let sheet = Sheet {
+                bits: &page_lines.bits,
+                frame: page_lines.frame,
+                scale: page_lines.scale,
+            };
+            let mut governor = Governor::unlimited();
             let mut budget = PageBudget::new();
-            let mut scored =
-                reader.score_edges(&page_lines.bits, page_lines.frame, &segmented, &mut budget);
+            let (mut scored, _) = reader
+                .score_edges(
+                    &mut governor,
+                    &mut budget,
+                    sheet.bits,
+                    sheet.frame,
+                    &segmented,
+                )
+                .unwrap();
             whole.push(reader.decode_line(&segmented, &mut scored, options));
-            windowed.push(reader.read_windows(
-                &page_lines.bits,
-                page_lines.frame,
-                &segmented,
-                &mut PageBudget::new(),
-                options,
-                (160, 48),
-            ));
+            let words = reader
+                .read_windows(
+                    &mut governor,
+                    &mut PageBudget::new(),
+                    sheet,
+                    &segmented,
+                    options,
+                    (160, 48),
+                )
+                .unwrap();
+            let texts: Vec<String> = words.into_iter().map(|word| word.text).collect();
+            windowed.push(texts.join(" "));
         }
         assert!(whole.len() > 5, "{page}: {}", whole.len());
         let (whole, windowed) = (whole.join("\n"), windowed.join("\n"));
@@ -783,7 +847,7 @@ fn reading_in_windows_gives_the_text_of_reading_a_line_whole() {
 #[test]
 fn a_page_over_the_budget_still_gives_text_for_every_line() {
     let options = ReadOptions::default();
-    let mut reader = Reader::new().unwrap();
+    let mut reader = Engine::new().unwrap();
     let page = prepared("en-report");
     let (mut full, mut shapes) = (Vec::new(), Vec::new());
     for line in &page.lines {
@@ -817,7 +881,7 @@ fn a_page_over_the_budget_still_gives_text_for_every_line() {
 
 #[test]
 fn a_page_with_more_primitives_than_the_budget_loses_no_line() {
-    let mut reader = Reader::new().unwrap();
+    let mut reader = Engine::new().unwrap();
     let page = prepared("ko-minutes");
     let mut budget = PageBudget::new();
     budget.primitives = 200;

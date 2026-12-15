@@ -10,9 +10,9 @@ use crate::input::Scale;
 use crate::lattice::Segmented;
 use crate::pipeline;
 use crate::pipeline::binarize;
+use crate::reader::Engine;
 use crate::reader::PageBudget;
 use crate::reader::ReadOptions;
-use crate::reader::Reader;
 use crate::recognizer::Cutter;
 use crate::recognizer::InkBox;
 use crate::recognizer::Recognition;
@@ -188,14 +188,14 @@ pub struct ScoredPage {
 /// the weights of the decoder on pages of its own.
 #[derive(Debug)]
 pub struct DecodeProbe<'a> {
-    reader: Reader<'a>,
+    reader: Engine<'a>,
 }
 
 impl<'a> DecodeProbe<'a> {
     /// A probe over the given files, which must belong together.
     pub fn new(templates: &'a [u8], bigrams: &'a [u8]) -> Result<Self, String> {
         let recognizer = Recognizer::from_bytes(templates).map_err(|e| format!("{e:?}"))?;
-        let reader = Reader::with_bigrams(recognizer, bigrams).map_err(|e| format!("{e:?}"))?;
+        let reader = Engine::with_bigrams(recognizer, bigrams).map_err(|e| format!("{e:?}"))?;
         Ok(Self { reader })
     }
 
@@ -218,7 +218,7 @@ impl<'a> DecodeProbe<'a> {
         for line in &layout.lines {
             if let Some(scored) = self
                 .reader
-                .score_line(&bits, frame, line, scale, &mut budget)
+                .score_line(&mut budget, &bits, frame, line, scale)
             {
                 lines.push(scored);
             }
@@ -238,6 +238,7 @@ impl<'a> DecodeProbe<'a> {
         let options = ReadOptions {
             language_model,
             orientation: false,
+            ..ReadOptions::default()
         };
         let lines: Vec<String> = page
             .lines

@@ -1087,3 +1087,154 @@ fn packed_upright_pages_stay_upright_whole_and_cut_to_a_few_lines() {
     }
     assert!(turned.is_empty(), "{turned:?}");
 }
+
+fn cut_to_lines(page: &str, lines: usize) -> (GrayImage, u32) {
+    let case = find_case(page, "clean");
+    let clean = case.load_clean(&pages_dir()).unwrap();
+    let built = case.build(&clean);
+    let rects: Vec<_> = built
+        .truth
+        .lines
+        .iter()
+        .take(lines)
+        .map(|line| line.rect)
+        .collect();
+    let top = rects.iter().map(|rect| rect.y0).fold(f32::MAX, f32::min);
+    let bottom = rects.iter().map(|rect| rect.y1).fold(0.0, f32::max);
+    let image = &built.image;
+    let y0 = (top as usize).saturating_sub(40);
+    let y1 = (bottom as usize + 40).min(image.height);
+    let cut = GrayImage {
+        width: image.width,
+        height: y1 - y0,
+        pixels: image.pixels[y0 * image.width..y1 * image.width].to_vec(),
+    };
+    (cut, dpi_of(&case))
+}
+
+fn turned_by(image: &GrayImage, degrees: f32) -> GrayImage {
+    let page = corpus::Page {
+        image: image.clone(),
+        truth: corpus::Truth::default(),
+    };
+    Degradation::Rotate { degrees }.apply(&page, 1).image
+}
+
+struct ShortTurns {
+    cases: usize,
+    missed: Vec<String>,
+    upright_turned: Vec<String>,
+}
+
+fn short_turns(pages: Vec<&'static str>) -> ShortTurns {
+    let list = Mutex::new(pages);
+    let found = Mutex::new(ShortTurns {
+        cases: 0,
+        missed: Vec::new(),
+        upright_turned: Vec::new(),
+    });
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                loop {
+                    let next = list.lock().unwrap().pop();
+                    let Some(page) = next else {
+                        break;
+                    };
+                    for lines in [2, 3, 4, 6] {
+                        let (upright, dpi) = cut_to_lines(page, lines);
+                        let gray_reference =
+                            read_image(&upright, dpi, &Options::default()).unwrap();
+                        let packed_reference = read_packed(&upright, dpi);
+                        for (input, reference) in
+                            [("gray", &gray_reference), ("packed", &packed_reference)]
+                        {
+                            if reference.rotation != 0 {
+                                found
+                                    .lock()
+                                    .unwrap()
+                                    .upright_turned
+                                    .push(format!("{page}/{lines} lines/{input}"));
+                            }
+                        }
+                        for degrees in [90.0, 180.0, 270.0] {
+                            let image = turned_by(&upright, degrees);
+                            let gray = read_image(&image, dpi, &Options::default()).unwrap();
+                            let bits = read_packed(&image, dpi);
+                            for (input, text, expected) in [
+                                ("gray", &gray, &gray_reference),
+                                ("packed", &bits, &packed_reference),
+                            ] {
+                                let mut found = found.lock().unwrap();
+                                found.cases += 1;
+                                if text.to_plain_string() != expected.to_plain_string() {
+                                    found.missed.push(format!(
+                                        "{page}/{lines} lines/{degrees}/{input}: rotation {}",
+                                        text.rotation
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    });
+    found.into_inner().unwrap()
+}
+
+#[test]
+fn short_latin_pages_turned_by_a_half_or_a_quarter_are_detected() {
+    let latin = tuning_pages()
+        .into_iter()
+        .filter(|page| page.starts_with("en-"))
+        .collect();
+    let found = short_turns(latin);
+    assert!(
+        found.upright_turned.is_empty(),
+        "{:#?}",
+        found.upright_turned
+    );
+    assert!(found.missed.is_empty(), "{:#?}", found.missed);
+}
+
+const SHORT_TURNS_MISSED_CEILING_PERCENT: usize = 32;
+
+#[test]
+fn short_tuning_pages_turned_by_a_half_or_a_quarter_are_mostly_detected() {
+    let found = short_turns(tuning_pages());
+    assert!(
+        found.upright_turned.is_empty(),
+        "{:#?}",
+        found.upright_turned
+    );
+    let missed = found.missed.len() * 100 / found.cases;
+    assert!(
+        missed <= SHORT_TURNS_MISSED_CEILING_PERCENT,
+        "{missed}% of {} missed: {:#?}",
+        found.cases,
+        found.missed
+    );
+}
+
+#[test]
+fn a_small_page_of_a_few_lines_turned_by_a_half_is_detected_at_300_dpi() {
+    let (upright, dpi) = cut_to_lines("en-report", 4);
+    let narrow = GrayImage {
+        width: 1650,
+        height: upright.height,
+        pixels: upright
+            .pixels
+            .chunks_exact(upright.width)
+            .flat_map(|row| row[..1650].iter().copied())
+            .collect(),
+    };
+    let image = turned_by(&narrow, 180.0);
+    let mut reader =
+        Reader::new(image.width, image.height, Some(dpi), &Options::default()).unwrap();
+    for row in image.pixels.chunks_exact(image.width) {
+        reader.push_row(row).unwrap();
+    }
+    let text = reader.finish().unwrap();
+    assert_eq!(text.rotation, 180);
+}

@@ -28,7 +28,9 @@ use crate::recognizer::Recognizer;
 use crate::rules;
 use crate::rules::Split;
 use crate::script;
+use crate::script::KINDS;
 use crate::script::Kind;
+use crate::script::Tally;
 use crate::shapes::FloatBox;
 use crate::template_file::TemplateError;
 use crate::text;
@@ -41,6 +43,7 @@ const MAX_PAGE_PRIMITIVES: usize = 4 * MAX_PAGE_EDGES;
 const LINE_EDGES_PER_PRIMITIVE: usize = 4;
 pub(crate) const WINDOW: usize = 512;
 const OVERLAP: usize = 64;
+const PAGE_SCRIPT_MASS: u32 = 16;
 const GLYPH_REJECT: i64 = 7000;
 const ORIENTATION_LINES: usize = 6;
 const ORIENTATION_GLYPHS: usize = 5;
@@ -79,6 +82,7 @@ pub(crate) struct ReadOptions {
     pub(crate) orientation: bool,
     pub(crate) min_permille: u16,
     pub(crate) max_components: usize,
+    pub(crate) script_prior: [u32; KINDS],
 }
 
 impl Default for ReadOptions {
@@ -88,6 +92,7 @@ impl Default for ReadOptions {
             orientation: true,
             min_permille: 0,
             max_components: MAX_COMPONENTS,
+            script_prior: [0; KINDS],
         }
     }
 }
@@ -579,7 +584,13 @@ impl<'a> Engine<'a> {
                     self.recognizer.rank(recognition, context.as_ref())
                 });
         }
-        let spacing = decode::spacing_of(scored, &path, segmented.height, &self.kinds);
+        let spacing = decode::spacing_of(
+            scored,
+            &path,
+            segmented.height,
+            &self.kinds,
+            options.script_prior,
+        );
         let linker = self.linker(spacing, options);
         (decode::beam(&weights, &linker, scored, nodes), spacing)
     }
@@ -765,9 +776,15 @@ pub(crate) fn read_bits_with(
     let upright = Frame::new(layout.skew.milli_degrees);
     let sheet = Sheet { bits, frame, scale };
     let mut lines: Vec<text::Line> = Vec::with_capacity(layout.lines.len());
+    let mut options = options;
+    let mut shown = Tally::default();
     for line in &layout.lines {
         let (words, held) = engine.read_line_words(governor, &mut budget, sheet, line, options)?;
         governor.spend()?;
+        for (word, permille) in &words {
+            shown.add(&word.text, u32::from(*permille));
+        }
+        options.script_prior = shown.prior(PAGE_SCRIPT_MASS);
         let words: Vec<text::Word> = words
             .into_iter()
             .filter(|(_, permille)| *permille >= options.min_permille)

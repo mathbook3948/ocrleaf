@@ -173,6 +173,7 @@ impl Reader {
             orientation: true,
             min_permille: self.options.min_permille,
             max_components: self.options.limits.max_components,
+            ..ReadOptions::default()
         };
         Ok(read_bits_with(
             &mut engine,

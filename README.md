@@ -9,7 +9,13 @@ An OCR engine in pure Rust for printed documents, with no trained model.
 
 ocrleaf reads the text of page images such as office documents exported to PDF and their scans. It is built for Korean, Chinese, Japanese, and English first. It is designed to recognize characters by comparing them with templates computed from open fonts, so there is no neural network to download or run, and to read a whole page within 20 MB of memory.
 
-ocrleaf is under development and has no release yet.
+ocrleaf is young, and its accuracy and API will still change before 1.0.
+
+## Install
+
+```bash
+cargo add ocrleaf
+```
 
 ## Usage
 

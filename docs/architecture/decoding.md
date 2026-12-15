@@ -44,13 +44,14 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - Gaps between two ideographic characters give no evidence for the word gap, and two of them are spaced only across a gap as wide as a full-width space, where the language model decides.
 - A space is put where a gap that is long for the threshold and the language model agree, and the cost of a gap that disagrees with the threshold grows with its distance from it.
 - The language model can be turned off, which leaves the recognizer, the geometry, and the word gap.
-- The orientation of a page is one of four quarter turns, decided by recognizing a few glyphs of the longest lines in each, where every glyph slot of the fixed sample that an orientation cannot fill costs as much as noise, and the one whose glyphs match their templates best wins, with the upright page kept unless another beats it by a margin.
+- The orientation of a page is one of four quarter turns, decided by recognizing a few glyphs of the longest lines in each, where every glyph slot of the fixed sample that an orientation cannot fill costs as much as noise, and the one whose glyphs match their templates best wins, with the upright page kept unless another beats it by a margin and also matches more glyphs closely.
 - A quarter turn is a turn of the way the page is looked up and of the component boxes, never of the pixels, and rules are traced on the pixels of the page itself, which the line stages see only on the upright page.
 - The bigram file is parsed through one validating gate that refuses a file with a wrong size, a number out of range, or a character list other than that of the templates in use.
 - The page reader is crate-internal, and the public API is decided in the public API doc.
 
 ## Open
 
+- A page that is truly turned but whose strokes are too broken to match any glyph closely is read upright, since noise must never turn an upright page.
 - A page turned a quarter turn loses the cell separation of its table rules, since rules are traced only on the upright page.
 - Fullwidth digits and punctuation cannot be told from their ASCII forms by shape, and the language model only helps when the neighbours settle it.
 - The decoding weights are chosen on fonts that are also in the final templates, so the distances they see are a little closer than those of an unseen font.

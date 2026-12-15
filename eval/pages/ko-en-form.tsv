@@ -1,0 +1,30 @@
+order	block	kind	x0	y0	x1	y1	text
+0	0	title	243	239	1490	309	방문자 등록 신청서 (Visitor Registration)
+1	1	paragraph	237	377	2182	419	본관 출입을 원하시는 분은 아래 항목을 적어 안내 데스크에 제출해 주십시오. Please fill in every field in block
+2	1	paragraph	239	442	364	478	letters.
+3	2	cell	260	557	561	598	성명 (Full name)
+4	3	cell	930	558	1355	599	Daniel Hyun-woo Park
+5	4	cell	259	643	558	685	소속 (Company)
+6	5	cell	930	644	1434	685	Larkspur Logistics Co., Ltd.
+7	6	cell	262	728	553	769	방문 대상 (Host)
+8	7	cell	927	728	1336	768	품질보증팀 정하은 책임
+9	8	cell	262	814	620	856	방문 목적 (Purpose)
+10	9	cell	927	815	1339	856	Annual supplier audit
+11	10	cell	262	900	555	941	방문 일시 (Date)
+12	11	cell	928	900	1543	941	2026. 11. 5.(Thu) 14:00 - 16:30
+13	12	cell	260	985	559	1026	차량 번호 (Plate)
+14	13	cell	928	985	1119	1024	37가 4821
+15	14	cell	261	1071	536	1112	연락처 (Phone)
+16	15	cell	928	1074	1233	1107	010-5530-2194
+17	16	paragraph	237	1164	2198	1206	주의 사항 (Notes): 방문증은 건물 안에서 항상 보이게 달아야 하며, 퇴실할 때 반드시 반납합니다. Cameras and
+18	16	paragraph	239	1229	1713	1270	recording devices are not allowed in the laboratory without written approval.
+19	17	paragraph	238	1322	2106	1364	개인정보는 출입 관리 목적으로만 쓰이고 30일 뒤에 파기됩니다. Your data is kept for 30 days and then
+20	17	paragraph	238	1388	389	1424	deleted.
+21	18	cell	259	1502	375	1542	확인자
+22	19	cell	663	1502	993	1544	Reception: 윤서아
+23	20	cell	1261	1502	1335	1542	승인
+24	21	cell	1665	1502	1891	1542	Host: 정하은
+25	22	cell	261	1588	332	1628	입실
+26	23	cell	664	1591	770	1624	14:05
+27	24	cell	1262	1588	1335	1628	퇴실
+28	25	cell	1667	1591	1773	1624	16:20

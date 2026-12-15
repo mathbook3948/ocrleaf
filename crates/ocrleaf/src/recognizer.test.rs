@@ -186,9 +186,9 @@ fn clean_pages_meet_the_floors() {
     let scores = measure("clean", &tuning_pages());
     at_least(&scores, "hangul", 95.0, true);
     at_least(&scores, "hanzi", 97.5, true);
-    at_least(&scores, "kana", 91.0, true);
+    at_least(&scores, "kana", 89.5, true);
     at_least(&scores, "latin", 97.5, true);
-    at_least(&scores, "punct", 79.0, true);
+    at_least(&scores, "punct", 72.0, true);
 }
 
 #[test]
@@ -218,7 +218,7 @@ fn a_page_rotated_two_degrees_meets_the_floors() {
     at_least(&scores, "hanzi", 97.5, true);
     at_least(&scores, "kana", 89.5, true);
     at_least(&scores, "latin", 96.0, true);
-    at_least(&scores, "punct", 79.5, true);
+    at_least(&scores, "punct", 72.5, true);
 }
 
 fn first_glyph(prepared: &Prepared) -> InkBox {

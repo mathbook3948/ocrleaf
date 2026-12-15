@@ -1,0 +1,36 @@
+order	block	kind	x0	y0	x1	y1	text
+0	0	title	242	247	1155	299	Harbour Festival: Visitor Guide
+1	1	title	239	386	634	453	Getting there
+2	2	paragraph	236	531	1129	570	The festival fills the old fish market and the quays
+3	2	paragraph	238	596	1165	635	on both sides of the inner basin. Trains stop at Quay
+4	2	paragraph	237	660	1086	699	Street every ten minutes, and the walk from the
+5	2	paragraph	239	725	1045	764	platform takes about six minutes along a flat,
+6	2	paragraph	236	790	1172	829	well-lit path. Cars are not allowed near the water, so
+7	2	paragraph	239	854	1046	893	please use the park-and-ride lot on Mill Lane.
+8	3	paragraph	238	948	1176	987	Cyclists can leave their bikes at the staffed stands by
+9	3	paragraph	236	1012	1174	1051	the lock gates. Each stand is watched until midnight,
+10	3	paragraph	237	1077	1174	1116	and a ticket is handed out for every bike. Lost tickets
+11	3	paragraph	238	1142	724	1181	cost five pounds to replace.
+12	4	title	242	1240	690	1292	Food and drink
+13	5	paragraph	239	1385	1165	1424	More than forty stalls sell local cheese, smoked fish,
+14	5	paragraph	236	1450	1135	1487	flatbreads, and cider. Most take cards, but a few of
+15	5	paragraph	236	1514	1162	1553	the smaller stalls on the east quay only accept cash,
+16	5	paragraph	237	1579	1151	1618	and the nearest cash machine is outside the library.
+17	5	paragraph	236	1643	1052	1682	Water refill points are marked with blue flags.
+18	6	title	1306	386	1787	438	Music and boats
+19	7	paragraph	1303	531	2237	570	Live music runs from noon until ten each evening on
+20	7	paragraph	1300	596	2163	635	three stages. The folk stage is under the covered
+21	7	paragraph	1303	660	2228	699	market, the brass bands play on the lock bridge, and
+22	7	paragraph	1300	725	2177	764	the late sets take place on a floating barge. Seats
+23	7	paragraph	1301	790	2184	829	are limited, so arrive early for anything that starts
+24	7	paragraph	1301	854	1484	885	after dusk.
+25	8	paragraph	1303	948	2205	987	Rowing races begin at two o'clock on Saturday and
+26	8	paragraph	1301	1012	2167	1051	Sunday. Visitors may watch from the steps of the
+27	8	paragraph	1303	1077	2145	1116	harbour office, which gives the best view of the
+28	8	paragraph	1300	1142	2163	1181	finish, or from the grass bank near the old crane.
+29	9	title	1306	1240	2043	1307	Looking after each other
+30	10	paragraph	1300	1385	2214	1424	A first aid post stands beside the clock tower and is
+31	10	paragraph	1301	1450	2162	1489	staffed all day. If a child gets separated from the
+32	10	paragraph	1300	1514	2231	1553	family, bring them to any steward in a yellow jacket.
+33	10	paragraph	1303	1579	2178	1618	Lost property is kept at the information tent until
+34	10	paragraph	1303	1643	2029	1682	Monday, and afterwards at the town hall.

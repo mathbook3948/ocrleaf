@@ -1,0 +1,22 @@
+order	block	kind	x0	y0	x1	y1	text
+0	0	title	236	245	543	284	Terms of Hire
+1	1	paragraph	237	346	2135	375	1. Definitions. In these terms, the Owner means the company that lets the equipment, the Hirer means the person or firm named on the order form, and the
+2	1	paragraph	236	394	2165	423	Equipment means every item listed on that form together with its cases, leads, and fittings. A day means any period of twenty-four hours that begins when the
+3	1	paragraph	236	443	580	472	Equipment leaves the depot.
+4	2	paragraph	237	513	2241	542	2. Payment. The hire charge is due in full seven days before collection unless a credit account has been agreed in writing. A deposit of one quarter of the replacement
+5	2	paragraph	235	561	1901	590	value is taken at collection and returned within ten working days of the safe return of the Equipment, less any sums owed under clause 5.
+6	3	paragraph	236	632	2237	661	3. Care of the Equipment. The Hirer shall keep the Equipment dry, clean, and secure, and shall not lend it to another person or take it abroad without the consent of
+7	3	paragraph	236	680	2243	709	the Owner. Any fault must be reported by telephone on the day it appears. The Hirer shall not open, repair, or alter any item, and shall not remove any label or serial
+8	3	paragraph	236	729	339	752	number.
+9	4	paragraph	237	799	2244	828	4. Delivery and return. Equipment collected from the depot must be returned there by half past nine on the morning after the final day of hire. Late return is charged
+10	4	paragraph	237	847	2233	876	at one and a half times the daily rate for each day or part of a day. Where the Owner delivers the Equipment, the charge for carriage is shown on the order form and
+11	4	paragraph	236	896	447	919	is not refundable.
+12	5	paragraph	237	966	2238	995	5. Loss and damage. The Hirer is responsible for loss or damage from the moment of collection until the Equipment is checked in by the Owner, whatever the cause,
+13	5	paragraph	237	1014	2166	1043	and shall pay the cost of repair or, if repair is not possible, the replacement value shown on the order form. Normal wear is not charged. Cleaning is charged at
+14	5	paragraph	236	1063	1048	1092	fifteen pounds an hour where an item comes back in an unfit state.
+15	6	paragraph	237	1133	2228	1162	6. Insurance. The Owner does not insure the Equipment for the Hirer. A Hirer who wishes to be covered should arrange cover that names the Equipment and takes
+16	6	paragraph	237	1182	1789	1211	effect at collection. Proof of cover must be shown on request, and the Owner may refuse to let the Equipment if it is not shown.
+17	7	paragraph	237	1252	2226	1281	7. Liability. The Owner is not liable for any loss of profit, booking, or data that follows from a fault in the Equipment, and in every case the liability of the Owner is
+18	7	paragraph	236	1300	1972	1330	limited to the hire charge paid for the item concerned. Nothing in these terms limits liability for death or personal injury caused by negligence.
+19	8	paragraph	237	1371	2166	1400	8. Ending the hire. The Owner may end the hire at once and collect the Equipment, entering the premises where it is kept, if the Hirer breaks these terms, falls
+20	8	paragraph	236	1419	2066	1448	behind with a payment, or becomes insolvent. No refund is due for the time that remains. These terms are governed by the law of England and Wales.

@@ -573,6 +573,194 @@ const KO_INVOICE: &[Block] = &[
     ),
 ];
 
+const JA_TIMETABLE: &[Block] = &[
+    Block::Title("市民講座の開講日程"),
+    Block::Paragraph(
+        "公民館では、秋の市民講座を十月から十二月まで開きます。各講座は定員に達し次第、受け付けを終了します。会場の変更があった場合は、掲示板と窓口でお知らせします。",
+    ),
+    Block::Table(Table {
+        ruled: true,
+        widths: &[3, 3, 3, 3, 3],
+        rows: &[
+            &["曜日", "第一講座", "第二講座", "会場", "定員"],
+            &["月曜日", "水彩画入門", "俳句を楽しむ", "二階和室", "十五名"],
+            &["火曜日", "健康体操", "古文書の読み方", "大広間", "二十名"],
+            &["水曜日", "パソコン基礎", "写真の撮り方", "情報室", "十二名"],
+            &["木曜日", "郷土の歴史", "園芸の知識", "第一会議室", "三十名"],
+            &["金曜日", "合唱の会", "手編みの小物", "音楽室", "二十五名"],
+        ],
+    }),
+    Block::Paragraph(
+        "受講を希望する方は、窓口にある申込用紙に氏名と連絡先を書いて提出してください。電話での申し込みは、平日の午前九時から午後五時まで受け付けます。",
+    ),
+    Block::Table(Table {
+        ruled: false,
+        widths: &[4, 3, 3],
+        rows: &[
+            &["区分", "受講料", "教材費"],
+            &["市内在住の方", "二千四百円", "六百円"],
+            &["市外在住の方", "三千六百円", "六百円"],
+            &["六十五歳以上の方", "千二百円", "三百円"],
+        ],
+    }),
+    Block::Paragraph(
+        "雨や雪で交通機関が止まった場合は、その日の講座を中止します。中止の連絡は、午前七時までにホームページへ掲載します。",
+    ),
+];
+
+const ZH_HANT_GUIDE: &[Block] = &[
+    Block::Title("新進同仁電腦使用須知"),
+    Block::Paragraph(
+        "歡迎加入本公司。為了讓大家盡快熟悉工作環境，資訊部整理了下列說明，請在報到後一週內完成設定，並妥善保管自己的帳號與密碼。",
+    ),
+    Block::Heading("帳號與密碼"),
+    Block::Paragraph(
+        "每位同仁的帳號由人事部於報到當天發放，初次登入時系統會要求更換密碼。新密碼至少需要十二個字元，並且同時包含大寫字母、小寫字母與數字。請勿把密碼寫在便條紙上，也不要與他人共用。",
+    ),
+    Block::Paragraph(
+        "如果忘記密碼，可以撥打服務專線，或親自到三樓資訊室辦理。處理人員會先核對身分證件，確認無誤後才會重新設定，整個過程大約需要十分鐘。",
+    ),
+    Block::Heading("檔案與備份"),
+    Block::Paragraph(
+        "工作上的文件請儲存在公司提供的雲端硬碟，不要只放在個人電腦的桌面。系統每天凌晨兩點自動備份一次，保存期限為九十天，超過期限的舊版本將被刪除。",
+    ),
+    Block::Paragraph(
+        "攜帶外接儲存裝置進入辦公室之前，必須先經過資訊部檢查。涉及客戶資料的檔案，禁止複製到私人手機或寄到個人信箱，違反規定者將依內部辦法處理。",
+    ),
+    Block::Heading("遇到問題時"),
+    Block::Paragraph(
+        "網路中斷、印表機故障或軟體無法開啟時，請先重新啟動裝置，再到內部網站填寫報修單。緊急狀況可於上班時間撥打分機八五〇，我們會在一個小時內回覆。",
+    ),
+];
+
+const KO_EN_FORM: &[Block] = &[
+    Block::Title("방문자 등록 신청서 (Visitor Registration)"),
+    Block::Paragraph(
+        "본관 출입을 원하시는 분은 아래 항목을 적어 안내 데스크에 제출해 주십시오. Please fill in every field in block letters.",
+    ),
+    Block::Table(Table {
+        ruled: true,
+        widths: &[3, 6],
+        rows: &[
+            &["성명 (Full name)", "Daniel Hyun-woo Park"],
+            &["소속 (Company)", "Larkspur Logistics Co., Ltd."],
+            &["방문 대상 (Host)", "품질보증팀 정하은 책임"],
+            &["방문 목적 (Purpose)", "Annual supplier audit"],
+            &["방문 일시 (Date)", "2026. 11. 5.(Thu) 14:00 - 16:30"],
+            &["차량 번호 (Plate)", "37가 4821"],
+            &["연락처 (Phone)", "010-5530-2194"],
+        ],
+    }),
+    Block::Paragraph(
+        "주의 사항 (Notes): 방문증은 건물 안에서 항상 보이게 달아야 하며, 퇴실할 때 반드시 반납합니다. Cameras and recording devices are not allowed in the laboratory without written approval.",
+    ),
+    Block::Paragraph(
+        "개인정보는 출입 관리 목적으로만 쓰이고 30일 뒤에 파기됩니다. Your data is kept for 30 days and then deleted.",
+    ),
+    Block::Table(Table {
+        ruled: false,
+        widths: &[2, 3, 2, 3],
+        rows: &[
+            &["확인자", "Reception: 윤서아", "승인", "Host: 정하은"],
+            &["입실", "14:05", "퇴실", "16:20"],
+        ],
+    }),
+];
+
+const EN_TWO_COLUMNS_HEADER: &[Block] = &[Block::Title("Harbour Festival: Visitor Guide")];
+
+const EN_TWO_COLUMNS_LEFT: &[Block] = &[
+    Block::Heading("Getting there"),
+    Block::Paragraph(
+        "The festival fills the old fish market and the quays on both sides of the inner basin. Trains stop at Quay Street every ten minutes, and the walk from the platform takes about six minutes along a flat, well-lit path. Cars are not allowed near the water, so please use the park-and-ride lot on Mill Lane.",
+    ),
+    Block::Paragraph(
+        "Cyclists can leave their bikes at the staffed stands by the lock gates. Each stand is watched until midnight, and a ticket is handed out for every bike. Lost tickets cost five pounds to replace.",
+    ),
+    Block::Heading("Food and drink"),
+    Block::Paragraph(
+        "More than forty stalls sell local cheese, smoked fish, flatbreads, and cider. Most take cards, but a few of the smaller stalls on the east quay only accept cash, and the nearest cash machine is outside the library. Water refill points are marked with blue flags.",
+    ),
+];
+
+const EN_TWO_COLUMNS_RIGHT: &[Block] = &[
+    Block::Heading("Music and boats"),
+    Block::Paragraph(
+        "Live music runs from noon until ten each evening on three stages. The folk stage is under the covered market, the brass bands play on the lock bridge, and the late sets take place on a floating barge. Seats are limited, so arrive early for anything that starts after dusk.",
+    ),
+    Block::Paragraph(
+        "Rowing races begin at two o'clock on Saturday and Sunday. Visitors may watch from the steps of the harbour office, which gives the best view of the finish, or from the grass bank near the old crane.",
+    ),
+    Block::Heading("Looking after each other"),
+    Block::Paragraph(
+        "A first aid post stands beside the clock tower and is staffed all day. If a child gets separated from the family, bring them to any steward in a yellow jacket. Lost property is kept at the information tent until Monday, and afterwards at the town hall.",
+    ),
+];
+
+const EN_FINE_PRINT: &[Block] = &[
+    Block::Title("Terms of Hire"),
+    Block::Paragraph(
+        "1. Definitions. In these terms, the Owner means the company that lets the equipment, the Hirer means the person or firm named on the order form, and the Equipment means every item listed on that form together with its cases, leads, and fittings. A day means any period of twenty-four hours that begins when the Equipment leaves the depot.",
+    ),
+    Block::Paragraph(
+        "2. Payment. The hire charge is due in full seven days before collection unless a credit account has been agreed in writing. A deposit of one quarter of the replacement value is taken at collection and returned within ten working days of the safe return of the Equipment, less any sums owed under clause 5.",
+    ),
+    Block::Paragraph(
+        "3. Care of the Equipment. The Hirer shall keep the Equipment dry, clean, and secure, and shall not lend it to another person or take it abroad without the consent of the Owner. Any fault must be reported by telephone on the day it appears. The Hirer shall not open, repair, or alter any item, and shall not remove any label or serial number.",
+    ),
+    Block::Paragraph(
+        "4. Delivery and return. Equipment collected from the depot must be returned there by half past nine on the morning after the final day of hire. Late return is charged at one and a half times the daily rate for each day or part of a day. Where the Owner delivers the Equipment, the charge for carriage is shown on the order form and is not refundable.",
+    ),
+    Block::Paragraph(
+        "5. Loss and damage. The Hirer is responsible for loss or damage from the moment of collection until the Equipment is checked in by the Owner, whatever the cause, and shall pay the cost of repair or, if repair is not possible, the replacement value shown on the order form. Normal wear is not charged. Cleaning is charged at fifteen pounds an hour where an item comes back in an unfit state.",
+    ),
+    Block::Paragraph(
+        "6. Insurance. The Owner does not insure the Equipment for the Hirer. A Hirer who wishes to be covered should arrange cover that names the Equipment and takes effect at collection. Proof of cover must be shown on request, and the Owner may refuse to let the Equipment if it is not shown.",
+    ),
+    Block::Paragraph(
+        "7. Liability. The Owner is not liable for any loss of profit, booking, or data that follows from a fault in the Equipment, and in every case the liability of the Owner is limited to the hire charge paid for the item concerned. Nothing in these terms limits liability for death or personal injury caused by negligence.",
+    ),
+    Block::Paragraph(
+        "8. Ending the hire. The Owner may end the hire at once and collect the Equipment, entering the premises where it is kept, if the Hirer breaks these terms, falls behind with a payment, or becomes insolvent. No refund is due for the time that remains. These terms are governed by the law of England and Wales.",
+    ),
+];
+
+const ZH_HANS_ROSTER: &[Block] = &[
+    Block::Title("校园运动会参赛名单"),
+    Block::Paragraph(
+        "本次运动会定于十月二十四日在学校操场举行，现将各年级报名的项目和领队教师公布如下，请同学们核对自己的姓名和项目，如有错误，请在本周五之前告知班主任。",
+    ),
+    Block::Table(Table {
+        ruled: true,
+        widths: &[2, 3, 3, 2, 2],
+        rows: &[
+            &["年级", "项目", "参赛人数", "领队", "场地"],
+            &["初一", "跳远、跳绳", "二十四人", "王老师", "沙坑"],
+            &["初二", "接力、铅球", "三十一人", "李老师", "跑道"],
+            &["初三", "长跑、跳高", "二十八人", "赵老师", "看台"],
+            &["高一", "篮球、拔河", "三十六人", "陈老师", "球场"],
+            &["高二", "排球、短跑", "三十三人", "刘老师", "球场"],
+        ],
+    }),
+    Block::Paragraph(
+        "比赛当天，请所有参赛同学在早上七点半到操场集合，穿运动鞋，并自带水杯。医务室会在看台旁设立临时服务点，为身体不适的同学提供帮助。",
+    ),
+    Block::Paragraph(
+        "各班的啦啦队将在中午十二点进行展示，评委由体育组和学生会共同担任。获奖班级将得到奖状，并在下周一的升旗仪式上受到表扬。",
+    ),
+    Block::Table(Table {
+        ruled: false,
+        widths: &[3, 3, 4],
+        rows: &[
+            &["时间", "内容", "地点"],
+            &["七点半", "集合点名", "操场中央"],
+            &["八点半", "开幕式", "主席台前"],
+            &["十点整", "田赛开始", "沙坑和跑道"],
+            &["下午三点", "颁奖典礼", "主席台前"],
+        ],
+    }),
+];
+
 pub const SPECS: &[PageSpec] = &[
     PageSpec {
         name: "ko-mixed",
@@ -725,6 +913,54 @@ pub const SPECS: &[PageSpec] = &[
         body_pt: 10.0,
         header: &[],
         columns: &[KO_INVOICE],
+    },
+    PageSpec {
+        name: "ja-timetable",
+        font: "shippori-mincho",
+        title_font: "shippori-mincho",
+        body_pt: 10.0,
+        header: &[],
+        columns: &[JA_TIMETABLE],
+    },
+    PageSpec {
+        name: "zh-hant-guide",
+        font: "noto-sans-tc",
+        title_font: "noto-sans-tc",
+        body_pt: 10.5,
+        header: &[],
+        columns: &[ZH_HANT_GUIDE],
+    },
+    PageSpec {
+        name: "ko-en-form",
+        font: "nanum-gothic",
+        title_font: "nanum-gothic",
+        body_pt: 10.0,
+        header: &[],
+        columns: &[KO_EN_FORM],
+    },
+    PageSpec {
+        name: "en-two-columns",
+        font: "pt-sans",
+        title_font: "pt-sans",
+        body_pt: 10.0,
+        header: EN_TWO_COLUMNS_HEADER,
+        columns: &[EN_TWO_COLUMNS_LEFT, EN_TWO_COLUMNS_RIGHT],
+    },
+    PageSpec {
+        name: "en-fine-print",
+        font: "crimson-text",
+        title_font: "pt-sans",
+        body_pt: 7.5,
+        header: &[],
+        columns: &[EN_FINE_PRINT],
+    },
+    PageSpec {
+        name: "zh-hans-roster",
+        font: "noto-sans-sc",
+        title_font: "noto-sans-sc",
+        body_pt: 10.0,
+        header: &[],
+        columns: &[ZH_HANS_ROSTER],
     },
 ];
 

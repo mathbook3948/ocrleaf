@@ -48,6 +48,7 @@ const GLYPH_REJECT: i64 = 7000;
 const ORIENTATION_LINES: usize = 6;
 const ORIENTATION_GLYPHS: usize = 5;
 const ORIENTATION_KEEP_PERCENT: u64 = 90;
+const ORIENTATION_TURNED_PERCENT: u64 = 80;
 const ORIENTATION_CONFIDENT_COST: i64 = 2500;
 const ORIENTATION_SURE_PERCENT: u64 = 50;
 
@@ -640,7 +641,8 @@ impl<'a> Engine<'a> {
     /// glyphs match their templates best, where a glyph that an orientation cannot supply costs
     /// as much as noise, so that sideways lines of single glyphs cannot win on the few they read
     /// well. A page leaves upright only for an orientation that matches better on average and
-    /// also has more glyphs that match their templates closely, because a page whose strokes were
+    /// also has more glyphs that match their templates closely, and only if its glyphs match clearly
+    /// better than noise, because a page whose strokes were
     /// broken before it got here matches every orientation about as badly, and an average alone
     /// lets noise win by a small margin. The page is never turned, only the way it is looked up.
     pub(crate) fn choose_orientation(
@@ -666,6 +668,7 @@ impl<'a> Engine<'a> {
         match best {
             Some((quarter, layout, score))
                 if score.cost < upright_score.cost / 100 * ORIENTATION_KEEP_PERCENT
+                    && score.cost <= reject / 100 * ORIENTATION_TURNED_PERCENT
                     && score.confident > upright_score.confident =>
             {
                 (quarter, layout)

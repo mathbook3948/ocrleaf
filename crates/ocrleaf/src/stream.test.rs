@@ -133,6 +133,56 @@ fn tuning_error_rates() {
     }
 }
 
+fn turned_reads(page: &str, profile: &str) -> (String, [String; 3]) {
+    let case = find_case(page, profile);
+    let clean = case.load_clean(&pages_dir()).unwrap();
+    let upright = case.build(&clean);
+    let read = |image: &GrayImage| {
+        read_image(image, dpi_of(&case), &Options::default())
+            .unwrap()
+            .to_plain_string()
+    };
+    let turns = [90.0, 180.0, 270.0]
+        .map(|degrees| read(&Degradation::Rotate { degrees }.apply(&upright, 1).image));
+    (read(&upright.image), turns)
+}
+
+#[test]
+fn a_turned_tuning_page_reads_exactly_like_the_upright_one() {
+    for profile in ["clean", "scan"] {
+        let list = Mutex::new(tuning_pages());
+        let failures = Mutex::new(Vec::new());
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    loop {
+                        let next = list.lock().unwrap().pop();
+                        let Some(page) = next else {
+                            break;
+                        };
+                        let truth = {
+                            let case = find_case(page, profile);
+                            image_of(&case).1
+                        };
+                        let (upright, turns) = turned_reads(page, profile);
+                        let words = corpus::word_accuracy(&truth, &upright);
+                        for (degrees, text) in [90, 180, 270].into_iter().zip(&turns) {
+                            let turned = corpus::word_accuracy(&truth, text);
+                            if turned != words || *text != upright {
+                                failures.lock().unwrap().push(format!(
+                                    "{page}/{profile} turned {degrees}: words {turned} against {words}"
+                                ));
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        let failures = failures.into_inner().unwrap();
+        assert!(failures.is_empty(), "{failures:#?}");
+    }
+}
+
 const HEAP_BOUND: isize = 20 << 20;
 const GATE_PROFILES: [&str; 5] = ["clean", "scan", "rot5", "scan150", "rot90"];
 const GATE_CHAR_CEILING: [(&str, f64, f64); 5] = [

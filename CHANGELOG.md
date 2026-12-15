@@ -7,6 +7,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 ### Fixed
 
 - Maps, logos, charts, halftone, and other drawings are no longer read as lines of text such as `■`, `\`, and `l`, while short labels, single characters, list bullets, and table digits are still read.
+- A page turned by a quarter or a half turn is read exactly like the upright page, since its component boxes are now ordered as an upright page's and its skew is measured against the turned page's own width and height, which had moved the skew by a few thousandths of a degree and changed some glyphs and spaces, and a broken upright strip is no longer turned for an orientation that matches no better than noise.
 
 ## 0.1.1
 

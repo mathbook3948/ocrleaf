@@ -211,14 +211,16 @@ pub(crate) fn layout_of(bits: &BitPage, split: &rules::Split, scale: Scale, quar
     let turned: Vec<components::Component> = if quarter == 0 {
         Vec::new()
     } else {
-        split
+        let mut turned: Vec<components::Component> = split
             .text
             .iter()
             .map(|component| orient::turn_component(component, quarter, scale))
-            .collect()
+            .collect();
+        turned.sort_by_key(|c| (c.y0, c.x0, c.y1, c.x1));
+        turned
     };
     let text: &[components::Component] = if quarter == 0 { &split.text } else { &turned };
-    let skew = skew::estimate(text, scale);
+    let skew = skew::estimate(text, orient::turned_scale(scale, quarter));
     let frame = Frame::with_quarter(skew.milli_degrees, quarter);
     let found = if quarter == 0 {
         rules::find_rules(bits, text, &split.line_art, frame, scale)

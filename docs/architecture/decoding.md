@@ -44,8 +44,9 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - Gaps between two ideographic characters give no evidence for the word gap, and two of them are spaced only across a gap as wide as a full-width space, where the language model decides.
 - A space is put where a gap that is long for the threshold and the language model agree, and the cost of a gap that disagrees with the threshold grows with its distance from it.
 - The language model can be turned off, which leaves the recognizer, the geometry, and the word gap.
-- The orientation of a page is one of four quarter turns, decided by recognizing a few glyphs of the longest lines in each, where every glyph slot of the fixed sample that an orientation cannot fill costs as much as noise, and the one whose glyphs match their templates best wins, with the upright page kept unless another beats it by a margin and also matches more glyphs closely.
+- The orientation of a page is one of four quarter turns, decided by recognizing a few glyphs of the longest lines in each, where every glyph slot of the fixed sample that an orientation cannot fill costs as much as noise, and the one whose glyphs match their templates best wins, with the upright page kept unless another beats it by a margin and also matches more glyphs closely and clearly better than noise.
 - A quarter turn is a turn of the way the page is looked up and of the component boxes, never of the pixels, and rules are traced on the pixels of the page itself, which the line stages see only on the upright page.
+- The component boxes of a turned page are turned back, put in the order of an upright page, and measured against the turned page's own width and height, so that a page turned by a quarter or a half reads exactly like the upright one.
 - The bigram file is parsed through one validating gate that refuses a file with a wrong size, a number out of range, or a character list other than that of the templates in use.
 - The page reader is crate-internal, and the public API is decided in the public API doc.
 

@@ -29,6 +29,20 @@ pub(crate) fn turn_component(component: &Component, quarter: u8, scale: Scale) -
     }
 }
 
+/// The size of the page after `quarter` quarter turns, where an odd count swaps its sides.
+pub(crate) fn turned_scale(scale: Scale, quarter: u8) -> Scale {
+    if quarter.is_multiple_of(2) {
+        return scale;
+    }
+    Scale {
+        input_width: scale.input_height,
+        input_height: scale.input_width,
+        width: scale.height,
+        height: scale.width,
+        ..scale
+    }
+}
+
 /// A point of the turned page as a point of the page itself, in edge coordinates.
 pub(crate) fn turn_point_back(x: f32, y: f32, quarter: u8, scale: Scale) -> (f32, f32) {
     let (width, height) = (scale.width as f32, scale.height as f32);

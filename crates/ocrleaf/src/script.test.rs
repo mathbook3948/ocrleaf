@@ -11,6 +11,27 @@ fn blocks_give_their_kinds() {
     assert_eq!(kind_of('，'), Kind::Ideographic);
     assert_eq!(kind_of('５'), Kind::Ideographic);
     assert_eq!(kind_of('a'), Kind::Latin);
-    assert_eq!(kind_of('5'), Kind::Latin);
-    assert_eq!(kind_of(','), Kind::Latin);
+    assert_eq!(kind_of('5'), Kind::Neutral);
+    assert_eq!(kind_of(','), Kind::Neutral);
+    assert_eq!(kind_of('('), Kind::Neutral);
+    assert_eq!(kind_of('é'), Kind::Latin);
+}
+
+#[test]
+fn a_tally_gives_the_shares_of_the_page_as_pseudo_counts() {
+    let mut tally = Tally::default();
+    assert_eq!(tally.prior(16), [0; 4]);
+    tally.add("한국어 abc 日本 12, (3)", 1000);
+    assert_eq!(tally.prior(8), [3, 2, 3, 0]);
+    tally.add(&"한".repeat(1000), 1000);
+    assert_eq!(tally.prior(16), [16, 0, 0, 0]);
+}
+
+#[test]
+fn a_tally_counts_what_was_read_with_confidence_more_than_what_was_not() {
+    let mut tally = Tally::default();
+    tally.add("abcd", 800);
+    tally.add("한국어한국어한국어한국어", 100);
+    let prior = tally.prior(10);
+    assert!(prior[Kind::Latin.index()] > prior[Kind::Hangul.index()]);
 }

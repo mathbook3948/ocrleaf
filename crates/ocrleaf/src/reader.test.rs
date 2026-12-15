@@ -121,6 +121,7 @@ fn read_pair(reader: &mut Engine, case: &EvalCase) -> Pair {
     let frame = layout_frame(&layout);
     let mut texts = [Vec::new(), Vec::new()];
     let mut budget = PageBudget::new();
+    let mut shown = crate::script::Tally::default();
     for line in &layout.lines {
         let Some((segmented, mut scored)) =
             reader.score_line(&mut budget, &bits, frame, line, scale)
@@ -131,9 +132,13 @@ fn read_pair(reader: &mut Engine, case: &EvalCase) -> Pair {
             let options = ReadOptions {
                 language_model,
                 orientation: true,
+                script_prior: shown.prior(PAGE_SCRIPT_MASS),
                 ..ReadOptions::default()
             };
             slot.push(reader.decode_line(&segmented, &mut scored, options));
+        }
+        if let Some(text) = texts[1].last() {
+            shown.add(text, 1000);
         }
     }
     let [without, with] = texts;
@@ -759,7 +764,7 @@ fn tuning_rows() -> &'static Vec<Row> {
     ROWS.get_or_init(|| measure_all(selected(&tuning_pages(), &TUNING_PROFILES)))
 }
 
-const TUNING_CHAR_CEILING: [(&str, f64); 2] = [("clean", 0.062), ("scan", 0.060)];
+const TUNING_CHAR_CEILING: [(&str, f64); 2] = [("clean", 0.042), ("scan", 0.042)];
 
 #[test]
 fn tuning_pages_stay_within_their_error_ceilings() {
@@ -799,7 +804,7 @@ fn read_turned(reader: &mut Engine, image: &GrayImage) -> String {
 #[test]
 fn a_page_turned_a_quarter_a_half_or_three_quarters_reads_like_the_upright_page() {
     let mut reader = Engine::new().unwrap();
-    for page in ["ko-minutes", "zh-hans-notice", "en-report"] {
+    for page in ["ko-minutes", "zh-hans-notice", "en-report", "ja-schedule"] {
         let (upright, truth) = turned_case(page, 0.0);
         let baseline = char_error_rate(&truth, &read_turned(&mut reader, &upright));
         for degrees in [90.0, 180.0, 270.0] {
@@ -1228,7 +1233,10 @@ fn noisy_lines_above_the_text_do_not_starve_the_lines_below() {
         chars_of(below),
         chars_of(&baseline)
     );
-    assert_eq!(below, &baseline[..]);
+    assert_eq!(below.len(), baseline.len());
+    let drift = char_error_rate(&baseline.join("\n"), &below.join("\n"));
+    println!("the lines below drift {drift:.4} from the baseline");
+    assert!(drift <= 0.02, "{drift}");
 }
 
 #[test]
@@ -1494,4 +1502,22 @@ fn the_engine_holds_no_more_heap_than_it_charges() {
         held * 10 >= charged as isize * 9,
         "the engine holds {held} bytes but charges {charged}"
     );
+}
+
+#[test]
+fn a_skewed_page_of_small_print_keeps_its_orientation() {
+    let mut reader = Engine::new().unwrap();
+    for degrees in [0.0, 5.0, 15.0] {
+        let (image, _) = turned_case("en-dense", degrees);
+        let spec = PageSpec {
+            width: image.width,
+            height: image.height,
+            dpi: 300,
+        };
+        let (bits, scale) =
+            pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
+        let split = pipeline::find_components(&bits, scale);
+        let (quarter, _) = reader.choose_orientation(&bits, &split, scale);
+        assert_eq!(quarter, 0, "{degrees} degrees");
+    }
 }

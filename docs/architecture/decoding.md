@@ -24,7 +24,7 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A candidate whose distance is above the rejection threshold is never taken.
 - A line read by shape alone and the orientation of a page accept a glyph by a fixed distance, which does not move with the weight of the beam search.
 - A candidate adds a cost for every primitive its edge holds beyond the first, unless it is a Hangul syllable, since the sum of the distances of several correct letters grows with their number and would otherwise lose to one wrong glyph over all of them.
-- A candidate adds a cost for the script of its class, from how many characters of each of three kinds the first path of its line holds, where a line of fewer than three characters gets none, so that a line of Latin text does not read a pair of letters as a Han character.
+- A candidate adds a cost for the script of its class, from how many characters of each of the voting kinds the first path of its line holds and from the characters of the lines already read on the page, scaled to a mass of about half a line, so that a cell of a few glyphs follows the script of its page, and a line of fewer than three characters is placed by its page alone, and a line of Latin text does not read a pair of letters as a Han character.
 - A candidate of a class that the corpus never showed adds a cost of its own, which is a weight of the decoder, since the unigram cost saturates for such a class while a wrong glyph over two touching letters can still look close.
 - The geometry of an edge adds a fixed cost per edge, a cost for each inner gap by its squared size over the squared line height, and a cost for being wider than a character.
 - A first path through the lattice by shape alone gives the line context, which is the em and baseline estimated from the glyphs of that path, and the gaps from which the word gap is found.
@@ -33,25 +33,26 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - The table is hashed, stores four bits of cost and four bits of fingerprint per cell, and a pair it does not hold costs the unigram cost of the second token plus a backoff of the first token.
 - The cost of a stored pair is discounted from its count and the backoff of a token is the probability left over by its stored pairs, so that a pair the corpus never showed is not ruled out.
 - The table is built from public statutes and court texts in Korean, Chinese, and Japanese and from public domain books in English, each language weighted to the same mass so that no language drowns the others.
-- Traditional Chinese has no corpus of its own, so its characters that no other language shares fall back to the unigram cost.
+- Traditional Chinese has no corpus of its own, so every Chinese line that holds a character with a traditional variant is counted a second time with its characters replaced by the first traditional variant of a pinned conversion table, and the two copies share the mass of the language.
 - The corpus is read from pinned files with pinned hashes, only counts are kept, and the raw text is never committed.
 - The tuning pages are made from text written fresh for the purpose, in the style of office notices, and no line of any evaluation page is in the language model corpus or the tuning text.
 - The weights of the decoder are chosen on pages of the held-out template fonts laid out from that fresh text, first without the language model for the shape weights and then with it for the model weights, and they live in the bigram file.
 - Word gaps are found from the gaps between the characters of the first path by a two-class threshold on the logarithm of the gaps, with every gap capped near a character height, so that a dropped character cannot pull the threshold up.
 - Lines whose gaps do not fall into two clearly different groups get no spaces.
-- Characters are of three kinds by Unicode block, which are Hangul, ideographic, and other, where ideographic holds Han, kana, CJK symbols, and full-width forms.
+- Characters are of four kinds by Unicode block, which are Hangul, ideographic, Latin, and neutral, where ideographic holds Han, kana, CJK symbols, and full-width forms, and neutral holds the ASCII digits and punctuation, which every script uses, so they pay no script cost and add no vote to the script of a line or a page.
 - The gap between two Hangul syllables is measured from center to center minus the pitch of the line, which is the low percentile of those distances, since syllables stand on a fixed pitch whatever their ink, and every other gap is measured between the ink.
 - Gaps between two ideographic characters give no evidence for the word gap, and two of them are spaced only across a gap as wide as a full-width space, where the language model decides.
 - A space is put where a gap that is long for the threshold and the language model agree, and the cost of a gap that disagrees with the threshold grows with its distance from it.
 - The language model can be turned off, which leaves the recognizer, the geometry, and the word gap.
-- The orientation of a page is one of four quarter turns, decided by recognizing a few glyphs of a few lines in each, and the one whose glyphs match their templates best wins, with the upright page kept unless another beats it by a margin.
+- The orientation of a page is one of four quarter turns, decided by recognizing a few glyphs of the longest lines in each, where every glyph slot of the fixed sample that an orientation cannot fill costs as much as noise, and the one whose glyphs match their templates best wins, with the upright page kept unless another beats it by a margin and also matches more glyphs closely.
 - A quarter turn is a turn of the way the page is looked up and of the component boxes, never of the pixels, and rules are traced on the pixels of the page itself, which the line stages see only on the upright page.
 - The bigram file is parsed through one validating gate that refuses a file with a wrong size, a number out of range, or a character list other than that of the templates in use.
 - The page reader is crate-internal, and the public API is decided in the public API doc.
 
 ## Open
 
+- A page that is truly turned but whose strokes are too broken to match any glyph closely is read upright, since noise must never turn an upright page.
 - A page turned a quarter turn loses the cell separation of its table rules, since rules are traced only on the upright page.
 - Fullwidth digits and punctuation cannot be told from their ASCII forms by shape, and the language model only helps when the neighbours settle it.
 - The decoding weights are chosen on fonts that are also in the final templates, so the distances they see are a little closer than those of an unseen font.
-- Traditional Chinese wants a variant table that maps the simplified counts to traditional forms.
+- The conversion takes the first variant of a character, so a character with several traditional forms, such as one that stands for two words, counts for one of them only.

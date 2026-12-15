@@ -80,11 +80,34 @@ struct Buffers {
     projected: [i32; MAX_DIM_FULL],
 }
 
+#[derive(Clone, Copy)]
+struct Grid {
+    width: usize,
+    height: usize,
+    step: usize,
+}
+
+const OWN: u8 = 1;
+const FOREIGN: u8 = 2;
+const NEIGHBOUR_PERCENT: usize = 20;
+const NEIGHBOURS: [(i64, i64); 8] = [
+    (-1, -1),
+    (0, -1),
+    (1, -1),
+    (-1, 0),
+    (1, 0),
+    (-1, 1),
+    (0, 1),
+    (1, 1),
+];
+
 /// Cuts the ink of one glyph out of a deskewed page and crops it tight.
 #[derive(Debug)]
 pub(crate) struct Cutter {
     raster: [u8; RASTER_SIDE * RASTER_SIDE],
     tight: [u8; RASTER_SIDE * RASTER_SIDE],
+    owner: [u8; RASTER_SIDE * RASTER_SIDE],
+    queue: [u16; RASTER_SIDE * RASTER_SIDE],
 }
 
 /// Matches glyph images against the templates built into the crate.
@@ -123,11 +146,102 @@ impl Cutter {
         Self {
             raster: [0; RASTER_SIDE * RASTER_SIDE],
             tight: [0; RASTER_SIDE * RASTER_SIDE],
+            owner: [0; RASTER_SIDE * RASTER_SIDE],
+            queue: [0; RASTER_SIDE * RASTER_SIDE],
         }
     }
 
     pub(crate) fn tight(&self, width: usize, height: usize) -> &[u8] {
         &self.tight[..width * height]
+    }
+
+    fn leaks_outside(
+        &self,
+        bits: &BitPage,
+        frame: Frame,
+        region: InkBox,
+        grid: Grid,
+        at: usize,
+    ) -> bool {
+        let (rx, ry) = (at % grid.width, at / grid.width);
+        let fx = if rx == 0 {
+            i64::from(region.x0) - 1
+        } else if rx + 1 == grid.width {
+            i64::from(region.x1)
+        } else {
+            return false;
+        };
+        (0..grid.step + 2).any(|dy| {
+            let fy = i64::from(region.y0) + (ry * grid.step + dy) as i64 - 1;
+            let (x, y) = frame.page_pixel(fx, fy, bits.width, bits.height);
+            x >= 0
+                && y >= 0
+                && (x as usize) < bits.width
+                && (y as usize) < bits.height
+                && bits.get(x as usize, y as usize)
+        })
+    }
+
+    fn drop_neighbours(
+        &mut self,
+        bits: &BitPage,
+        frame: Frame,
+        region: InkBox,
+        grid: Grid,
+    ) -> Option<(usize, usize, usize, usize)> {
+        let cells = grid.width * grid.height;
+        self.owner[..cells].fill(0);
+        let total = self.raster[..cells].iter().filter(|&&ink| ink != 0).count();
+        work::add(cells as u64);
+        let mut dropped = false;
+        for start in 0..cells {
+            if self.raster[start] == 0 || self.owner[start] != 0 {
+                continue;
+            }
+            self.owner[start] = OWN;
+            self.queue[0] = start as u16;
+            let (mut head, mut tail, mut leaking) = (0, 1, false);
+            while head < tail {
+                let at = usize::from(self.queue[head]);
+                head += 1;
+                work::add(1);
+                leaking = leaking || self.leaks_outside(bits, frame, region, grid, at);
+                let (rx, ry) = ((at % grid.width) as i64, (at / grid.width) as i64);
+                for (dx, dy) in NEIGHBOURS {
+                    let (nx, ny) = (rx + dx, ry + dy);
+                    if nx < 0 || ny < 0 || nx >= grid.width as i64 || ny >= grid.height as i64 {
+                        continue;
+                    }
+                    let next = ny as usize * grid.width + nx as usize;
+                    if self.raster[next] != 0 && self.owner[next] == 0 {
+                        self.owner[next] = OWN;
+                        self.queue[tail] = next as u16;
+                        tail += 1;
+                    }
+                }
+            }
+            if leaking && tail * 100 < NEIGHBOUR_PERCENT * total {
+                dropped = true;
+                for &member in &self.queue[..tail] {
+                    self.owner[usize::from(member)] = FOREIGN;
+                }
+            }
+        }
+        if !dropped {
+            return None;
+        }
+        let (mut x0, mut y0, mut x1, mut y1) = (grid.width, grid.height, 0, 0);
+        for (at, &owner) in self.owner[..cells].iter().enumerate() {
+            if owner == OWN {
+                let (rx, ry) = (at % grid.width, at / grid.width);
+                (x0, y0, x1, y1) = (x0.min(rx), y0.min(ry), x1.max(rx + 1), y1.max(ry + 1));
+            }
+        }
+        if x1 == 0 {
+            self.owner[..cells].fill(OWN);
+            return None;
+        }
+        Some((x0, y0, x1, y1))
     }
 
     pub(crate) fn cut(
@@ -178,11 +292,22 @@ impl Cutter {
         if x1 == 0 {
             return None;
         }
+        let grid = Grid {
+            width: raster_width,
+            height: raster_height,
+            step,
+        };
+        if let Some(bounds) = self.drop_neighbours(bits, frame, region, grid) {
+            (x0, y0, x1, y1) = bounds;
+        }
         let (tight_width, tight_height) = (x1 - x0, y1 - y0);
         for ty in 0..tight_height {
             let from = (y0 + ty) * raster_width + x0;
-            self.tight[ty * tight_width..(ty + 1) * tight_width]
-                .copy_from_slice(&self.raster[from..from + tight_width]);
+            for tx in 0..tight_width {
+                let foreign = self.owner[from + tx] == FOREIGN;
+                self.tight[ty * tight_width + tx] =
+                    u8::from(self.raster[from + tx] != 0 && !foreign);
+            }
         }
         let ink = InkBox {
             x0: region.x0 + (x0 * step) as i32,

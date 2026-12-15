@@ -9,6 +9,7 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 ## Decisions
 
 - A glyph is cropped to its ink in the deskewed frame by sampling the packed page along the skew angle, never from an axis-aligned crop of a skewed page.
+- A piece of ink under a fifth of a crop's ink that enters it from outside across its left or right edge is a neighbour's, such as the hook of an f, and is left out of the crop.
 - The crop is fitted into a 32 by 32 image keeping its aspect ratio, so size is not a feature and a narrow glyph stays narrow.
 - The feature is the 8-direction gradient feature: the gradient of the smoothed image is split between its two nearest of eight directions, each direction plane is sampled with a Gaussian on an 8 by 8 grid, and the 512 values are square-rooted and scaled to unit length.
 - The features of every template sample are projected by linear discriminant analysis to 160 dimensions, and a class is the mean of its projected samples.

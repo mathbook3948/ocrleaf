@@ -12,6 +12,7 @@ mod lm;
 mod lm_counts;
 mod lm_sources;
 mod lm_tuning;
+mod lm_variants;
 mod page_specs;
 mod pages;
 mod readme;

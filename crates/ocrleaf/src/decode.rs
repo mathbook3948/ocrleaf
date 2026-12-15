@@ -5,6 +5,7 @@ use crate::recognizer::LineContext;
 use crate::recognizer::Ranked;
 use crate::recognizer::Recognition;
 use crate::recognizer::Recognizer;
+use crate::script::KINDS;
 use crate::script::Kind;
 use crate::work;
 
@@ -231,7 +232,7 @@ pub(crate) struct Spacing {
     pub(crate) wide_gap: i32,
     /// The cost in sixteenths of a bit of a character of each kind, from how many characters of
     /// the first reading of the line are of it.
-    pub(crate) script: [u32; 3],
+    pub(crate) script: [u32; KINDS],
 }
 
 impl Spacing {
@@ -240,7 +241,7 @@ impl Spacing {
             word_gap,
             pitch,
             wide_gap: height * WIDE_GAP_PERCENT / 100,
-            script: [0; 3],
+            script: [0; KINDS],
         }
     }
 }
@@ -309,6 +310,7 @@ pub(crate) fn spacing_of(
     path: &[usize],
     height: i32,
     kinds: &[Kind],
+    prior: [u32; KINDS],
 ) -> Spacing {
     let found = placed(scored, path);
     let pitch = syllable_pitch(kinds, &found);
@@ -338,7 +340,7 @@ pub(crate) fn spacing_of(
         })
     };
     let mut spacing = Spacing::new(word_gap, pitch, height);
-    spacing.script = script_costs(kinds, &found);
+    spacing.script = script_costs(kinds, &found, prior);
     spacing
 }
 
@@ -347,16 +349,30 @@ fn bits16(value: u32) -> u32 {
     exponent * 16 + (((value - (1 << exponent)) << 4) >> exponent)
 }
 
-fn script_costs(kinds: &[Kind], found: &[Placed]) -> [u32; 3] {
-    if found.len() < MIN_SCRIPT_CHARS {
-        return [0; 3];
+fn script_costs(kinds: &[Kind], found: &[Placed], prior: [u32; KINDS]) -> [u32; KINDS] {
+    let held = prior.iter().any(|&count| count > 0);
+    if found.len() < MIN_SCRIPT_CHARS && !held {
+        return [0; KINDS];
     }
-    let mut counts = [1u32; 3];
-    for glyph in found {
-        counts[kind_at(kinds, glyph.class).index()] += 1;
+    let mut counts = [1u32; KINDS];
+    for (count, share) in counts.iter_mut().zip(prior) {
+        *count += share;
     }
-    let total = counts.iter().sum::<u32>();
-    counts.map(|count| bits16(total) - bits16(count))
+    if found.len() >= MIN_SCRIPT_CHARS {
+        for glyph in found {
+            counts[kind_at(kinds, glyph.class).index()] += 1;
+        }
+    }
+    let neutral = Kind::Neutral.index();
+    let total = counts
+        .iter()
+        .enumerate()
+        .filter(|&(kind, _)| kind != neutral)
+        .map(|(_, count)| count)
+        .sum::<u32>();
+    let mut costs = counts.map(|count| bits16(total) - bits16(count.min(total)));
+    costs[neutral] = 0;
+    costs
 }
 
 #[derive(Clone, Copy, Debug)]

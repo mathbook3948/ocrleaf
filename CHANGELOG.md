@@ -4,6 +4,17 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- A glyph is cropped without the small pieces of its neighbours that reach into its box, such as the hook of an f over the next letter, so Latin letters next to f, r and the like are no longer read as accented letters or as ideographs.
+- The script of a character is also judged by the page, and ASCII digits and punctuation take no side, so a table cell of a few glyphs, or a Korean page with full-width parentheses, no longer reads as another script.
+- The language model counts the traditional forms of the Chinese corpus too, so traditional Chinese pages no longer read worse with the model than without it.
+
+### Fixed
+
+- A page turned a quarter turn is read as well as the upright page also when its text is short table cells of glyphs that look alike turned over, and a page of small print at a small skew keeps its upright orientation.
+- An upright page whose strokes were broken before ocrleaf got it, such as a light scan cut at a fixed threshold and passed to `Reader::push_bits`, is no longer read turned by half or a quarter, because a page leaves upright only for an orientation with more closely matched glyphs as well as a better average.
+
 ## 0.1.0
 
 ### Added

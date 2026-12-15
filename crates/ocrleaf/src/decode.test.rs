@@ -159,7 +159,7 @@ fn one_outlier_gap_does_not_hide_the_word_gaps() {
 }
 
 fn word_gap_of(items: &[Scored], path: &[usize]) -> Option<i32> {
-    spacing_of(items, path, HEIGHT, &[]).word_gap
+    spacing_of(items, path, HEIGHT, &[], [0; crate::script::KINDS]).word_gap
 }
 
 fn linker_with<'a>(
@@ -271,12 +271,13 @@ fn text_has_a_space_where_the_gap_calls_for_one() {
     assert_eq!(text, "ab c");
 }
 
-const KINDS: [Kind; 5] = [
+const KINDS: [Kind; 6] = [
     Kind::Hangul,
     Kind::Hangul,
     Kind::Ideographic,
     Kind::Ideographic,
     Kind::Latin,
+    Kind::Neutral,
 ];
 
 fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
@@ -315,7 +316,7 @@ fn syllables_are_spaced_by_their_pitch_and_not_by_their_ink() {
         (294, 322),
     ];
     let (items, path) = path_of_class(0, &boxes);
-    let spacing = spacing_of(&items, &path, 40, &KINDS);
+    let spacing = spacing_of(&items, &path, 40, &KINDS, [0; crate::script::KINDS]);
     assert!((30..=36).contains(&spacing.pitch), "{}", spacing.pitch);
     let linker = kinded(spacing);
     let tail = |at: usize| Tail {
@@ -346,7 +347,10 @@ fn ideographic_characters_are_spaced_only_across_a_full_width_gap() {
 #[test]
 fn gaps_between_ideographic_characters_do_not_make_a_word_gap() {
     let (items, path) = path_of_class(2, &[(0, 10), (12, 22), (24, 34), (46, 56), (58, 68)]);
-    assert_eq!(spacing_of(&items, &path, HEIGHT, &KINDS).word_gap, None);
+    assert_eq!(
+        spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]).word_gap,
+        None
+    );
 }
 
 #[test]
@@ -374,11 +378,40 @@ fn a_class_the_corpus_never_showed_costs_the_unseen_weight() {
 #[test]
 fn the_script_of_a_class_costs_by_how_rare_it_is_in_the_line() {
     let (items, path) = path_of_class(0, &[(0, 10), (12, 22), (24, 34), (36, 46)]);
-    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
     assert!(spacing.script[Kind::Hangul.index()] < spacing.script[Kind::Latin.index()]);
     let mut linker = kinded(spacing);
     linker.script_weight = 16;
     assert!(linker.script_cost(0) < linker.script_cost(4));
     let (items, path) = path_of_class(0, &[(0, 10), (12, 22)]);
-    assert_eq!(spacing_of(&items, &path, HEIGHT, &KINDS).script, [0; 3]);
+    assert_eq!(
+        spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]).script,
+        [0; crate::script::KINDS]
+    );
+}
+
+#[test]
+fn a_page_prior_gives_a_short_line_the_script_of_its_page() {
+    let (items, path) = path_of_class(0, &[(0, 10), (12, 22)]);
+    let page = [0, 0, 40, 0];
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, page);
+    assert!(spacing.script[Kind::Latin.index()] < spacing.script[Kind::Hangul.index()]);
+    assert!(spacing.script[Kind::Latin.index()] < spacing.script[Kind::Ideographic.index()]);
+}
+
+#[test]
+fn a_long_line_outweighs_a_small_page_prior() {
+    let (items, path) = path_of_class(0, &[(0, 10), (12, 22), (24, 34), (36, 46), (48, 58)]);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0, 0, 2, 0]);
+    assert!(spacing.script[Kind::Hangul.index()] < spacing.script[Kind::Latin.index()]);
+}
+
+#[test]
+fn digits_and_marks_take_no_side_in_the_script_of_a_line() {
+    let (items, path) = path_of_class(5, &[(0, 10), (12, 22), (24, 34), (36, 46)]);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [8, 0, 0, 0]);
+    assert_eq!(spacing.script[Kind::Neutral.index()], 0);
+    let (items, path) = path_of_class(4, &[(0, 10), (12, 22), (24, 34), (36, 46)]);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [8, 0, 0, 0]);
+    assert!(spacing.script[Kind::Latin.index()] > spacing.script[Kind::Hangul.index()]);
 }

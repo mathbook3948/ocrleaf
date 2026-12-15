@@ -6,9 +6,15 @@ pub(crate) enum Kind {
     /// A Han character, a kana, or a CJK or full-width symbol, which are never spaced from each
     /// other inside a run.
     Ideographic,
-    /// Every other character, such as Latin letters, digits, and ASCII punctuation.
+    /// Every other character, such as Latin letters.
     Latin,
+    /// An ASCII digit or punctuation mark, which every script uses, so that it takes no side in
+    /// the script of a line or a page.
+    Neutral,
 }
+
+/// How many kinds there are.
+pub(crate) const KINDS: usize = 4;
 
 impl Kind {
     /// The position of the kind in a table with one slot for each.
@@ -33,7 +39,40 @@ pub(crate) fn kind_of(c: char) -> Kind {
         | 0xFF00..=0xFF60
         | 0xFFE0..=0xFFE6
         | 0x20000..=0x2FA1F => Kind::Ideographic,
+        0x20..=0x40 | 0x5B..=0x60 | 0x7B..=0x7E => Kind::Neutral,
         _ => Kind::Latin,
+    }
+}
+
+/// How many characters of each kind a page has shown so far, which tells a cell of a few
+/// glyphs what script its page is in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Tally {
+    counts: [u64; KINDS],
+}
+
+impl Tally {
+    /// Counts the characters of `text`, each as much as `weight`, so that what the reader is
+    /// sure of outweighs what it read from noise.
+    pub(crate) fn add(&mut self, text: &str, weight: u32) {
+        for c in text.chars() {
+            let kind = kind_of(c);
+            if kind != Kind::Neutral {
+                let slot = &mut self.counts[kind.index()];
+                *slot = slot.saturating_add(u64::from(weight));
+            }
+        }
+    }
+
+    /// The shares of the kinds as pseudo counts that add up to about `mass`, or all zero before
+    /// the page has shown any character.
+    pub(crate) fn prior(&self, mass: u32) -> [u32; KINDS] {
+        let total: u64 = self.counts.iter().sum();
+        if total == 0 {
+            return [0; KINDS];
+        }
+        self.counts
+            .map(|count| ((count * u64::from(mass) + total / 2) / total) as u32)
     }
 }
 

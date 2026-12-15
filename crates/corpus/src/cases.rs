@@ -8,7 +8,7 @@ use crate::png_file::read_png;
 use crate::truth::Truth;
 
 /// The clean pages under `eval/pages`, which `cargo run -p xtask -- pages` generates.
-pub const PAGES: [&str; 19] = [
+pub const PAGES: [&str; 25] = [
     "en-report",
     "ja-notice",
     "ko-minutes",
@@ -28,17 +28,23 @@ pub const PAGES: [&str; 19] = [
     "ja-schedule",
     "en-memo",
     "ko-invoice",
+    "ja-timetable",
+    "zh-hant-guide",
+    "ko-en-form",
+    "en-two-columns",
+    "en-fine-print",
+    "zh-hans-roster",
 ];
 
-/// The pages of held-out round 2, which no constant, weight, or fix was chosen by looking at.
-/// Every other page is a tuning page, including the four pages of round 1, which drove fixes.
+/// The pages of held-out round 3, which no constant, weight, or fix was chosen by looking at.
+/// Every other page is a tuning page, including the pages of rounds 1 and 2, which drove fixes.
 pub const HELD_OUT: [&str; 6] = [
-    "ko-letter",
-    "ko-terms",
-    "zh-hant-notice",
-    "ja-schedule",
-    "en-memo",
-    "ko-invoice",
+    "ja-timetable",
+    "zh-hant-guide",
+    "ko-en-form",
+    "en-two-columns",
+    "en-fine-print",
+    "zh-hans-roster",
 ];
 
 /// A named sequence of degradations applied to a clean page.

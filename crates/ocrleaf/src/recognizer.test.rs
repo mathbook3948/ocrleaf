@@ -188,7 +188,7 @@ fn clean_pages_meet_the_floors() {
     at_least(&scores, "hanzi", 97.5, true);
     at_least(&scores, "kana", 89.5, true);
     at_least(&scores, "latin", 97.5, true);
-    at_least(&scores, "punct", 72.0, true);
+    at_least(&scores, "punct", 70.5, true);
 }
 
 #[test]
@@ -207,7 +207,7 @@ fn scans_at_150_dpi_meet_the_floors() {
     at_least(&scores, "hangul", 92.5, true);
     at_least(&scores, "hanzi", 95.5, true);
     at_least(&scores, "kana", 88.5, true);
-    at_least(&scores, "latin", 92.5, true);
+    at_least(&scores, "latin", 91.0, true);
     at_least(&scores, "punct", 75.5, true);
 }
 

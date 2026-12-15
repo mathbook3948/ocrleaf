@@ -1,0 +1,41 @@
+order	block	kind	x0	y0	x1	y1	text
+0	0	title	241	246	1141	302	Memo: Warehouse Move, Phase 2
+1	1	cell	259	391	308	417	To:
+2	2	cell	545	390	990	425	Site leads, Inventory, Dispatch
+3	3	cell	259	473	347	499	From:
+4	4	cell	545	470	1006	504	R. Alvarez, Facilities (ext. 4410)
+5	5	cell	259	554	334	580	Date:
+6	6	cell	545	553	856	588	Tuesday, 9 June 2026
+7	7	cell	259	636	305	662	Re:
+8	8	cell	545	635	1075	670	Moving racks B7-B19 on 22-24 June
+9	9	paragraph	236	720	1143	755	As agreed on 2 June, phase 2 of the move starts on Monday 22
+10	9	paragraph	232	778	1169	813	June at 6:30 a.m. and should end by 5:00 p.m. on Wednesday 24
+11	9	paragraph	232	837	1169	872	June. About 1,240 pallet positions will change location, which is
+12	9	paragraph	237	895	763	930	roughly 38% of the remaining stock.
+13	10	paragraph	237	977	1171	1014	Dispatch will keep two loading bays (3 and 4) open from 7:00 to
+14	10	paragraph	238	1037	1129	1072	15:00 each day. Bay 5 closes on the 22nd; trucks booked there
+15	10	paragraph	238	1093	1174	1130	(14 in total) must be re-routed by Friday 12 June. Please send the
+16	10	paragraph	237	1153	1114	1188	new slots to dispatch@northfield.example, not to the shared
+17	10	paragraph	237	1212	327	1239	inbox.
+18	11	paragraph	237	1296	1097	1331	Inventory: cycle counts for racks B7-B19 are due before the
+19	11	paragraph	236	1354	1166	1389	move, i.e. by 19 June. Any pallet with a mismatch greater than 2
+20	11	paragraph	237	1412	1088	1447	units must be recounted and signed off by a second person
+21	11	paragraph	238	1468	1130	1505	(initials plus time). Labels printed after 17 June carry the new
+22	11	paragraph	237	1528	950	1563	codes, for example C-04-117 instead of B-12-044.
+23	12	paragraph	237	1611	1151	1648	Safety: forklift traffic will be one-way (north to south) in aisles
+24	12	paragraph	237	1671	1111	1706	6-9. Hi-vis vests and safety shoes are required; visitors must
+25	12	paragraph	237	1729	944	1764	check in at the gate house and wait for an escort.
+26	13	paragraph	1301	720	2242	755	Staffing: 18 agency workers start on the 22nd and are covered by
+27	13	paragraph	1300	778	2192	813	the site induction at 6:00 a.m. Team leaders, please nominate
+28	13	paragraph	1301	837	2243	872	one buddy per five workers by Monday 15 June. Overtime above
+29	13	paragraph	1302	893	2237	930	10 hours a week needs approval from Facilities (budget: $4,850).
+30	14	paragraph	1300	979	2206	1014	What stays the same: inbound receiving, returns, and the cold
+31	14	paragraph	1301	1037	2212	1072	room are not affected. Orders placed before 2:00 p.m. still ship
+32	14	paragraph	1300	1095	2181	1130	the same day, although pick times may rise by 10-15 minutes
+33	14	paragraph	1300	1153	2001	1180	while the aisles are shared with the move crews.
+34	15	paragraph	1301	1238	2238	1273	Questions? Call me on ext. 4410 or ask at the Thursday stand-up
+35	15	paragraph	1302	1294	2243	1331	(8:15, canteen). A floor plan with the new numbering (version 3,
+36	15	paragraph	1301	1352	2179	1389	dated 8 June) is pinned in the staff room and on the intranet
+37	15	paragraph	1301	1410	1677	1440	under "Facilities / Move".
+38	16	paragraph	1301	1497	2239	1532	Thank you all for the effort so far: phase 1 finished one day early
+39	16	paragraph	1301	1555	2094	1590	and without a single lost-time injury. Let's repeat that.

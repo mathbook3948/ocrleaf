@@ -16,6 +16,9 @@ Later changes to the engine need the same pages and the same scores to be compar
 - The clean pages and their ground truth are committed under `eval/pages`, so tests need no network, and generating them twice gives identical files.
 - Ground truth is a tab-separated file per page that lists each text line in reading order with the tight box of its ink, its text, and its block.
 - Pages are either tuning pages or held-out pages, marked in the corpus crate, and the held-out pages have layouts and text that no tuning page has.
+- A held-out page stops being held out once a result on it has driven a change, and then it is marked as a tuning page and a fresh round of held-out pages with new text and new layouts replaces it.
+- Round 1 was `en-dense`, `ja-plan`, `ko-report`, and `zh-hans-forum`, and these are tuning pages now.
+- Round 2 is `ko-letter`, `ko-terms`, `zh-hant-notice`, `ja-schedule`, `en-memo`, and `ko-invoice`, and nobody looks at their results while a method is being changed, only once when the changes are done.
 - Constants are tuned only on tuning pages, and held-out pages are never used to choose a parameter.
 - A held-out page that fails a threshold is a defect of the method to fix at its cause, never a reason to move a threshold or a constant to fit it.
 - Threshold assertions run over the held-out pages as the gate and over the tuning pages as a regression check.

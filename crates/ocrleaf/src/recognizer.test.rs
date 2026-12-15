@@ -173,11 +173,17 @@ fn at_least(scores: &Scores, script: &str, floor: f64, use_context: bool) {
     );
 }
 
-const ALL_PAGES: [&str; 13] = corpus::PAGES;
+fn tuning_pages() -> Vec<&'static str> {
+    corpus::PAGES
+        .iter()
+        .copied()
+        .filter(|page| !corpus::HELD_OUT.contains(page))
+        .collect()
+}
 
 #[test]
 fn clean_pages_meet_the_floors() {
-    let scores = measure("clean", &ALL_PAGES);
+    let scores = measure("clean", &tuning_pages());
     at_least(&scores, "hangul", 95.0, true);
     at_least(&scores, "hanzi", 97.5, true);
     at_least(&scores, "kana", 91.0, true);
@@ -187,7 +193,7 @@ fn clean_pages_meet_the_floors() {
 
 #[test]
 fn scanned_pages_meet_the_floors() {
-    let scores = measure("scan", &ALL_PAGES);
+    let scores = measure("scan", &tuning_pages());
     at_least(&scores, "hangul", 95.0, true);
     at_least(&scores, "hanzi", 97.0, true);
     at_least(&scores, "kana", 89.5, true);
@@ -197,7 +203,7 @@ fn scanned_pages_meet_the_floors() {
 
 #[test]
 fn scans_at_150_dpi_meet_the_floors() {
-    let scores = measure("scan150", &ALL_PAGES);
+    let scores = measure("scan150", &tuning_pages());
     at_least(&scores, "hangul", 92.5, true);
     at_least(&scores, "hanzi", 95.5, true);
     at_least(&scores, "kana", 88.5, true);
@@ -207,7 +213,7 @@ fn scans_at_150_dpi_meet_the_floors() {
 
 #[test]
 fn a_page_rotated_two_degrees_meets_the_floors() {
-    let scores = measure("rot2", &ALL_PAGES);
+    let scores = measure("rot2", &tuning_pages());
     at_least(&scores, "hangul", 95.5, true);
     at_least(&scores, "hanzi", 97.5, true);
     at_least(&scores, "kana", 89.5, true);
@@ -447,7 +453,7 @@ fn seeded_byte_flips_never_panic() {
 
 #[test]
 fn every_page_reads_well_alone_on_clean_input() {
-    for page in ALL_PAGES {
+    for page in tuning_pages() {
         let scores = measure("clean", &[page]);
         for script in ["hangul", "hanzi"] {
             if scores.get(script).is_some_and(|tally| tally.total >= 100) {
@@ -461,7 +467,7 @@ fn every_page_reads_well_alone_on_clean_input() {
 #[ignore = "prints the accuracy of every script under every profile, run by hand"]
 fn the_full_accuracy_table() {
     for profile in corpus::PROFILES {
-        measure(profile.name, &ALL_PAGES);
+        measure(profile.name, &tuning_pages());
     }
 }
 
@@ -470,7 +476,7 @@ fn the_full_accuracy_table() {
 fn latin_accuracy_per_page_and_confusions() {
     for profile in ["clean", "scan", "scan150", "rot2"] {
         let mut recognizer = Recognizer::new().unwrap();
-        for page in ALL_PAGES {
+        for page in tuning_pages() {
             let mut scores = Scores::new();
             let prepared = prepare(&find_case(page, profile));
             score_page(&prepared, &mut recognizer, &mut scores);

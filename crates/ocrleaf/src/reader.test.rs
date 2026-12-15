@@ -799,7 +799,7 @@ fn read_turned(reader: &mut Engine, image: &GrayImage) -> String {
 #[test]
 fn a_page_turned_a_quarter_a_half_or_three_quarters_reads_like_the_upright_page() {
     let mut reader = Engine::new().unwrap();
-    for page in ["ko-minutes", "zh-hans-notice", "en-report"] {
+    for page in ["ko-minutes", "zh-hans-notice", "en-report", "ja-schedule"] {
         let (upright, truth) = turned_case(page, 0.0);
         let baseline = char_error_rate(&truth, &read_turned(&mut reader, &upright));
         for degrees in [90.0, 180.0, 270.0] {
@@ -1494,4 +1494,22 @@ fn the_engine_holds_no_more_heap_than_it_charges() {
         held * 10 >= charged as isize * 9,
         "the engine holds {held} bytes but charges {charged}"
     );
+}
+
+#[test]
+fn a_skewed_page_of_small_print_keeps_its_orientation() {
+    let mut reader = Engine::new().unwrap();
+    for degrees in [0.0, 5.0, 15.0] {
+        let (image, _) = turned_case("en-dense", degrees);
+        let spec = PageSpec {
+            width: image.width,
+            height: image.height,
+            dpi: 300,
+        };
+        let (bits, scale) =
+            pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
+        let split = pipeline::find_components(&bits, scale);
+        let (quarter, _) = reader.choose_orientation(&bits, &split, scale);
+        assert_eq!(quarter, 0, "{degrees} degrees");
+    }
 }

@@ -590,10 +590,9 @@ impl<'a> Engine<'a> {
         if lines.is_empty() {
             return u64::MAX;
         }
-        let stride = lines.len().div_ceil(ORIENTATION_LINES);
         let reject = GLYPH_REJECT;
         let (mut total, mut count) = (0i64, 0i64);
-        for line in lines.iter().step_by(stride) {
+        for line in longest_lines(lines) {
             let segmented = lattice::segment(bits, frame, &line.frame_box, layout.scale);
             let weights = self.weights(segmented.height);
             let mut taken = 0;
@@ -615,12 +614,16 @@ impl<'a> Engine<'a> {
         if count == 0 {
             return u64::MAX;
         }
-        (total / count) as u64
+        let slots = (ORIENTATION_LINES * ORIENTATION_GLYPHS) as i64;
+        let missing = (slots - count).max(0);
+        ((total + missing * 2 * reject) / slots.max(count)) as u64
     }
 
     /// Decides how many quarter turns the page needs to read upright, by recognizing a few
-    /// glyphs of a few lines in each of the four orientations and keeping the one whose glyphs
-    /// match their templates best. The page is never turned, only the way it is looked up.
+    /// glyphs of the longest lines in each of the four orientations and keeping the one whose
+    /// glyphs match their templates best, where a glyph that an orientation cannot supply costs
+    /// as much as noise, so that sideways lines of single glyphs cannot win on the few they read
+    /// well. The page is never turned, only the way it is looked up.
     pub(crate) fn choose_orientation(
         &mut self,
         bits: &BitPage,
@@ -649,6 +652,21 @@ impl<'a> Engine<'a> {
         }
         (best.0, best.1)
     }
+}
+
+fn longest_lines(lines: &[Line]) -> impl Iterator<Item = &Line> {
+    let width = |line: &Line| line.frame_box.x1 - line.frame_box.x0;
+    let mut longest: [Option<&Line>; ORIENTATION_LINES] = [None; ORIENTATION_LINES];
+    for line in lines {
+        let found = longest
+            .iter()
+            .position(|slot| slot.is_none_or(|held| width(held) < width(line)));
+        if let Some(at) = found {
+            longest[at..].rotate_right(1);
+            longest[at] = Some(line);
+        }
+    }
+    longest.into_iter().flatten()
 }
 
 fn permille_of(weights: &Weights, word: &decode::Word) -> u16 {

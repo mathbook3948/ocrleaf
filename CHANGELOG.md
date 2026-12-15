@@ -4,6 +4,10 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- A page turned a quarter turn is read as well as the upright page also when its text is short table cells of glyphs that look alike turned over, and a page of small print at a small skew keeps its upright orientation.
+
 ## 0.1.0
 
 ### Added

@@ -20,6 +20,7 @@ fn weights() -> Weights {
             junk: 0,
             join: 0,
             script: 0,
+            unseen: 0,
         },
         unit_x256: UNIT,
         height: HEIGHT,
@@ -173,6 +174,7 @@ fn linker_with<'a>(
         space_gain,
         lambda: 48,
         script_weight: 0,
+        unseen_weight: 0,
     }
 }
 
@@ -285,6 +287,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         space_gain: 4096,
         lambda: 48,
         script_weight: 0,
+        unseen_weight: 0,
     }
 }
 
@@ -344,4 +347,38 @@ fn ideographic_characters_are_spaced_only_across_a_full_width_gap() {
 fn gaps_between_ideographic_characters_do_not_make_a_word_gap() {
     let (items, path) = path_of_class(2, &[(0, 10), (12, 22), (24, 34), (46, 56), (58, 68)]);
     assert_eq!(spacing_of(&items, &path, HEIGHT, &KINDS).word_gap, None);
+}
+
+#[test]
+fn a_class_the_corpus_never_showed_costs_the_unseen_weight() {
+    let mut data = BigramData {
+        chars: "abcd".to_string(),
+        bits: 12,
+        step: 12,
+        params: weights().params,
+        unigrams: vec![100, 255, 100, 100, 100],
+        backoffs: vec![24; 5],
+        entries: Vec::new(),
+    };
+    data.params.unseen = 700;
+    let bytes = serialize(&data);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let mut linker = linker(Some(&model), None);
+    linker.unseen_weight = 700;
+    assert_eq!(linker.script_cost(0), 0);
+    assert_eq!(linker.script_cost(1), 700);
+    linker.bigrams = None;
+    assert_eq!(linker.script_cost(1), 0);
+}
+
+#[test]
+fn the_script_of_a_class_costs_by_how_rare_it_is_in_the_line() {
+    let (items, path) = path_of_class(0, &[(0, 10), (12, 22), (24, 34), (36, 46)]);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS);
+    assert!(spacing.script[Kind::Hangul.index()] < spacing.script[Kind::Latin.index()]);
+    let mut linker = kinded(spacing);
+    linker.script_weight = 16;
+    assert!(linker.script_cost(0) < linker.script_cost(4));
+    let (items, path) = path_of_class(0, &[(0, 10), (12, 22)]);
+    assert_eq!(spacing_of(&items, &path, HEIGHT, &KINDS).script, [0; 3]);
 }

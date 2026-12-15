@@ -18,7 +18,7 @@ const MAX_JOIN_GAP_PERCENT: i32 = 35;
 const MIN_PARTS_FOR_LATIN: usize = 8;
 const BROAD_PART_PERCENT: i32 = 80;
 const MAX_BROAD_SHARE: usize = 10;
-const LATIN_LIMIT_PERCENT: i32 = 60;
+const LATIN_LIMIT_PERCENT: i32 = 50;
 const FORCED_MIN_PART_PERCENT: i32 = 15;
 
 /// One run of columns of the line in the deskewed frame, with the rows its ink spans.

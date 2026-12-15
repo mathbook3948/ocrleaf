@@ -391,12 +391,15 @@ pub(crate) struct Linker<'a> {
     pub(crate) space_gain: u32,
     pub(crate) lambda: u32,
     pub(crate) script_weight: u32,
+    pub(crate) unseen_weight: u32,
 }
 
 impl Linker<'_> {
     pub(crate) fn script_cost(&self, class: u32) -> i64 {
         let kind = kind_at(self.kinds, class);
-        i64::from(self.spacing.script[kind.index()]) * i64::from(self.script_weight) / 16
+        let unseen = self.bigrams.is_some_and(|bigrams| bigrams.is_unseen(class)) as i64
+            * i64::from(self.unseen_weight);
+        i64::from(self.spacing.script[kind.index()]) * i64::from(self.script_weight) / 16 + unseen
     }
 
     fn lm(&self, first: u32, second: u32) -> i64 {

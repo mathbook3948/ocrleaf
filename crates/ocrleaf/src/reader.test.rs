@@ -72,6 +72,7 @@ fn one_page_by_hand() {
             junk: v[6],
             join: v[7],
             script: v[8],
+            unseen: v[9],
         };
     }
     let case = find_case(&page, &profile);
@@ -997,7 +998,7 @@ fn seeded_byte_flips_of_the_bigram_file_never_panic() {
 fn the_extremes_of_every_decoder_weight_run_without_overflow() {
     let image = small_page();
     let extremes = [0, crate::bigram_file::MAX_WEIGHT];
-    for slot in 0..9 {
+    for slot in 0..10 {
         for value in extremes {
             let mut reader = Engine::new().unwrap();
             let mut fields = reader.params.fields();
@@ -1012,6 +1013,7 @@ fn the_extremes_of_every_decoder_weight_run_without_overflow() {
                 junk: fields[6],
                 join: fields[7],
                 script: fields[8],
+                unseen: fields[9],
             };
             read_turned(&mut reader, &image);
         }
@@ -1450,4 +1452,27 @@ fn edges_per_primitive_by_page() {
             );
         }
     }
+}
+
+#[test]
+#[ignore = "prints unigram costs of some classes, run by hand"]
+fn unigram_costs_by_hand() {
+    let reader = Engine::new().unwrap();
+    let templates = reader.recognizer.templates();
+    for c in [
+        'e', 'a', 'z', '∞', '‱', '«', '¢', 'm', '丘', '毌', 'ò', 'ñ', '。', '〇', '一', '＿', 'ㅐ',
+        '빻',
+    ] {
+        let class = templates.class_of(c).unwrap() as u32;
+        println!(
+            "{c} unigram {} backoff-cost {}",
+            reader.bigrams.unigram_cost(class),
+            reader.bigrams.cost(class, class)
+        );
+    }
+    let mut histogram = [0usize; 17];
+    for class in 0..templates.classes as u32 {
+        histogram[(reader.bigrams.unigram_cost(class) / 16).min(16) as usize] += 1;
+    }
+    println!("{histogram:?}");
 }

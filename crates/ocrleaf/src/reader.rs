@@ -455,6 +455,7 @@ impl<'a> Engine<'a> {
             space_gain: self.params.space_gain,
             lambda: self.params.lambda,
             script_weight: self.params.script,
+            unseen_weight: self.params.unseen,
         };
         let mut words = Vec::new();
         let mut previous = None;
@@ -504,6 +505,7 @@ impl<'a> Engine<'a> {
             space_gain: self.params.space_gain,
             lambda: self.params.lambda,
             script_weight: self.params.script,
+            unseen_weight: self.params.unseen,
         }
     }
 

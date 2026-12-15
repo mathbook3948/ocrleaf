@@ -19,6 +19,7 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - The file holds the character list, the projection, the centroids, for each class its height, width, and vertical offset from the baseline relative to the em, and the weights of the line context, the rare look-alike prior, and the calibration grid.
 - A line context holds the em and baseline of the line, and a candidate whose class shape disagrees with the observed ink box gets a penalty that separates o from O and the comma from the apostrophe.
 - The line context is estimated from the glyphs of the line by choosing the em and baseline that the best few candidates of the sampled glyphs agree with most.
+- A small ideographic mark, which is a CJK or full-width symbol that is under 40 percent of the em in both height and width, carries an eighth of the weight for its vertical offset, since where a comma or a full stop stands in its box differs between the fonts of a script and between locales, and its size still counts in full.
 - Rare look-alikes, such as fullwidth Latin letters and digits, carry a prior penalty, and its weight is data in the template file.
 - The character set is every Hangul syllable, the hanzi of GB 2312, Big5, and JIS X 0208, kana, ASCII, and common punctuation and symbols, built from pinned mapping tables.
 - Template fonts are listed with their hashes in `crates/xtask/templates/fonts.tsv`, and a test keeps them disjoint from the evaluation fonts by path, hash, and design family.

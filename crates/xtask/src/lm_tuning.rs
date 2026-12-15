@@ -25,6 +25,7 @@ pub const INNER_GAPS: [u32; 7] = [0, 100, 400, 1600, 6400, 25_600, 102_400];
 pub const WIDES: [u32; 6] = [0, 100, 400, 1600, 6400, 25_600];
 pub const JUNKS: [u32; 4] = [0, 500, 1000, 2000];
 pub const SCRIPTS: [u32; 9] = [0, 16, 32, 64, 128, 256, 512, 1024, 2048];
+pub const UNSEENS: [u32; 7] = [0, 500, 1000, 2000, 4000, 8000, 16_000];
 pub const JOINS: [u32; 7] = [0, 250, 500, 1000, 2000, 3000, 4500];
 pub const LAMBDAS: [u32; 9] = [0, 16, 32, 48, 64, 96, 128, 192, 256];
 pub const SPACE_GAINS: [u32; 7] = [16, 64, 256, 1024, 4096, 16_384, 65_536];
@@ -258,7 +259,7 @@ pub fn tune(probe: &mut DecodeProbe, pages: &mut [TunePage], start: DecodeParams
             }
         }
     }
-    let model_axes: [(&[u32], Setter); 7] = [
+    let model_axes: [(&[u32], Setter); 8] = [
         (&LAMBDAS, |p, v| p.lambda = v),
         (&SPACE_GAINS, |p, v| p.space_gain = v),
         (&JUNKS, |p, v| p.junk = v),
@@ -266,6 +267,7 @@ pub fn tune(probe: &mut DecodeProbe, pages: &mut [TunePage], start: DecodeParams
         (&EDGES, |p, v| p.edge = v),
         (&JOINS, |p, v| p.join = v),
         (&SCRIPTS, |p, v| p.script = v),
+        (&UNSEENS, |p, v| p.unseen = v),
     ];
     search(probe, pages, weighed, true, &model_axes)
 }

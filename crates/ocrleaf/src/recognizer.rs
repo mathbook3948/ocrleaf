@@ -4,6 +4,8 @@ use crate::features::Feature;
 use crate::features::RASTER_SIDE;
 use crate::features::Scratch;
 use crate::features::extract;
+use crate::script::Kind;
+use crate::script::kind_of;
 use crate::template_file::MAX_DIM_FULL;
 use crate::template_file::Params;
 use crate::template_file::TemplateError;
@@ -22,6 +24,8 @@ const CALIBRATION_SAMPLE: usize = 24;
 const CALIBRATION_BASELINES: usize = 5;
 const CALIBRATION_EMS: usize = 15;
 const EM_SCALE: i64 = 16;
+const SMALL_MARK_MILLI: i16 = 400;
+const SMALL_MARK_OFFSET_RELIEF: u32 = 8;
 const RARE_RANGES: [(char, char); 5] = [
     ('\u{FF10}', '\u{FF19}'),
     ('\u{FF21}', '\u{FF3A}'),
@@ -89,6 +93,7 @@ pub(crate) struct Recognizer<'a> {
     templates: Templates<'a>,
     pub(crate) params: Params,
     rare: [(usize, usize); RARE_RANGES.len()],
+    marks: Vec<bool>,
     buffers: Box<Buffers>,
 }
 
@@ -205,10 +210,19 @@ impl<'a> Recognizer<'a> {
             let after = char::from_u32(last as u32 + 1).unwrap_or(last);
             *slot = (templates.lower_bound(first), templates.lower_bound(after));
         }
+        let marks = (0..templates.classes)
+            .map(|class| {
+                let shape = templates.shape(class);
+                shape.height < SMALL_MARK_MILLI
+                    && shape.width < SMALL_MARK_MILLI
+                    && kind_of(templates.char_of(class)) == Kind::Ideographic
+            })
+            .collect();
         Ok(Self {
             templates,
             params: templates.params,
             rare,
+            marks,
             buffers: Box::new(Buffers {
                 features: Scratch::new(),
                 cutter: Cutter::new(),
@@ -317,8 +331,13 @@ impl<'a> Recognizer<'a> {
             let difference = (observed - i64::from(expected)).abs().min(3 * tolerance);
             i64::from(weight) * difference * difference
         };
+        let offset_weight = if self.marks[class] {
+            self.params.offset_weight / SMALL_MARK_OFFSET_RELIEF
+        } else {
+            self.params.offset_weight
+        };
         let sigma_squared = term(height, shape.height, self.params.height_weight)
-            + term(offset, shape.offset, self.params.offset_weight)
+            + term(offset, shape.offset, offset_weight)
             + term(width, shape.width, self.params.width_weight);
         let unit = i64::from(self.templates.unit_x256);
         let scaled = sigma_squared * unit * unit / (tolerance * tolerance * 256 * 256);

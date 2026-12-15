@@ -14,4 +14,5 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 ### Changed
 
 - Word spacing no longer puts spaces inside runs of Han and kana, measures Hangul syllables from center to center, and lifts the word accuracy of the tuning pages from 63 to 75 percent at 300 dpi.
-- The page reader cuts touching letters, charges a cost for joining pieces, and weighs the script of each character against its line, which cuts the character error rate of the tuning pages at 300 dpi from 4.4 to 3.5 percent and of 150 dpi scans from 5.9 to 4.9 percent.
+- The page reader cuts touching letters, charges a cost for joining pieces, and weighs the script of each character against its line, which cuts the character error rate of the tuning pages.
+- Small CJK marks such as the full stop and the comma are matched by size and no longer by where they stand in the box, which lifts their character accuracy on the tuning pages from 77 to 98 percent, and classes the corpus never showed carry a cost.

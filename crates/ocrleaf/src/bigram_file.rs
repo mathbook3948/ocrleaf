@@ -1,7 +1,7 @@
 /// The bytes that open a bigram file.
-pub const MAGIC: [u8; 8] = *b"OCRLBGM\x03";
+pub const MAGIC: [u8; 8] = *b"OCRLBGM\x04";
 /// The length of the fixed header.
-pub const HEADER_LEN: usize = 60;
+pub const HEADER_LEN: usize = 64;
 /// The most classes a bigram file may hold, which matches the template file.
 pub const MAX_CLASSES: usize = 0x11_0000;
 /// The fewest cells a table may hold, as a power of two.
@@ -49,6 +49,9 @@ pub struct DecodeParams {
     pub join: u32,
     /// The cost of one bit of how unlikely the script of a character is in its line.
     pub script: u32,
+    /// The cost of a class that the corpus never showed, which is about as likely a stand-in for
+    /// a glyph that was cut wrong as it is a real character.
+    pub unseen: u32,
 }
 
 impl Default for DecodeParams {
@@ -63,6 +66,7 @@ impl Default for DecodeParams {
             junk: 0,
             join: 0,
             script: 0,
+            unseen: 0,
         }
     }
 }
@@ -72,7 +76,7 @@ impl DecodeParams {
         self.fields().iter().all(|&field| field <= MAX_WEIGHT)
     }
 
-    pub(crate) fn fields(&self) -> [u32; 9] {
+    pub(crate) fn fields(&self) -> [u32; 10] {
         [
             self.lambda,
             self.reject,
@@ -83,6 +87,7 @@ impl DecodeParams {
             self.junk,
             self.join,
             self.script,
+            self.unseen,
         ]
     }
 }
@@ -148,6 +153,7 @@ impl<'a> Bigrams<'a> {
             junk: field(10),
             join: field(11),
             script: field(12),
+            unseen: field(13),
         };
         if !(MIN_TABLE_BITS..=MAX_TABLE_BITS).contains(&bits)
             || !(1..=MAX_COST).contains(&step)
@@ -195,6 +201,11 @@ impl<'a> Bigrams<'a> {
             return u32::from(stored & 15) * self.step;
         }
         u32::from(self.unigrams[second as usize]) + u32::from(self.backoffs[first as usize])
+    }
+
+    /// Whether the corpus never showed the class, which is the largest cost a class can have.
+    pub fn is_unseen(&self, class: u32) -> bool {
+        u32::from(self.unigrams[class.min(self.space()) as usize]) >= MAX_COST
     }
 
     #[cfg(any(test, feature = "build"))]

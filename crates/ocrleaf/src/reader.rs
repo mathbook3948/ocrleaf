@@ -92,8 +92,6 @@ impl Default for ReadOptions {
     }
 }
 
-/// The bytes the recognizer and the language model hold besides the embedded tables.
-pub(crate) const ENGINE_BYTES: usize = 128 << 10;
 /// An upper bound on the bytes one text component costs through the component, skew, line, and
 /// orientation stages together.
 pub(crate) const COMPONENT_BYTES: usize = 232;
@@ -202,6 +200,13 @@ fn empty_ranked() -> Ranked {
 }
 
 impl Engine<'static> {
+    /// The heap bytes [`Engine::new`] will hold, read from the embedded templates before anything
+    /// is allocated.
+    pub(crate) fn embedded_bytes() -> Result<usize, ReadError> {
+        let classes = Recognizer::embedded_classes().map_err(ReadError::Templates)?;
+        Ok(Engine::heap_bytes(classes))
+    }
+
     /// A reader over the templates and the bigram table built into the crate.
     pub(crate) fn new() -> Result<Self, ReadError> {
         let recognizer = Recognizer::new().map_err(ReadError::Templates)?;
@@ -210,6 +215,12 @@ impl Engine<'static> {
 }
 
 impl<'a> Engine<'a> {
+    /// The heap bytes an engine over `classes` template classes holds: the recognizer and the
+    /// script of each class. The bigram table is read in place and holds nothing.
+    pub(crate) const fn heap_bytes(classes: usize) -> usize {
+        Recognizer::heap_bytes(classes) + classes * size_of::<Kind>()
+    }
+
     pub(crate) fn with_bigrams(
         recognizer: Recognizer<'a>,
         bigrams: &'a [u8],

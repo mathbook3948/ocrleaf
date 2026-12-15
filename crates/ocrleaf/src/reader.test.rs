@@ -1476,3 +1476,22 @@ fn unigram_costs_by_hand() {
     }
     println!("{histogram:?}");
 }
+
+#[test]
+fn the_engine_holds_no_more_heap_than_it_charges() {
+    let charged = Engine::embedded_bytes().unwrap();
+    let baseline = ALLOCATOR.thread_current();
+    ALLOCATOR.reset_thread_peak();
+    let engine = Engine::new().unwrap();
+    let held = ALLOCATOR.thread_current() - baseline;
+    let peak = ALLOCATOR.thread_peak() - baseline;
+    drop(engine);
+    assert!(
+        peak <= charged as isize,
+        "the engine peaked at {peak} bytes but charges {charged}"
+    );
+    assert!(
+        held * 10 >= charged as isize * 9,
+        "the engine holds {held} bytes but charges {charged}"
+    );
+}

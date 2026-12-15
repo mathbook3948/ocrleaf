@@ -195,6 +195,11 @@ impl Cutter {
 }
 
 impl Recognizer<'static> {
+    /// The number of classes in the embedded templates, read in place without allocating.
+    pub(crate) fn embedded_classes() -> Result<usize, TemplateError> {
+        Ok(Templates::parse(EMBEDDED)?.classes)
+    }
+
     /// A recognizer over the embedded templates, with its work areas allocated once.
     pub(crate) fn new() -> Result<Self, TemplateError> {
         Self::from_bytes(EMBEDDED)
@@ -202,6 +207,12 @@ impl Recognizer<'static> {
 }
 
 impl<'a> Recognizer<'a> {
+    /// The heap bytes a recognizer over `classes` template classes holds: its work areas and one
+    /// flag for each class.
+    pub(crate) const fn heap_bytes(classes: usize) -> usize {
+        size_of::<Buffers>() + classes * size_of::<bool>()
+    }
+
     /// A recognizer over the given template file, with its work areas allocated once.
     pub(crate) fn from_bytes(bytes: &'a [u8]) -> Result<Self, TemplateError> {
         let templates = Templates::parse(bytes)?;

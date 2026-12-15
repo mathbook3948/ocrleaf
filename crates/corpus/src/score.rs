@@ -34,6 +34,60 @@ pub fn char_error_rate(reference: &str, hypothesis: &str) -> f64 {
     edit_distance(&reference, &hypothesis) as f64 / reference.len() as f64
 }
 
+/// One step of the edit script that turns a reference into a hypothesis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditOp {
+    Keep(char),
+    Replace(char, char),
+    Drop(char),
+    Add(char),
+}
+
+/// The edit script of minimal cost between two texts with their whitespace removed, in reference
+/// order. Its cost is the numerator of `char_error_rate`. Memory grows with the product of the
+/// lengths, so it is meant for diagnostics on a page of text, not for a scorer in a loop.
+pub fn align(reference: &str, hypothesis: &str) -> Vec<EditOp> {
+    let a = without_whitespace(reference);
+    let b = without_whitespace(hypothesis);
+    let width = b.len() + 1;
+    let mut cost = vec![0u32; (a.len() + 1) * width];
+    for (j, slot) in cost.iter_mut().enumerate().take(width) {
+        *slot = j as u32;
+    }
+    for i in 1..=a.len() {
+        cost[i * width] = i as u32;
+        for j in 1..=b.len() {
+            let diagonal = cost[(i - 1) * width + j - 1] + u32::from(a[i - 1] != b[j - 1]);
+            let up = cost[(i - 1) * width + j] + 1;
+            let left = cost[i * width + j - 1] + 1;
+            cost[i * width + j] = diagonal.min(up).min(left);
+        }
+    }
+    let (mut i, mut j) = (a.len(), b.len());
+    let mut ops = Vec::new();
+    while i > 0 || j > 0 {
+        let here = cost[i * width + j];
+        if i > 0 && j > 0 && here == cost[(i - 1) * width + j - 1] + u32::from(a[i - 1] != b[j - 1])
+        {
+            ops.push(if a[i - 1] == b[j - 1] {
+                EditOp::Keep(a[i - 1])
+            } else {
+                EditOp::Replace(a[i - 1], b[j - 1])
+            });
+            i -= 1;
+            j -= 1;
+        } else if i > 0 && here == cost[(i - 1) * width + j] + 1 {
+            ops.push(EditOp::Drop(a[i - 1]));
+            i -= 1;
+        } else {
+            ops.push(EditOp::Add(b[j - 1]));
+            j -= 1;
+        }
+    }
+    ops.reverse();
+    ops
+}
+
 /// Word accuracy: the share of reference words found in order in the hypothesis, as the longest
 /// common subsequence of the whitespace-separated words over the reference word count. A text
 /// with no words scores one.

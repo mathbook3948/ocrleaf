@@ -6,7 +6,6 @@ use crate::input::PageSpec;
 use crate::input::Scale;
 use crate::options::Options;
 use crate::pipeline::Intake;
-use crate::reader::ENGINE_BYTES;
 use crate::reader::Engine;
 use crate::reader::ReadOptions;
 use crate::reader::read_bits_with;
@@ -167,7 +166,7 @@ impl Reader {
     }
 
     fn read(&mut self, bits: &BitPage, scale: Scale) -> Result<Text> {
-        self.governor.charge(ENGINE_BYTES)?;
+        self.governor.charge(Engine::embedded_bytes()?)?;
         let mut engine = Engine::new()?;
         let options = ReadOptions {
             language_model: self.options.language_model,

@@ -18,6 +18,9 @@ fn weights() -> Weights {
             wide: 0,
             space_gain: 4096,
             junk: 0,
+            join: 0,
+            script: 0,
+            unseen: 0,
         },
         unit_x256: UNIT,
         height: HEIGHT,
@@ -84,7 +87,7 @@ fn the_first_pass_takes_a_character_over_noise_and_reads_two_halves_as_one() {
         scored(0, 2, 0, 22, &[(2, GOOD * 5)]),
         scored(2, 3, 24, 34, &[]),
     ];
-    let path = first_pass(&weights(), &items, 3);
+    let path = first_pass(&weights(), &[], &items, 3);
     assert_eq!(path, vec![0, 1]);
 }
 
@@ -95,7 +98,7 @@ fn a_joined_edge_wins_when_its_pieces_are_not_characters() {
         scored(1, 2, 12, 22, &[(1, 400_000)]),
         scored(0, 2, 0, 22, &[(2, GOOD)]),
     ];
-    assert_eq!(first_pass(&weights(), &items, 2), vec![2]);
+    assert_eq!(first_pass(&weights(), &[], &items, 2), vec![2]);
 }
 
 fn path_at(positions: &[(i32, i32)]) -> (Vec<Scored>, Vec<usize>) {
@@ -119,22 +122,22 @@ fn gaps_in_two_groups_give_a_word_gap_between_them() {
         (70, 80),
         (92, 102),
     ]);
-    let gap = word_gap(&items, &path, HEIGHT).unwrap();
+    let gap = word_gap_of(&items, &path).unwrap();
     assert!((3..=11).contains(&gap), "{gap}");
 }
 
 #[test]
 fn even_gaps_give_no_word_gap() {
     let (items, path) = path_at(&[(0, 10), (12, 22), (25, 35), (37, 47), (49, 59), (62, 72)]);
-    assert_eq!(word_gap(&items, &path, HEIGHT), None);
+    assert_eq!(word_gap_of(&items, &path), None);
 }
 
 #[test]
 fn a_few_gaps_use_a_fraction_of_the_height() {
     let (items, path) = path_at(&[(0, 10), (30, 40)]);
-    assert_eq!(word_gap(&items, &path, HEIGHT), Some(8));
+    assert_eq!(word_gap_of(&items, &path), Some(8));
     let (items, path) = path_at(&[(0, 10)]);
-    assert_eq!(word_gap(&items, &path, HEIGHT), None);
+    assert_eq!(word_gap_of(&items, &path), None);
 }
 
 #[test]
@@ -151,8 +154,12 @@ fn one_outlier_gap_does_not_hide_the_word_gaps() {
         (112, 122),
         (260, 270),
     ]);
-    let gap = word_gap(&items, &path, HEIGHT).unwrap();
+    let gap = word_gap_of(&items, &path).unwrap();
     assert!((3..=9).contains(&gap), "{gap}");
+}
+
+fn word_gap_of(items: &[Scored], path: &[usize]) -> Option<i32> {
+    spacing_of(items, path, HEIGHT, &[]).word_gap
 }
 
 fn linker_with<'a>(
@@ -162,9 +169,12 @@ fn linker_with<'a>(
 ) -> Linker<'a> {
     Linker {
         bigrams,
-        word_gap,
+        kinds: &[],
+        spacing: Spacing::new(word_gap, 0, HEIGHT),
         space_gain,
         lambda: 48,
+        script_weight: 0,
+        unseen_weight: 0,
     }
 }
 
@@ -259,4 +269,116 @@ fn text_has_a_space_where_the_gap_calls_for_one() {
         char::from(b'a' + class as u8)
     });
     assert_eq!(text, "ab c");
+}
+
+const KINDS: [Kind; 5] = [
+    Kind::Hangul,
+    Kind::Hangul,
+    Kind::Ideographic,
+    Kind::Ideographic,
+    Kind::Latin,
+];
+
+fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
+    Linker {
+        bigrams: None,
+        kinds: &KINDS,
+        spacing,
+        space_gain: 4096,
+        lambda: 48,
+        script_weight: 0,
+        unseen_weight: 0,
+    }
+}
+
+fn path_of_class(class: u32, boxes: &[(i32, i32)]) -> (Vec<Scored>, Vec<usize>) {
+    let items: Vec<Scored> = boxes
+        .iter()
+        .enumerate()
+        .map(|(at, &(x0, x1))| scored(at as u32, at as u32 + 1, x0, x1, &[(class, GOOD)]))
+        .collect();
+    let path = (0..items.len()).collect();
+    (items, path)
+}
+
+#[test]
+fn syllables_are_spaced_by_their_pitch_and_not_by_their_ink() {
+    let boxes = [
+        (0, 30),
+        (34, 62),
+        (68, 94),
+        (102, 128),
+        (136, 160),
+        (190, 218),
+        (224, 252),
+        (260, 288),
+        (294, 322),
+    ];
+    let (items, path) = path_of_class(0, &boxes);
+    let spacing = spacing_of(&items, &path, 40, &KINDS);
+    assert!((30..=36).contains(&spacing.pitch), "{}", spacing.pitch);
+    let linker = kinded(spacing);
+    let tail = |at: usize| Tail {
+        class: 0,
+        x0: boxes[at].0,
+        x1: boxes[at].1,
+    };
+    let spaced = |at: usize| {
+        let gap = linker.gap(tail(at), 0, boxes[at + 1].0, boxes[at + 1].1);
+        linker.link(0, 0, gap).1
+    };
+    let found: Vec<bool> = (0..boxes.len() - 1).map(spaced).collect();
+    assert_eq!(
+        found,
+        vec![false, false, false, false, true, false, false, false]
+    );
+}
+
+#[test]
+fn ideographic_characters_are_spaced_only_across_a_full_width_gap() {
+    let linker = kinded(Spacing::new(Some(6), 0, HEIGHT));
+    assert!(!linker.link(2, 3, 12).1);
+    assert!(!linker.link(2, 3, 20).1);
+    assert!(linker.link(2, 3, 30).1);
+    assert!(linker.link(4, 4, 8).1);
+}
+
+#[test]
+fn gaps_between_ideographic_characters_do_not_make_a_word_gap() {
+    let (items, path) = path_of_class(2, &[(0, 10), (12, 22), (24, 34), (46, 56), (58, 68)]);
+    assert_eq!(spacing_of(&items, &path, HEIGHT, &KINDS).word_gap, None);
+}
+
+#[test]
+fn a_class_the_corpus_never_showed_costs_the_unseen_weight() {
+    let mut data = BigramData {
+        chars: "abcd".to_string(),
+        bits: 12,
+        step: 12,
+        params: weights().params,
+        unigrams: vec![100, 255, 100, 100, 100],
+        backoffs: vec![24; 5],
+        entries: Vec::new(),
+    };
+    data.params.unseen = 700;
+    let bytes = serialize(&data);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let mut linker = linker(Some(&model), None);
+    linker.unseen_weight = 700;
+    assert_eq!(linker.script_cost(0), 0);
+    assert_eq!(linker.script_cost(1), 700);
+    linker.bigrams = None;
+    assert_eq!(linker.script_cost(1), 0);
+}
+
+#[test]
+fn the_script_of_a_class_costs_by_how_rare_it_is_in_the_line() {
+    let (items, path) = path_of_class(0, &[(0, 10), (12, 22), (24, 34), (36, 46)]);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS);
+    assert!(spacing.script[Kind::Hangul.index()] < spacing.script[Kind::Latin.index()]);
+    let mut linker = kinded(spacing);
+    linker.script_weight = 16;
+    assert!(linker.script_cost(0) < linker.script_cost(4));
+    let (items, path) = path_of_class(0, &[(0, 10), (12, 22)]);
+    assert_eq!(spacing_of(&items, &path, HEIGHT, &KINDS).script, [0; 3]);
 }

@@ -8,13 +8,14 @@ use crate::decode;
 use crate::decode::Linker;
 use crate::decode::Reading;
 use crate::decode::Scored;
+use crate::decode::Spacing;
+use crate::decode::Tail;
 use crate::decode::Weights;
 use crate::error::StageError;
 #[cfg(test)]
 use crate::input::PageSpec;
 use crate::input::Scale;
 use crate::lattice;
-use crate::lattice::Edge;
 use crate::lines;
 use crate::lines::Line;
 use crate::pipeline;
@@ -26,6 +27,8 @@ use crate::recognizer::Recognition;
 use crate::recognizer::Recognizer;
 use crate::rules;
 use crate::rules::Split;
+use crate::script;
+use crate::script::Kind;
 use crate::shapes::FloatBox;
 use crate::template_file::TemplateError;
 use crate::text;
@@ -38,6 +41,7 @@ const MAX_PAGE_PRIMITIVES: usize = 4 * MAX_PAGE_EDGES;
 const LINE_EDGES_PER_PRIMITIVE: usize = 4;
 pub(crate) const WINDOW: usize = 512;
 const OVERLAP: usize = 64;
+const GLYPH_REJECT: i64 = 7000;
 const ORIENTATION_LINES: usize = 6;
 const ORIENTATION_GLYPHS: usize = 5;
 const ORIENTATION_KEEP_PERCENT: u64 = 90;
@@ -88,8 +92,6 @@ impl Default for ReadOptions {
     }
 }
 
-/// The bytes the recognizer and the language model hold besides the embedded tables.
-pub(crate) const ENGINE_BYTES: usize = 128 << 10;
 /// An upper bound on the bytes one text component costs through the component, skew, line, and
 /// orientation stages together.
 pub(crate) const COMPONENT_BYTES: usize = 232;
@@ -122,6 +124,7 @@ pub(crate) const LINE_BYTES: usize = 16 << 10;
 pub(crate) struct Engine<'a> {
     pub(crate) recognizer: Recognizer<'a>,
     pub(crate) bigrams: Bigrams<'a>,
+    kinds: Vec<Kind>,
     pub(crate) params: crate::bigram_file::DecodeParams,
 }
 
@@ -161,7 +164,7 @@ pub(crate) struct Sheet<'p> {
 
 struct Piece {
     reading: Reading,
-    word_gap: Option<i32>,
+    spacing: Spacing,
 }
 
 fn shifted(mut reading: Reading, offset: u32) -> Reading {
@@ -197,6 +200,13 @@ fn empty_ranked() -> Ranked {
 }
 
 impl Engine<'static> {
+    /// The heap bytes [`Engine::new`] will hold, read from the embedded templates before anything
+    /// is allocated.
+    pub(crate) fn embedded_bytes() -> Result<usize, ReadError> {
+        let classes = Recognizer::embedded_classes().map_err(ReadError::Templates)?;
+        Ok(Engine::heap_bytes(classes))
+    }
+
     /// A reader over the templates and the bigram table built into the crate.
     pub(crate) fn new() -> Result<Self, ReadError> {
         let recognizer = Recognizer::new().map_err(ReadError::Templates)?;
@@ -205,15 +215,26 @@ impl Engine<'static> {
 }
 
 impl<'a> Engine<'a> {
+    /// The heap bytes an engine over `classes` template classes holds: the recognizer and the
+    /// script of each class. The bigram table is read in place and holds nothing.
+    pub(crate) const fn heap_bytes(classes: usize) -> usize {
+        Recognizer::heap_bytes(classes) + classes * size_of::<Kind>()
+    }
+
     pub(crate) fn with_bigrams(
         recognizer: Recognizer<'a>,
         bigrams: &'a [u8],
     ) -> Result<Self, ReadError> {
         let bigrams =
             Bigrams::parse(bigrams, recognizer.templates().chars()).map_err(ReadError::Bigrams)?;
+        let templates = recognizer.templates();
+        let kinds = (0..templates.classes)
+            .map(|class| script::kind_of(templates.char_of(class)))
+            .collect();
         Ok(Self {
             params: bigrams.params,
             bigrams,
+            kinds,
             recognizer,
         })
     }
@@ -388,13 +409,13 @@ impl<'a> Engine<'a> {
                     return Err(exceeded);
                 }
             };
-            let (reading, word_gap) = self.read_scored(&window, &mut scored, options);
+            let (reading, spacing) = self.read_scored(&window, &mut scored, options);
             drop(scored);
             governor.release(window_bytes + edge_bytes);
             governor.spend()?;
             let mut piece = Piece {
                 reading: shifted(reading, start as u32),
-                word_gap,
+                spacing,
             };
             if let Some((mut before, before_end)) = held.take() {
                 let cut = cut_between(&before, &piece, start as u32, before_end);
@@ -414,11 +435,11 @@ impl<'a> Engine<'a> {
     fn append(
         &self,
         words: &mut Vec<decode::Word>,
-        previous: &mut Option<(u32, i32)>,
+        previous: &mut Option<Tail>,
         piece: &Piece,
         options: ReadOptions,
     ) {
-        let linker = self.linker(piece.word_gap, options);
+        let linker = self.linker(piece.spacing, options);
         let templates = self.recognizer.templates();
         decode::append_words(words, previous, &piece.reading, &linker, &|class| {
             templates.char_of(class as usize)
@@ -436,20 +457,21 @@ impl<'a> Engine<'a> {
         let weights = self.weights(segmented.height);
         let linker = Linker {
             bigrams: None,
-            word_gap: Some(decode::fallback_gap(segmented.height).max(2)),
+            kinds: &self.kinds,
+            spacing: Spacing::new(
+                Some(decode::fallback_gap(segmented.height).max(2)),
+                0,
+                segmented.height,
+            ),
             space_gain: self.params.space_gain,
             lambda: self.params.lambda,
+            script_weight: self.params.script,
+            unseen_weight: self.params.unseen,
         };
         let mut words = Vec::new();
         let mut previous = None;
-        for (chunk, primitives) in segmented.primitives.chunks(WINDOW).enumerate() {
-            let edges: Vec<Edge> = primitives
-                .iter()
-                .enumerate()
-                .map(|(index, primitive)| {
-                    lattice::primitive_edge(chunk * WINDOW + index, primitive)
-                })
-                .collect();
+        let natural = lattice::natural_edges(segmented);
+        for edges in natural.chunks(WINDOW) {
             let found: Vec<Option<Recognition>> = edges
                 .iter()
                 .map(|edge| self.recognizer.recognize(bits, frame, edge.region()))
@@ -460,7 +482,7 @@ impl<'a> Engine<'a> {
                 .copied()
                 .filter(|recognition| {
                     recognition.len > 0
-                        && weights.distance(recognition.shortlist[0].distance) <= weights.reject()
+                        && weights.distance(recognition.shortlist[0].distance) <= GLYPH_REJECT
                 })
                 .collect();
             let context = self.recognizer.calibrate(&accepted);
@@ -471,7 +493,7 @@ impl<'a> Engine<'a> {
                 };
                 let ranked = self.recognizer.rank(recognition, context.as_ref());
                 let best = ranked.items[0];
-                if ranked.len > 0 && weights.distance(best.distance) <= weights.reject() {
+                if ranked.len > 0 && weights.distance(best.distance) <= GLYPH_REJECT {
                     reading.chars.push((best.class, *edge));
                     reading.distances.push(best.distance);
                 }
@@ -486,12 +508,15 @@ impl<'a> Engine<'a> {
         Ok(words)
     }
 
-    fn linker(&self, word_gap: Option<i32>, options: ReadOptions) -> Linker<'_> {
+    fn linker(&self, spacing: Spacing, options: ReadOptions) -> Linker<'_> {
         Linker {
             bigrams: options.language_model.then_some(&self.bigrams),
-            word_gap,
+            kinds: &self.kinds,
+            spacing,
             space_gain: self.params.space_gain,
             lambda: self.params.lambda,
+            script_weight: self.params.script,
+            unseen_weight: self.params.unseen,
         }
     }
 
@@ -528,8 +553,8 @@ impl<'a> Engine<'a> {
         scored: &mut [Scored],
         options: ReadOptions,
     ) -> String {
-        let (reading, word_gap) = self.read_scored(segmented, scored, options);
-        let linker = self.linker(word_gap, options);
+        let (reading, spacing) = self.read_scored(segmented, scored, options);
+        let linker = self.linker(spacing, options);
         let templates = self.recognizer.templates();
         decode::text_of(&reading, &linker, &|class| {
             templates.char_of(class as usize)
@@ -541,10 +566,10 @@ impl<'a> Engine<'a> {
         segmented: &lattice::Segmented,
         scored: &mut [Scored],
         options: ReadOptions,
-    ) -> (Reading, Option<i32>) {
+    ) -> (Reading, Spacing) {
         let weights = self.weights(segmented.height);
         let nodes = segmented.primitives.len();
-        let path = decode::first_pass(&weights, scored, nodes);
+        let path = decode::first_pass(&weights, &self.kinds, scored, nodes);
         let context = decode::context_of(&self.recognizer, scored, &path);
         for item in scored.iter_mut() {
             item.ranked = item
@@ -554,9 +579,9 @@ impl<'a> Engine<'a> {
                     self.recognizer.rank(recognition, context.as_ref())
                 });
         }
-        let word_gap = decode::word_gap(scored, &path, segmented.height);
-        let linker = self.linker(word_gap, options);
-        (decode::beam(&weights, &linker, scored, nodes), word_gap)
+        let spacing = decode::spacing_of(scored, &path, segmented.height, &self.kinds);
+        let linker = self.linker(spacing, options);
+        (decode::beam(&weights, &linker, scored, nodes), spacing)
     }
 
     fn orientation_score(&mut self, bits: &BitPage, layout: &Layout) -> u64 {
@@ -566,7 +591,7 @@ impl<'a> Engine<'a> {
             return u64::MAX;
         }
         let stride = lines.len().div_ceil(ORIENTATION_LINES);
-        let reject = i64::from(self.params.reject);
+        let reject = GLYPH_REJECT;
         let (mut total, mut count) = (0i64, 0i64);
         for line in lines.iter().step_by(stride) {
             let segmented = lattice::segment(bits, frame, &line.frame_box, layout.scale);
@@ -604,7 +629,7 @@ impl<'a> Engine<'a> {
     ) -> (u8, Layout) {
         let upright = pipeline::layout_of(bits, split, scale, 0);
         let upright_score = self.orientation_score(bits, &upright);
-        let reject = u64::from(self.params.reject);
+        let reject = GLYPH_REJECT as u64;
         if upright_score <= reject / 100 * ORIENTATION_SURE_PERCENT {
             return (0, upright);
         }
@@ -627,7 +652,7 @@ impl<'a> Engine<'a> {
 }
 
 fn permille_of(weights: &Weights, word: &decode::Word) -> u16 {
-    let reject = weights.reject().max(1);
+    let reject = GLYPH_REJECT;
     let mean = word.distance_sum / u64::from(word.chars.max(1));
     let cost = weights
         .distance(u32::try_from(mean).unwrap_or(u32::MAX))

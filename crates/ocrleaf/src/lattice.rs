@@ -15,6 +15,11 @@ const NARROW_SPLIT_PERCENT: i32 = 40;
 const NARROW_VALLEY_PERCENT: u32 = 35;
 const MAX_WIDTH_PERCENT: i32 = 130;
 const MAX_JOIN_GAP_PERCENT: i32 = 35;
+const MIN_PARTS_FOR_LATIN: usize = 8;
+const BROAD_PART_PERCENT: i32 = 80;
+const MAX_BROAD_SHARE: usize = 10;
+const LATIN_LIMIT_PERCENT: i32 = 50;
+const FORCED_MIN_PART_PERCENT: i32 = 15;
 
 /// One run of columns of the line in the deskewed frame, with the rows its ink spans.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +28,7 @@ pub(crate) struct Primitive {
     pub(crate) x1: i32,
     pub(crate) y0: i32,
     pub(crate) y1: i32,
+    pub(crate) forced: bool,
 }
 
 /// A line cut into primitive segments, left to right.
@@ -180,9 +186,27 @@ pub(crate) fn max_parts(width: usize) -> usize {
 }
 
 /// The bytes [`segment`] allocates for a line of `width` columns besides the projection: the
-/// parts and the primitives, each allocated once at their most.
+/// runs, the parts after the forced cuts, and the primitives, each allocated once at their most.
 pub(crate) fn segment_bytes(width: usize) -> usize {
-    max_parts(width).saturating_mul(size_of::<(usize, usize)>() + size_of::<Primitive>())
+    max_parts(width)
+        .saturating_mul(size_of::<(usize, usize)>() + size_of::<Part>() + size_of::<Primitive>())
+}
+
+type Part = (usize, usize, bool);
+
+fn force_split(ink: &[u32], part: Part, limit: usize, floor: usize, out: &mut Vec<Part>) {
+    let (from, to, forced) = part;
+    if to - from <= limit || to - from < 2 * floor + 1 {
+        out.push(part);
+        return;
+    }
+    work::add((to - from) as u64);
+    let middle = (from + to) / 2;
+    let cut = (from + floor..=to - floor)
+        .min_by_key(|&at| (smoothed(ink, at.min(ink.len() - 1)), at.abs_diff(middle)))
+        .unwrap_or(middle);
+    force_split(ink, (from, cut, forced), limit, floor, out);
+    force_split(ink, (cut, to, true), limit, floor, out);
 }
 
 /// Cuts a line into primitive segments in its deskewed frame. Columns that hold ink form runs,
@@ -224,8 +248,26 @@ pub(crate) fn segment(bits: &BitPage, frame: Frame, line: &FloatBox, scale: Scal
         }
     }
     parts.sort_unstable();
-    let mut primitives = Vec::with_capacity(max_parts(width));
+    let mut limit = (height * MAX_WIDTH_PERCENT / 100).max(2) as usize;
+    if parts.len() >= MIN_PARTS_FOR_LATIN {
+        let broad = (height * BROAD_PART_PERCENT / 100).max(2) as usize;
+        let broad_parts = parts
+            .iter()
+            .filter(|&&(start, end)| end - start > broad)
+            .count();
+        if broad_parts * 100 < parts.len() * MAX_BROAD_SHARE {
+            limit = limit.min((height * LATIN_LIMIT_PERCENT / 100).max(2) as usize);
+        }
+    }
+    let floor = (height * FORCED_MIN_PART_PERCENT / 100).max(2) as usize;
+    let mut cut: Vec<Part> = Vec::with_capacity(max_parts(width));
     for (start, end) in parts {
+        let part = (start, end, false);
+        force_split(&columns.ink, part, limit.max(2 * floor), floor, &mut cut);
+    }
+    let parts = cut;
+    let mut primitives = Vec::with_capacity(max_parts(width));
+    for (start, end, forced) in parts {
         let mut inked = (start..end).filter(|&column| columns.ink[column] > 0);
         let Some(first) = inked.next() else {
             continue;
@@ -238,6 +280,7 @@ pub(crate) fn segment(bits: &BitPage, frame: Frame, line: &FloatBox, scale: Scal
             x1: columns.first + last as i32 + 1,
             y0: top,
             y1: bottom,
+            forced,
         });
     }
     Segmented { height, primitives }
@@ -256,11 +299,34 @@ pub(crate) fn primitive_edge(index: usize, primitive: &Primitive) -> Edge {
     }
 }
 
-fn walk_edges(
-    segmented: &Segmented,
-    (allow_joins, counted): (bool, bool),
-    visit: &mut impl FnMut(Edge),
-) {
+fn natural_count(segmented: &Segmented) -> usize {
+    segmented
+        .primitives
+        .iter()
+        .enumerate()
+        .filter(|(index, primitive)| *index == 0 || !primitive.forced)
+        .count()
+}
+
+/// One edge for each piece of the line that no cut was forced inside, which reads a line without
+/// joining pieces, so that a piece that only a forced cut made is never read alone.
+pub(crate) fn natural_edges(segmented: &Segmented) -> Vec<Edge> {
+    let mut found: Vec<Edge> = Vec::with_capacity(natural_count(segmented));
+    for (index, primitive) in segmented.primitives.iter().enumerate() {
+        match found.last_mut() {
+            Some(last) if primitive.forced => {
+                last.to = index as u32 + 1;
+                last.x1 = last.x1.max(primitive.x1);
+                last.y0 = last.y0.min(primitive.y0);
+                last.y1 = last.y1.max(primitive.y1);
+            }
+            _ => found.push(primitive_edge(index, primitive)),
+        }
+    }
+    found
+}
+
+fn walk_edges(segmented: &Segmented, counted: bool, visit: &mut impl FnMut(Edge)) {
     let primitives = &segmented.primitives;
     let height = segmented.height;
     let widest = height * MAX_WIDTH_PERCENT / 100;
@@ -268,9 +334,6 @@ fn walk_edges(
     for (from, first) in primitives.iter().enumerate() {
         let mut edge = primitive_edge(from, first);
         visit(edge);
-        if !allow_joins {
-            continue;
-        }
         for (offset, next) in primitives[from + 1..].iter().take(MAX_SPAN - 1).enumerate() {
             if counted {
                 work::add(1);
@@ -295,8 +358,11 @@ fn walk_edges(
 
 /// How many edges [`edges`] returns for the same arguments, found without allocating them.
 pub(crate) fn count_edges(segmented: &Segmented, allow_joins: bool) -> usize {
+    if !allow_joins {
+        return natural_count(segmented);
+    }
     let mut count = 0;
-    walk_edges(segmented, (allow_joins, false), &mut |_| count += 1);
+    walk_edges(segmented, false, &mut |_| count += 1);
     count
 }
 
@@ -304,8 +370,11 @@ pub(crate) fn count_edges(segmented: &Segmented, allow_joins: bool) -> usize {
 /// that are not wider than a character and do not hold a gap wider than a stroke gap. The vector
 /// is allocated once, at the size [`count_edges`] gives.
 pub(crate) fn edges(segmented: &Segmented, allow_joins: bool) -> Vec<Edge> {
-    let mut found = Vec::with_capacity(count_edges(segmented, allow_joins));
-    walk_edges(segmented, (allow_joins, true), &mut |edge| found.push(edge));
+    if !allow_joins {
+        return natural_edges(segmented);
+    }
+    let mut found = Vec::with_capacity(count_edges(segmented, true));
+    walk_edges(segmented, true, &mut |edge| found.push(edge));
     found
 }
 

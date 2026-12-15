@@ -355,6 +355,224 @@ const EN_DENSE: &[Block] = &[
     ),
 ];
 
+const KO_LETTER: &[Block] = &[
+    Block::Title("방과후학교 운영 계획 제출 안내"),
+    Block::Table(Table {
+        ruled: true,
+        widths: &[2, 7],
+        rows: &[
+            &["문서번호", "교육지원과-1482"],
+            &["시행일자", "2026. 5. 14."],
+            &["수신", "관내 초등학교장"],
+            &["참조", "교무부장, 방과후학교 담당 교사"],
+            &["제목", "2026학년도 2학기 방과후학교 운영 계획 제출 안내"],
+        ],
+    }),
+    Block::Paragraph("1. 관련: 교육지원과-1207(2026. 4. 22.) 방과후학교 운영 지침 개정 알림."),
+    Block::Paragraph(
+        "2. 위 관련 문서에 따라 2026학년도 2학기 방과후학교 운영 계획을 아래와 같이 받으니, 기한 안에 빠짐없이 제출하여 주시기 바랍니다.",
+    ),
+    Block::Paragraph("가. 제출 기한: 2026. 6. 19.(금) 18:00까지"),
+    Block::Paragraph(
+        "나. 제출 방법: 업무관리시스템의 '방과후학교' 게시판에 파일을 올리고, 공문으로는 보내지 않습니다.",
+    ),
+    Block::Paragraph(
+        "다. 제출 내용: 개설 강좌 수(15개 이내), 강좌별 수강 인원, 강사 채용 계획, 수강료 및 재료비 산정 근거.",
+    ),
+    Block::Paragraph(
+        "3. 강좌 수와 수강료는 학교운영위원회의 심의를 거쳐 정하되, 월 수강료가 30,000원을 넘는 강좌는 사유서를 함께 내야 합니다.",
+    ),
+    Block::Paragraph(
+        "4. 돌봄교실과 시간이 겹치는 강좌는 학생 안전을 위하여 담당 교사 1명 이상이 상주하도록 편성하고, 그 방법을 계획서 5쪽에 적어 주시기 바랍니다.",
+    ),
+    Block::Paragraph(
+        "5. 계획서의 서식은 첨부 파일을 쓰시고, 문의는 교육지원과 방과후학교 담당(전화 055-210-4417)에게 하여 주시기 바랍니다.",
+    ),
+    Block::Paragraph("붙임: 1. 계획서 서식 1부.  2. 작성 예시 1부.  끝."),
+    Block::Title("남해교육지원청 교육장"),
+];
+
+const KO_TERMS: &[Block] = &[
+    Block::Title("모바일 앱 성능 개선 결과 보고"),
+    Block::Paragraph(
+        "이번 개선은 3월 릴리스(v4.2)에서 확인된 느린 시작 시간을 줄이는 데 초점을 두었습니다. 안드로이드와 iOS 모두 콜드 스타트가 평균 3.4초였고, 목표는 2초 이내였습니다. 원인을 찾기 위해 프로파일러로 시작 경로를 살펴본 결과, 초기화 단계에서 불필요한 네트워크 호출 7건이 동기식으로 실행되고 있었습니다.",
+    ),
+    Block::Paragraph(
+        "첫째, 설정 값을 내려받는 API 호출을 백그라운드 스레드로 옮기고 캐시를 적용했습니다. 둘째, 이미지 라이브러리를 지연 로딩(lazy loading) 방식으로 바꾸어 메모리 사용량을 38MB에서 24MB로 낮추었습니다. 셋째, 로그 수집기를 SDK 최신 버전으로 올려 초기화 비용을 줄였습니다.",
+    ),
+    Block::Table(Table {
+        ruled: false,
+        widths: &[3, 2, 2, 2],
+        rows: &[
+            &["지표", "개선 전", "개선 후", "변화"],
+            &["콜드 스타트(초)", "3.4", "1.7", "-50%"],
+            &["메모리(MB)", "38", "24", "-37%"],
+            &["충돌률(%)", "0.62", "0.31", "-0.31p"],
+            &["앱 크기(MB)", "71.5", "68.9", "-3.6%"],
+        ],
+    }),
+    Block::Paragraph(
+        "측정은 중급 사양 기기 12대에서 각 30회씩 반복했고, 값은 중앙값입니다. 오차는 최대 ±0.2초였습니다. 사용자 리뷰 평점은 릴리스 직후 4.1에서 4.4로 올랐으며, '느리다'는 언급은 월 210건에서 64건으로 줄었습니다.",
+    ),
+    Block::Title("남은 과제"),
+    Block::Paragraph(
+        "오래된 기기(RAM 2GB 이하)에서는 여전히 2.6초가 걸립니다. 다음 스프린트에서는 스플래시 화면 구간을 별도로 측정하고, 렌더링 파이프라인의 첫 프레임 시간을 60ms 이하로 맞추는 작업을 진행합니다. 또한 CI에서 성능 회귀를 자동으로 잡도록 기준선(baseline)을 저장하겠습니다.",
+    ),
+    Block::Paragraph(
+        "세부 수치와 측정 스크립트는 팀 위키의 '성능' 항목에 올려 두었습니다. 질문은 #mobile-perf 채널로 남겨 주세요.",
+    ),
+];
+
+const ZH_HANT_NOTICE: &[Block] = &[
+    Block::Title("社區大樓公共設施維護公告"),
+    Block::Paragraph(
+        "各位住戶您好：為確保大樓公共設施的安全與品質，管理委員會已與廠商議定，將於下列期間進行電梯保養及水塔清洗，施工期間造成不便，敬請見諒。",
+    ),
+    Block::List(List {
+        marker: "◎",
+        items: &[
+            "電梯保養：二〇二六年六月八日至六月十二日，每日上午九時至十二時，A棟與B棟輪流停駛。",
+            "水塔清洗：六月十五日（星期一）上午八時至下午四時，期間全棟停水，請於前一晚先行儲水。",
+            "地下室消防檢測：六月十七日，檢測人員將逐層確認偵煙器與灑水頭，車輛請依現場指示暫停他處。",
+        ],
+    }),
+    Block::Paragraph(
+        "電梯停駛期間，行動不便的住戶如有需要，可向管理室申請專人協助，電話為（〇二）二五五五－三八二一，服務時間為每日上午七時至晚上十時。",
+    ),
+    Block::Paragraph(
+        "另外，本次保養將更換三部電梯的鋼索與門機零件，費用共新臺幣十八萬六千元，已由公共基金支應，不須另外收費。住戶如發現電梯有異常聲響，請立即通報，切勿自行處理。",
+    ),
+    Block::Paragraph(
+        "停水當日，管理室將在中庭設置臨時取水站，並備有桶裝飲用水，每戶限領兩桶。請住戶攜帶證件，並注意取水動線，避免擁擠。若有長者或幼兒需要照顧，請提早告知。",
+    ),
+    Block::Paragraph("社區管理委員會　謹啟　二〇二六年六月一日"),
+];
+
+const JA_SCHEDULE: &[Block] = &[
+    Block::Title("夏季講習会のスケジュール"),
+    Block::Paragraph(
+        "今年の夏季講習会は、七月二十日から八月二日までの二週間、第二校舎で開催します。申し込みは六月三十日までです。時間割と費用は次の表のとおりです。",
+    ),
+    Block::Table(Table {
+        ruled: true,
+        widths: &[2, 3, 3, 3],
+        rows: &[
+            &[
+                "日付",
+                "午前（9:00〜12:00）",
+                "午後（13:30〜16:30）",
+                "担当",
+            ],
+            &["7月20日（月）", "数学の基礎", "英語の読解", "山本先生"],
+            &["7月21日（火）", "国語の記述", "理科の実験", "中村先生"],
+            &["7月22日（水）", "英語の文法", "社会の資料読み", "小林先生"],
+            &["7月23日（木）", "数学の応用", "自習と質問", "山本先生"],
+            &["7月24日（金）", "理科の観察", "確認テスト", "田中先生"],
+        ],
+    }),
+    Block::Paragraph(
+        "二週目の時間割は、第一週の確認テストの結果を見てから決め、七月二十七日に配布します。",
+    ),
+    Block::Table(Table {
+        ruled: false,
+        widths: &[3, 2, 2, 3],
+        rows: &[
+            &["コース", "回数", "受講料", "定員"],
+            &["基礎コース", "10回", "18,000円", "30名"],
+            &["標準コース", "10回", "22,500円", "24名"],
+            &["発展コース", "10回", "27,000円", "20名"],
+            &["個別相談", "2回", "6,000円", "8名"],
+        ],
+    }),
+    Block::Paragraph(
+        "兄弟姉妹で受講される場合は、二人目から受講料が一割引きになります。キャンセルは七月十日までに事務室へご連絡ください。お問い合わせは、電話〇三―五五五五―〇一七二（平日10時〜17時）で承ります。",
+    ),
+];
+
+const EN_MEMO_HEADER: &[Block] = &[
+    Block::Title("Memo: Warehouse Move, Phase 2"),
+    Block::Table(Table {
+        ruled: false,
+        widths: &[1, 6],
+        rows: &[
+            &["To:", "Site leads, Inventory, Dispatch"],
+            &["From:", "R. Alvarez, Facilities (ext. 4410)"],
+            &["Date:", "Tuesday, 9 June 2026"],
+            &["Re:", "Moving racks B7-B19 on 22-24 June"],
+        ],
+    }),
+];
+
+const EN_MEMO_LEFT: &[Block] = &[
+    Block::Paragraph(
+        "As agreed on 2 June, phase 2 of the move starts on Monday 22 June at 6:30 a.m. and should end by 5:00 p.m. on Wednesday 24 June. About 1,240 pallet positions will change location, which is roughly 38% of the remaining stock.",
+    ),
+    Block::Paragraph(
+        "Dispatch will keep two loading bays (3 and 4) open from 7:00 to 15:00 each day. Bay 5 closes on the 22nd; trucks booked there (14 in total) must be re-routed by Friday 12 June. Please send the new slots to dispatch@northfield.example, not to the shared inbox.",
+    ),
+    Block::Paragraph(
+        "Inventory: cycle counts for racks B7-B19 are due before the move, i.e. by 19 June. Any pallet with a mismatch greater than 2 units must be recounted and signed off by a second person (initials plus time). Labels printed after 17 June carry the new codes, for example C-04-117 instead of B-12-044.",
+    ),
+    Block::Paragraph(
+        "Safety: forklift traffic will be one-way (north to south) in aisles 6-9. Hi-vis vests and safety shoes are required; visitors must check in at the gate house and wait for an escort.",
+    ),
+];
+
+const EN_MEMO_RIGHT: &[Block] = &[
+    Block::Paragraph(
+        "Staffing: 18 agency workers start on the 22nd and are covered by the site induction at 6:00 a.m. Team leaders, please nominate one buddy per five workers by Monday 15 June. Overtime above 10 hours a week needs approval from Facilities (budget: $4,850).",
+    ),
+    Block::Paragraph(
+        "What stays the same: inbound receiving, returns, and the cold room are not affected. Orders placed before 2:00 p.m. still ship the same day, although pick times may rise by 10-15 minutes while the aisles are shared with the move crews.",
+    ),
+    Block::Paragraph(
+        "Questions? Call me on ext. 4410 or ask at the Thursday stand-up (8:15, canteen). A floor plan with the new numbering (version 3, dated 8 June) is pinned in the staff room and on the intranet under \"Facilities / Move\".",
+    ),
+    Block::Paragraph(
+        "Thank you all for the effort so far: phase 1 finished one day early and without a single lost-time injury. Let's repeat that.",
+    ),
+];
+
+const KO_INVOICE: &[Block] = &[
+    Block::Title("거래명세서 Invoice No. 2026-0587"),
+    Block::Paragraph(
+        "공급자: 한빛시스템(주)  사업자등록번호 214-86-30915  대표 오세훈  Tel 02-3412-7788",
+    ),
+    Block::Paragraph(
+        "공급받는 자: 동진에너지 구매팀 박소연 과장님  발행일 2026. 3. 27.  결제 조건 월말 마감, 익월 10일 입금",
+    ),
+    Block::Table(Table {
+        ruled: false,
+        widths: &[1, 5, 1, 2, 2],
+        rows: &[
+            &["No.", "품목 (Description)", "수량", "단가(원)", "금액(원)"],
+            &[
+                "1",
+                "서버 모니터링 라이선스 (annual)",
+                "3",
+                "480,000",
+                "1,440,000",
+            ],
+            &["2", "백업 스토리지 2TB", "2", "315,000", "630,000"],
+            &["3", "네트워크 스위치 24-port", "1", "268,500", "268,500"],
+            &[
+                "4",
+                "현장 설치 및 점검 (on-site)",
+                "1",
+                "350,000",
+                "350,000",
+            ],
+            &["5", "케이블 및 소모품 set", "4", "12,750", "51,000"],
+        ],
+    }),
+    Block::Paragraph(
+        "공급가액 2,739,500원, 부가세(VAT 10%) 273,950원, 합계 3,013,450원입니다. 입금 계좌는 우리은행 1005-402-318276, 예금주 한빛시스템(주)입니다.",
+    ),
+    Block::Paragraph(
+        "비고: 라이선스 키는 입금 확인 후 이메일(license@hanbit.example)로 보내 드리며, 설치 일정은 4월 6일(월) 오전 10시로 협의되었습니다. 문의 사항은 담당자 김도현 대리(내선 214)에게 연락해 주세요. 감사합니다.",
+    ),
+];
+
 pub const SPECS: &[PageSpec] = &[
     PageSpec {
         name: "ko-mixed",
@@ -459,6 +677,54 @@ pub const SPECS: &[PageSpec] = &[
         body_pt: 8.5,
         header: &[],
         columns: &[EN_DENSE],
+    },
+    PageSpec {
+        name: "ko-letter",
+        font: "nanum-myeongjo",
+        title_font: "nanum-gothic",
+        body_pt: 11.0,
+        header: &[],
+        columns: &[KO_LETTER],
+    },
+    PageSpec {
+        name: "ko-terms",
+        font: "nanum-gothic",
+        title_font: "nanum-gothic",
+        body_pt: 10.0,
+        header: &[],
+        columns: &[KO_TERMS],
+    },
+    PageSpec {
+        name: "zh-hant-notice",
+        font: "noto-sans-tc",
+        title_font: "noto-sans-tc",
+        body_pt: 11.0,
+        header: &[],
+        columns: &[ZH_HANT_NOTICE],
+    },
+    PageSpec {
+        name: "ja-schedule",
+        font: "shippori-mincho",
+        title_font: "shippori-mincho",
+        body_pt: 10.5,
+        header: &[],
+        columns: &[JA_SCHEDULE],
+    },
+    PageSpec {
+        name: "en-memo",
+        font: "crimson-text",
+        title_font: "pt-sans",
+        body_pt: 9.0,
+        header: EN_MEMO_HEADER,
+        columns: &[EN_MEMO_LEFT, EN_MEMO_RIGHT],
+    },
+    PageSpec {
+        name: "ko-invoice",
+        font: "nanum-gothic",
+        title_font: "nanum-gothic",
+        body_pt: 10.0,
+        header: &[],
+        columns: &[KO_INVOICE],
     },
 ];
 

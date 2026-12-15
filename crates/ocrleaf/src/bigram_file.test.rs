@@ -151,3 +151,14 @@ fn tokens_past_the_space_count_as_the_space() {
     assert_eq!(parsed.cost(u32::MAX, 1), parsed.cost(4, 1));
     assert_eq!(parsed.cost(1, u32::MAX), parsed.cost(1, 4));
 }
+
+#[test]
+fn a_class_at_the_largest_cost_is_unseen() {
+    let mut data = sample();
+    data.unigrams = vec![40, 255, 60, 70, 30];
+    let bytes = serialize(&data);
+    let parsed = Bigrams::parse(&bytes, CHARS).unwrap();
+    assert!(parsed.is_unseen(1));
+    assert!(!parsed.is_unseen(0));
+    assert!(!parsed.is_unseen(4));
+}

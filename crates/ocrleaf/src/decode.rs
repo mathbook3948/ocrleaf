@@ -25,6 +25,8 @@ const MIN_PITCHES: usize = 5;
 const PITCH_PERCENTILE: usize = 30;
 const WIDE_GAP_PERCENT: i32 = 85;
 const MIN_SCRIPT_CHARS: usize = 3;
+const GRID_MIN_PERCENT: i32 = 88;
+const GRID_MAX_PERCENT: i32 = 112;
 
 /// An edge with what the recognizer found in it.
 #[derive(Clone, Copy, Debug)]
@@ -252,8 +254,16 @@ fn kind_at(kinds: &[Kind], class: u32) -> Kind {
     kinds.get(class as usize).copied().unwrap_or(Kind::Latin)
 }
 
-fn both_ideographic(kinds: &[Kind], first: u32, second: u32) -> bool {
-    kind_at(kinds, first) == Kind::Ideographic && kind_at(kinds, second) == Kind::Ideographic
+fn without_evidence(first: &Placed, second: &Placed) -> bool {
+    let both_wide = first.full_width && second.full_width;
+    let ideographic = |glyph: &Placed| glyph.full_width || glyph.kind == Kind::Ideographic;
+    ideographic(first)
+        && ideographic(second)
+        && (!both_wide || (first.kind == Kind::Ideographic && second.kind == Kind::Ideographic))
+}
+
+fn both_full_width(kinds: &[Kind], first: u32, second: u32) -> bool {
+    on_grid_kind(kind_at(kinds, first)) && on_grid_kind(kind_at(kinds, second))
 }
 
 fn separation(kinds: &[Kind], pitch: i32, before: Tail, class: u32, x0: i32, x1: i32) -> i32 {
@@ -270,30 +280,73 @@ fn separation(kinds: &[Kind], pitch: i32, before: Tail, class: u32, x0: i32, x1:
 
 struct Placed {
     class: u32,
+    kind: Kind,
+    full_width: bool,
     x0: i32,
     x1: i32,
 }
 
-fn placed(scored: &[Scored], path: &[usize]) -> Vec<Placed> {
-    path.iter()
-        .map(|&index| Placed {
-            class: scored[index]
-                .recognition
-                .as_ref()
-                .map_or(0, |recognition| recognition.shortlist[0].class),
-            x0: scored[index].edge.x0,
-            x1: scored[index].edge.x1,
+fn centre(glyph: &Placed) -> i32 {
+    glyph.x0 + glyph.x1
+}
+
+fn on_grid_kind(kind: Kind) -> bool {
+    matches!(kind, Kind::Ideographic | Kind::WideLetter | Kind::WideDigit)
+}
+
+fn grid_marks(raw: &[Placed], height: i32) -> Vec<bool> {
+    let steps: Vec<Option<bool>> = raw
+        .windows(2)
+        .map(|pair| {
+            let pitch = (centre(&pair[1]) - centre(&pair[0])) * 50;
+            (on_grid_kind(pair[0].kind) && on_grid_kind(pair[1].kind))
+                .then_some(pitch >= height * GRID_MIN_PERCENT && pitch <= height * GRID_MAX_PERCENT)
+        })
+        .collect();
+    (0..raw.len())
+        .map(|at| {
+            let before = at.checked_sub(1).and_then(|step| steps[step]);
+            let after = steps.get(at).copied().flatten();
+            before != Some(false)
+                && after != Some(false)
+                && (before == Some(true) || after == Some(true))
         })
         .collect()
 }
 
-fn syllable_pitch(kinds: &[Kind], found: &[Placed]) -> i32 {
+fn placed(scored: &[Scored], path: &[usize], kinds: &[Kind], height: i32) -> Vec<Placed> {
+    let mut found: Vec<Placed> = path
+        .iter()
+        .map(|&index| {
+            let class = scored[index]
+                .recognition
+                .as_ref()
+                .map_or(0, |recognition| recognition.shortlist[0].class);
+            Placed {
+                class,
+                kind: kind_at(kinds, class),
+                full_width: matches!(kind_at(kinds, class), Kind::WideLetter | Kind::WideDigit),
+                x0: scored[index].edge.x0,
+                x1: scored[index].edge.x1,
+            }
+        })
+        .collect();
+    let marks = grid_marks(&found, height);
+    for (glyph, on_grid) in found.iter_mut().zip(marks) {
+        glyph.kind = match glyph.kind {
+            Kind::WideLetter | Kind::WideDigit if on_grid => Kind::Ideographic,
+            Kind::WideLetter => Kind::Latin,
+            Kind::WideDigit => Kind::Neutral,
+            kind => kind,
+        };
+    }
+    found
+}
+
+fn syllable_pitch(found: &[Placed]) -> i32 {
     let mut pitches: Vec<i32> = found
         .windows(2)
-        .filter(|pair| {
-            kind_at(kinds, pair[0].class) == Kind::Hangul
-                && kind_at(kinds, pair[1].class) == Kind::Hangul
-        })
+        .filter(|pair| pair[0].kind == Kind::Hangul && pair[1].kind == Kind::Hangul)
         .map(|pair| ((pair[1].x0 + pair[1].x1) - (pair[0].x0 + pair[0].x1)) / 2)
         .collect();
     if pitches.len() < MIN_PITCHES {
@@ -331,11 +384,11 @@ pub(crate) fn spacing_of(
     kinds: &[Kind],
     prior: [u32; KINDS],
 ) -> Spacing {
-    let found = placed(scored, path);
-    let pitch = syllable_pitch(kinds, &found);
+    let found = placed(scored, path, kinds, height);
+    let pitch = syllable_pitch(&found);
     let mut gaps: Vec<i32> = found
         .windows(2)
-        .filter(|pair| !both_ideographic(kinds, pair[0].class, pair[1].class))
+        .filter(|pair| !without_evidence(&pair[0], &pair[1]))
         .map(|pair| {
             let before = Tail {
                 class: pair[0].class,
@@ -360,7 +413,7 @@ pub(crate) fn spacing_of(
         })
     };
     let mut spacing = Spacing::new(word_gap, pitch, height);
-    spacing.script = script_costs(kinds, &found, prior);
+    spacing.script = script_costs(&found, prior);
     spacing
 }
 
@@ -369,7 +422,7 @@ fn bits16(value: u32) -> u32 {
     exponent * 16 + (((value - (1 << exponent)) << 4) >> exponent)
 }
 
-fn script_costs(kinds: &[Kind], found: &[Placed], prior: [u32; KINDS]) -> [u32; KINDS] {
+fn script_costs(found: &[Placed], prior: [u32; KINDS]) -> [u32; KINDS] {
     let held = prior.iter().any(|&count| count > 0);
     if found.len() < MIN_SCRIPT_CHARS && !held {
         return [0; KINDS];
@@ -380,7 +433,7 @@ fn script_costs(kinds: &[Kind], found: &[Placed], prior: [u32; KINDS]) -> [u32; 
     }
     if found.len() >= MIN_SCRIPT_CHARS {
         for glyph in found {
-            counts[kind_at(kinds, glyph.class).index()] += 1;
+            counts[glyph.kind.index()] += 1;
         }
     }
     let neutral = Kind::Neutral.index();
@@ -466,7 +519,7 @@ impl Linker<'_> {
     /// ideographic characters are spaced only across a gap as wide as a full-width space, and
     /// then the language model decides, since a character that was dropped leaves such a gap too.
     pub(crate) fn link(&self, previous: u32, class: u32, gap: i32) -> (i64, bool) {
-        let ideographic = both_ideographic(self.kinds, previous, class);
+        let ideographic = both_full_width(self.kinds, previous, class);
         let threshold = if ideographic {
             Some(self.spacing.wide_gap)
         } else {

@@ -286,13 +286,15 @@ fn text_has_a_space_where_the_gap_calls_for_one() {
     assert_eq!(text, "ab c");
 }
 
-const KINDS: [Kind; 6] = [
+const KINDS: [Kind; 8] = [
     Kind::Hangul,
     Kind::Hangul,
     Kind::Ideographic,
     Kind::Ideographic,
     Kind::Latin,
     Kind::Neutral,
+    Kind::WideLetter,
+    Kind::WideDigit,
 ];
 
 fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
@@ -441,4 +443,69 @@ fn spaces_do_not_lift_the_letter_gap() {
 #[test]
 fn a_line_with_no_small_gap_counts_its_letters_at_a_share_of_the_height() {
     assert_eq!(letter_gap(&[15, 16, 15], 0, 100, 12), 9);
+}
+
+const WIDE_LETTER: u32 = 6;
+const WIDE_DIGIT: u32 = 7;
+
+const LATIN_BOXES: [(i32, i32); 12] = [
+    (0, 14),
+    (16, 30),
+    (32, 46),
+    (58, 72),
+    (74, 88),
+    (90, 104),
+    (116, 130),
+    (132, 146),
+    (148, 162),
+    (174, 188),
+    (190, 204),
+    (206, 220),
+];
+
+const GRID_BOXES: [(i32, i32); 6] = [
+    (4, 28),
+    (36, 60),
+    (68, 92),
+    (100, 124),
+    (132, 156),
+    (164, 188),
+];
+
+#[test]
+fn full_width_letters_off_the_grid_are_latin_letters_with_spaces_between_words() {
+    let (items, path) = path_of_class(WIDE_LETTER, &LATIN_BOXES);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    assert!(spacing.word_gap.is_some());
+    assert!(spacing.script[Kind::Latin.index()] < spacing.script[Kind::Ideographic.index()]);
+}
+
+#[test]
+fn full_width_letters_on_the_grid_are_ideographic_and_make_no_word_gap() {
+    let (items, path) = path_of_class(WIDE_LETTER, &GRID_BOXES);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    assert_eq!(spacing.word_gap, None);
+    assert!(spacing.script[Kind::Ideographic.index()] < spacing.script[Kind::Latin.index()]);
+}
+
+#[test]
+fn full_width_digits_off_the_grid_take_no_side_in_the_script_of_a_line() {
+    let (items, path) = path_of_class(WIDE_DIGIT, &LATIN_BOXES);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [8, 0, 0, 0]);
+    assert!(spacing.script[Kind::Hangul.index()] < spacing.script[Kind::Ideographic.index()]);
+    assert_eq!(
+        spacing.script[Kind::Latin.index()],
+        spacing.script[Kind::Ideographic.index()]
+    );
+}
+
+#[test]
+fn a_full_width_letter_beside_a_regular_neighbour_and_an_irregular_one_is_not_on_the_grid() {
+    let (items, path) = path_of_class(WIDE_LETTER, &[(0, 24), (32, 56), (62, 76), (78, 92)]);
+    let found = placed(&items, &path, &KINDS, HEIGHT);
+    let kinds: Vec<Kind> = found.iter().map(|glyph| glyph.kind).collect();
+    assert_eq!(
+        kinds,
+        vec![Kind::Ideographic, Kind::Latin, Kind::Latin, Kind::Latin]
+    );
 }

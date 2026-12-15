@@ -124,11 +124,11 @@ fn error_rate_by_confidence_threshold() {
 const HEAP_BOUND: isize = 20 << 20;
 const GATE_PROFILES: [&str; 5] = ["clean", "scan", "rot5", "scan150", "rot90"];
 const GATE_CHAR_CEILING: [(&str, f64, f64); 5] = [
-    ("clean", 0.3, 0.3),
-    ("scan", 0.3, 0.3),
-    ("rot5", 0.3, 0.3),
-    ("scan150", 0.3, 0.3),
-    ("rot90", 0.5, 0.5),
+    ("clean", 0.055, 0.040),
+    ("scan", 0.088, 0.065),
+    ("rot5", 0.078, 0.050),
+    ("scan150", 0.18, 0.155),
+    ("rot90", 0.055, 0.040),
 ];
 
 struct Measured {

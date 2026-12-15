@@ -1556,38 +1556,46 @@ const SPACE_GAP: f32 = 0.5;
 const SYNTHETIC_LINES: usize = 6;
 const MARGIN: usize = 60;
 
-fn relaid_page(source: &str) -> (GrayImage, String) {
-    let clean = find_case(source, "clean").load_clean(&pages_dir()).unwrap();
-    let lines = &clean.truth.lines[..SYNTHETIC_LINES];
-    let pitch = lines
+struct Piece<'a> {
+    image: &'a GrayImage,
+    rect: corpus::Rect,
+    drop: f32,
+    em: f32,
+}
+
+fn lay_out(rows: &[Vec<Option<Piece>>]) -> GrayImage {
+    let tallest = rows
         .iter()
-        .map(|line| line.rect.y1 - line.rect.y0)
-        .fold(0.0, f32::max) as usize
-        + MARGIN / 2;
-    let mut page = GrayImage::filled(2600, MARGIN * 2 + pitch * lines.len(), 255);
+        .flatten()
+        .flatten()
+        .map(|piece| piece.em)
+        .fold(0.0, f32::max);
+    let pitch = tallest as usize + MARGIN / 2;
+    let mut page = GrayImage::filled(2600, MARGIN * 2 + pitch * rows.len(), 255);
     let mut gaps = LETTER_GAPS.iter().cycle();
-    for (row, line) in lines.iter().enumerate() {
+    for (row, pieces) in rows.iter().enumerate() {
+        let em = pieces
+            .iter()
+            .flatten()
+            .map(|piece| piece.em)
+            .fold(0.0, f32::max);
         let mut x = MARGIN;
-        let em = line.rect.y1 - line.rect.y0;
         let mut previous_space = true;
-        let mut chars = clean.truth.chars.iter().filter(|c| c.line == row);
-        for (index, ch) in line.text.chars().enumerate() {
-            if ch == ' ' {
+        for piece in pieces {
+            let Some(piece) = piece else {
                 x += (SPACE_GAP * em) as usize;
                 previous_space = true;
                 continue;
-            }
-            let glyph = chars.next().unwrap();
-            assert_eq!(glyph.index, index);
+            };
             if !previous_space {
                 x += (gaps.next().unwrap() * em) as usize;
             }
             previous_space = false;
-            let (x0, x1) = (glyph.rect.x0 as usize, glyph.rect.x1.ceil() as usize);
-            let top = MARGIN + row * pitch + (glyph.rect.y0 - line.rect.y0) as usize;
-            for dy in 0..(glyph.rect.y1.ceil() as usize - glyph.rect.y0 as usize) {
+            let (x0, x1) = (piece.rect.x0 as usize, piece.rect.x1.ceil() as usize);
+            let top = MARGIN + row * pitch + piece.drop as usize;
+            for dy in 0..(piece.rect.y1.ceil() as usize - piece.rect.y0 as usize) {
                 for dx in 0..x1 - x0 {
-                    let level = clean.image.get(x0 + dx, glyph.rect.y0 as usize + dy);
+                    let level = piece.image.get(x0 + dx, piece.rect.y0 as usize + dy);
                     let (px, py) = (x + dx, top + dy);
                     page.set(px, py, page.get(px, py).min(level));
                 }
@@ -1595,12 +1603,75 @@ fn relaid_page(source: &str) -> (GrayImage, String) {
             x += x1 - x0;
         }
     }
+    page
+}
+
+fn relaid_page(source: &str) -> (GrayImage, String) {
+    let clean = find_case(source, "clean").load_clean(&pages_dir()).unwrap();
+    let lines = &clean.truth.lines[..SYNTHETIC_LINES];
+    let rows: Vec<Vec<Option<Piece>>> = lines
+        .iter()
+        .enumerate()
+        .map(|(row, line)| {
+            let mut chars = clean.truth.chars.iter().filter(|c| c.line == row);
+            line.text
+                .chars()
+                .enumerate()
+                .map(|(index, ch)| {
+                    (ch != ' ').then(|| {
+                        let glyph = chars.next().unwrap();
+                        assert_eq!(glyph.index, index);
+                        Piece {
+                            image: &clean.image,
+                            rect: glyph.rect,
+                            drop: glyph.rect.y0 - line.rect.y0,
+                            em: line.rect.y1 - line.rect.y0,
+                        }
+                    })
+                })
+                .collect()
+        })
+        .collect();
     let text: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
-    (page, text.join("\n"))
+    (lay_out(&rows), text.join("\n"))
+}
+
+fn composed_page(sources: &[&str], texts: &[&str]) -> (GrayImage, String) {
+    let cleans: Vec<corpus::Page> = sources
+        .iter()
+        .map(|source| find_case(source, "clean").load_clean(&pages_dir()).unwrap())
+        .collect();
+    let piece_of = |ch: char| {
+        cleans.iter().find_map(|clean| {
+            let glyph = clean.truth.chars.iter().find(|c| {
+                c.ch == ch && clean.truth.lines[c.line].kind != corpus::BlockKind::Title
+            })?;
+            let line = &clean.truth.lines[glyph.line];
+            Some(Piece {
+                image: &clean.image,
+                rect: glyph.rect,
+                drop: glyph.rect.y0 - line.rect.y0,
+                em: line.rect.y1 - line.rect.y0,
+            })
+        })
+    };
+    let rows: Vec<Vec<Option<Piece>>> = texts
+        .iter()
+        .map(|text| {
+            text.chars()
+                .map(|ch| (ch != ' ').then(|| piece_of(ch).unwrap()))
+                .collect()
+        })
+        .collect();
+    (lay_out(&rows), texts.join("\n"))
 }
 
 fn splits_at(source: &str, dpi: u32) -> usize {
     let (image, truth) = relaid_page(source);
+    splits_within_words(&truth, &read_resampled(image, dpi))
+}
+
+fn read_resampled(image: GrayImage, dpi: u32) -> String {
     let page = corpus::Page {
         image,
         truth: Default::default(),
@@ -1619,7 +1690,7 @@ fn splits_at(source: &str, dpi: u32) -> usize {
         ReadOptions::default(),
     )
     .unwrap();
-    splits_within_words(&truth, &lines.to_plain_string())
+    lines.to_plain_string()
 }
 
 #[test]
@@ -1629,4 +1700,31 @@ fn latin_words_stay_whole_at_every_resolution() {
             assert_eq!(splits_at(page, dpi), 0, "{page} at {dpi} dpi");
         }
     }
+}
+
+const JAPANESE_WITH_NUMBERS: [&str; 2] = [
+    "今月の受付は 12,500 円で、前年の 8 回です。",
+    "午前 9:00 から午後 16:30 まで 18,000 円です。",
+];
+
+fn assert_spaces_kept(image: &GrayImage, truth: &str, dpis: [u32; 2]) {
+    for dpi in dpis {
+        let found = spacing_of(truth, &read_resampled(image.clone(), dpi));
+        assert_eq!((found.missing, found.extra), (0, 0), "{dpi} dpi");
+    }
+}
+
+#[test]
+fn spaces_around_numbers_in_japanese_survive_ordinary_scan_resolutions() {
+    let (image, truth) = composed_page(&["ja-schedule"], &JAPANESE_WITH_NUMBERS);
+    assert_spaces_kept(&image, &truth, [200, 300]);
+}
+
+#[test]
+fn a_line_of_short_words_keeps_its_spaces_at_ordinary_scan_resolutions() {
+    let (image, truth) = composed_page(
+        &["en-report"],
+        &["a small boat lay at the edge of the old mill pond"],
+    );
+    assert_spaces_kept(&image, &truth, [200, 300]);
 }

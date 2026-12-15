@@ -430,3 +430,15 @@ fn digits_and_marks_take_no_side_in_the_script_of_a_line() {
     let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [8, 0, 0, 0]);
     assert!(spacing.script[Kind::Latin.index()] > spacing.script[Kind::Hangul.index()]);
 }
+
+#[test]
+fn spaces_do_not_lift_the_letter_gap() {
+    let gaps = [3, 3, 3, 3, 15, 15, 15, 16, 15];
+    let (height, floor) = (27, 4);
+    assert_eq!(letter_gap(&gaps, 0, height, floor), 3);
+}
+
+#[test]
+fn a_line_with_no_small_gap_counts_its_letters_at_a_share_of_the_height() {
+    assert_eq!(letter_gap(&[15, 16, 15], 0, 100, 12), 9);
+}

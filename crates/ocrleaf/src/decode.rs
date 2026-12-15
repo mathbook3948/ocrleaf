@@ -18,6 +18,7 @@ const JUNK: u32 = u32::MAX;
 const MIN_WORD_GAP_PERCENT: i32 = 18;
 const MAX_WORD_GAP_PERCENT: i32 = 90;
 const MIN_LETTER_GAP_PERCENT: i32 = 9;
+const LETTER_GAP_PERCENTILE: usize = 65;
 const FALLBACK_GAP_PERCENT: i32 = 28;
 const MIN_GAPS_FOR_CLUSTERS: usize = 4;
 const MIN_PITCHES: usize = 5;
@@ -303,16 +304,20 @@ fn syllable_pitch(kinds: &[Kind], found: &[Placed]) -> i32 {
 }
 
 fn letter_gap(gaps: &[i32], pitch: i32, height: i32, floor: i32) -> i32 {
+    let least = height * MIN_LETTER_GAP_PERCENT / 100;
+    let widest = gaps.iter().copied().max().unwrap_or(0);
+    let bound = floor.max(widest / 2);
+    let mut letters: Vec<i32> = gaps.iter().copied().filter(|&gap| gap < bound).collect();
+    letters.sort_unstable();
     let typical = if pitch > 0 {
         0
     } else {
-        let mut sorted = gaps.to_vec();
-        sorted.sort_unstable();
-        sorted.get(sorted.len() / 2).copied().unwrap_or(0)
+        letters
+            .get(letters.len() * LETTER_GAP_PERCENTILE / 100)
+            .copied()
+            .unwrap_or(0)
     };
-    typical
-        .clamp(height * MIN_LETTER_GAP_PERCENT / 100, floor)
-        .max(1)
+    typical.clamp(least, floor).max(1)
 }
 
 /// The spacing of a line, from the gaps between the characters of its first reading, with the

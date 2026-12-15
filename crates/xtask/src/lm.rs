@@ -15,6 +15,7 @@ use crate::lm_sources;
 use crate::lm_sources::Lang;
 use crate::lm_tuning;
 use crate::lm_tuning::Material;
+use crate::lm_variants;
 use crate::render;
 use crate::template_fonts;
 
@@ -41,6 +42,14 @@ fn corpora(workspace_root: &Path) -> Result<Corpora, Box<dyn Error>> {
             .or_insert_with(|| (source.lang, Vec::new()))
             .1
             .extend(lines);
+    }
+    let variants = lm_variants::load(workspace_root)?;
+    if let Some((_, lines)) = found.get_mut(&(Lang::Chinese as u8)) {
+        let converted: Vec<String> = lines
+            .iter()
+            .filter_map(|line| lm_variants::traditionalize(line, &variants))
+            .collect();
+        lines.extend(converted);
     }
     Ok(found)
 }

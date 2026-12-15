@@ -33,7 +33,7 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - The table is hashed, stores four bits of cost and four bits of fingerprint per cell, and a pair it does not hold costs the unigram cost of the second token plus a backoff of the first token.
 - The cost of a stored pair is discounted from its count and the backoff of a token is the probability left over by its stored pairs, so that a pair the corpus never showed is not ruled out.
 - The table is built from public statutes and court texts in Korean, Chinese, and Japanese and from public domain books in English, each language weighted to the same mass so that no language drowns the others.
-- Traditional Chinese has no corpus of its own, so its characters that no other language shares fall back to the unigram cost.
+- Traditional Chinese has no corpus of its own, so every Chinese line that holds a character with a traditional variant is counted a second time with its characters replaced by the first traditional variant of a pinned conversion table, and the two copies share the mass of the language.
 - The corpus is read from pinned files with pinned hashes, only counts are kept, and the raw text is never committed.
 - The tuning pages are made from text written fresh for the purpose, in the style of office notices, and no line of any evaluation page is in the language model corpus or the tuning text.
 - The weights of the decoder are chosen on pages of the held-out template fonts laid out from that fresh text, first without the language model for the shape weights and then with it for the model weights, and they live in the bigram file.
@@ -54,4 +54,4 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A page turned a quarter turn loses the cell separation of its table rules, since rules are traced only on the upright page.
 - Fullwidth digits and punctuation cannot be told from their ASCII forms by shape, and the language model only helps when the neighbours settle it.
 - The decoding weights are chosen on fonts that are also in the final templates, so the distances they see are a little closer than those of an unseen font.
-- Traditional Chinese wants a variant table that maps the simplified counts to traditional forms.
+- The conversion takes the first variant of a character, so a character with several traditional forms, such as one that stands for two words, counts for one of them only.

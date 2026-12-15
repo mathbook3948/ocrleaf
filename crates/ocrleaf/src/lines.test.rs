@@ -259,14 +259,14 @@ fn no_components_no_lines() {
 }
 
 fn staircase(levels: u32) -> Vec<Component> {
-    let (step, end) = (376, 376 * levels + 400);
+    let step = 376;
     let mut parts = Vec::new();
     for level in 0..levels {
         let (x, y) = (240 + level * step, 400 + level * 100);
         for row in 0..4 {
             parts.extend(word(x, y + row * 70, 6));
         }
-        parts.push(component(x + step, y, end, y + 44));
+        parts.extend(word(x + step, y, 40));
     }
     parts
 }
@@ -288,4 +288,54 @@ fn a_staircase_that_peels_one_block_per_cut_costs_linear_work() {
     assert_eq!(small_lines, 128 * 5);
     assert_eq!(large_lines, 512 * 5);
     assert!(large <= 5 * small + 10_000, "{large} against {small}");
+}
+
+fn bar(x: u32, y: u32) -> Component {
+    Component {
+        pixels: 6 * 40,
+        edges: 2 * (6 + 40),
+        ..component(x, y, x + 6, y + 40)
+    }
+}
+
+#[test]
+fn a_lone_bar_is_not_a_line_but_a_bar_beside_letters_is() {
+    let alone = build(&[bar(100, 100)], &[]);
+    assert!(alone.is_empty());
+    let mut parts = word(300, 100, 4);
+    parts.push(bar(300 + 4 * 46 + 6, 100));
+    let lines = build(&parts, &[]);
+    assert_eq!(lines.len(), 1);
+}
+
+#[test]
+fn a_row_of_flat_dashes_is_not_a_line() {
+    let dashes: Vec<Component> = (0..20)
+        .map(|index| {
+            let x = 100 + index * 28;
+            Component {
+                pixels: 14 * 2,
+                edges: 2 * (14 + 2),
+                ..component(x, 300, x + 14, 302)
+            }
+        })
+        .collect();
+    assert!(build(&dashes, &[]).is_empty());
+}
+
+#[test]
+fn a_dense_row_of_small_solid_pieces_is_a_line_of_broken_characters() {
+    let specks: Vec<Component> = (0..30)
+        .map(|index| {
+            let x = 100 + index * 14;
+            let y = 300 + (index % 3) * 8;
+            Component {
+                pixels: 12 * 12,
+                edges: 2 * (12 + 12),
+                ..component(x, y, x + 12, y + 12)
+            }
+        })
+        .collect();
+    let lines = build(&specks, &[]);
+    assert_eq!(lines.len(), 1);
 }

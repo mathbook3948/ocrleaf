@@ -9,6 +9,7 @@ fn component() -> Component {
         x1: 40,
         y1: 50,
         pixels: 5,
+        edges: 20,
     }
 }
 

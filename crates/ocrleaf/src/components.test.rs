@@ -123,3 +123,47 @@ fn pixel_counts_add_up_to_the_ink() {
         .count();
     assert_eq!(total as usize, expected);
 }
+
+#[test]
+fn edges_count_every_pixel_side_that_faces_blank() {
+    let block = find(30, 30, |x, y| (5..15).contains(&x) && (5..12).contains(&y));
+    assert_eq!(block[0].edges, 2 * (10 + 7));
+    let ring = find(30, 30, |x, y| {
+        let outer = (5..25).contains(&x) && (5..25).contains(&y);
+        let inner = (8..22).contains(&x) && (8..22).contains(&y);
+        outer && !inner
+    });
+    assert_eq!(ring[0].edges, 4 * 20 + 4 * 14);
+}
+
+#[test]
+fn edges_of_a_shape_a_row_crosses_twice_exceed_its_box_perimeter() {
+    let letter_u = find(30, 30, |x, y| {
+        (5..25).contains(&x) && (5..25).contains(&y) && !((10..20).contains(&x) && y < 20)
+    });
+    assert!(letter_u[0].edges > 2 * (20 + 20));
+}
+
+#[test]
+fn ink_tells_letters_bars_and_marks_apart() {
+    let letter_u = find(60, 60, |x, y| {
+        (10..50).contains(&x) && (10..50).contains(&y) && !((20..40).contains(&x) && y < 40)
+    });
+    assert_eq!(letter_u[0].ink(), Ink::Letter);
+    let bar = find(60, 60, |x, y| {
+        (28..32).contains(&x) && (10..50).contains(&y)
+    });
+    assert_eq!(bar[0].ink(), Ink::Bar);
+    let blob = find(60, 60, |x, y| {
+        (20..40).contains(&x) && (20..40).contains(&y)
+    });
+    assert_eq!(blob[0].ink(), Ink::Mark);
+}
+
+#[test]
+fn pixels_that_touch_only_at_corners_are_dust() {
+    let chain = find(40, 40, |x, y| x == y);
+    assert!(chain[0].is_dust());
+    let stroke = find(40, 40, |x, y| (10..14).contains(&x) && (5..35).contains(&y));
+    assert!(!stroke[0].is_dust());
+}

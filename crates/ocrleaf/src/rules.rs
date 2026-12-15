@@ -32,6 +32,8 @@ const THIN_ASPECT: u32 = 14;
 const SPARSE_LENGTH: u32 = 150;
 const SPARSE_PERCENT: u64 = 12;
 const HUGE_SIDE: u32 = 450;
+const WIRY_LENGTH_PER_STROKE: u64 = 18;
+const WIRY_PERIMETER_PERCENT: u64 = 150;
 const RULE_LENGTH: u32 = 60;
 
 /// The fewest ink pixels a component needs to be more than a speck of dust.
@@ -55,12 +57,20 @@ pub(crate) fn split(components: &[Component], scale: Scale) -> Split {
         let (width, height) = (component.width(), component.height());
         let (long, short) = (width.max(height), width.min(height).max(1));
         let box_area = u64::from(width) * u64::from(height);
-        if u64::from(component.pixels) < min_pixels {
+        if u64::from(component.pixels) < min_pixels || component.is_dust() {
             continue;
         }
         let thin = long >= thin_length && long >= THIN_ASPECT * short;
         let sparse =
             long >= sparse_length && u64::from(component.pixels) * 100 < SPARSE_PERCENT * box_area;
+        let wiry = long >= thin_length
+            && u64::from(long) * u64::from(component.edges)
+                >= 2 * WIRY_LENGTH_PER_STROKE * u64::from(component.pixels)
+            && 100 * u64::from(component.edges)
+                <= WIRY_PERIMETER_PERCENT * 2 * u64::from(width + height);
+        if wiry && !thin && !sparse {
+            continue;
+        }
         if thin || sparse {
             result.line_art.push(*component);
         } else if width < huge || height < huge {

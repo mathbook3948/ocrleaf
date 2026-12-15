@@ -11,6 +11,7 @@ fn sized(width: u32, height: u32, pixels: u32) -> Component {
         x1: 10 + width,
         y1: 10 + height,
         pixels,
+        edges: 4 * (width + height),
     }
 }
 
@@ -118,4 +119,34 @@ fn text_only_pages_have_no_rules() {
     let split = split(&all, scale);
     assert!(find_rules(&bits, &split.text, &split.line_art, Frame::new(0), scale).is_empty());
     assert_eq!(component(0, 0, 1, 1).width(), 1);
+}
+
+#[test]
+fn a_long_wavy_hairline_is_dropped_and_not_counted_as_a_rule() {
+    let scale = scale_300(2480, 3508);
+    let hairline = Component {
+        x0: 10,
+        y0: 10,
+        x1: 130,
+        y1: 120,
+        pixels: 400,
+        edges: 552,
+    };
+    let split = split(&[hairline], scale);
+    assert!(split.text.is_empty());
+    assert!(split.line_art.is_empty());
+}
+
+#[test]
+fn halftone_dust_is_not_text() {
+    let scale = scale_300(2480, 3508);
+    let dust = Component {
+        x0: 10,
+        y0: 10,
+        x1: 40,
+        y1: 40,
+        pixels: 60,
+        edges: 400,
+    };
+    assert!(split(&[dust], scale).text.is_empty());
 }

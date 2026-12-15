@@ -11,6 +11,7 @@ pub(crate) fn turn_component(component: &Component, quarter: u8, scale: Scale) -
         x1,
         y1,
         pixels,
+        edges,
     } = *component;
     let (x0, y0, x1, y1) = match quarter % 4 {
         0 => (x0, y0, x1, y1),
@@ -24,6 +25,7 @@ pub(crate) fn turn_component(component: &Component, quarter: u8, scale: Scale) -
         x1,
         y1,
         pixels,
+        edges,
     }
 }
 

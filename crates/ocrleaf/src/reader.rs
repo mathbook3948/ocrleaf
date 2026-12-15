@@ -100,7 +100,7 @@ impl Default for ReadOptions {
 
 /// An upper bound on the bytes one text component costs through the component, skew, line, and
 /// orientation stages together.
-pub(crate) const COMPONENT_BYTES: usize = 232;
+pub(crate) const COMPONENT_BYTES: usize = 352;
 /// An upper bound on the bytes of the component sweep for each column of the page.
 pub(crate) const SWEEP_COLUMN_BYTES: usize = 96;
 /// An upper bound on the bytes one primitive costs while its window is decoded.

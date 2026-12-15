@@ -4,6 +4,10 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- Maps, logos, charts, halftone, and other drawings are no longer read as lines of text such as `■`, `\`, and `l`, while short labels, single characters, list bullets, and table digits are still read.
+
 ## 0.1.1
 
 ### Changed

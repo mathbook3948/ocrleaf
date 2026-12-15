@@ -121,6 +121,18 @@ fn error_rate_by_confidence_threshold() {
     }
 }
 
+#[test]
+#[ignore = "prints the error rate of the tuning pages with the language model, run by hand"]
+fn tuning_error_rates() {
+    let pages = tuning_pages();
+    for profile in ["clean", "scan", "rot90"] {
+        println!(
+            "tuning {profile} cer {:.4}",
+            mean_cer_at(&pages, profile, &Options::default())
+        );
+    }
+}
+
 const HEAP_BOUND: isize = 20 << 20;
 const GATE_PROFILES: [&str; 5] = ["clean", "scan", "rot5", "scan150", "rot90"];
 const GATE_CHAR_CEILING: [(&str, f64, f64); 5] = [
@@ -860,13 +872,13 @@ fn the_heap_never_passes_the_memory_limit_whether_the_page_is_read_or_refused() 
 
 #[test]
 fn the_widest_page_with_one_dense_line_is_read_within_the_default_limits() {
-    let image = dense_stripe_page(65_535, 610, 20, 2, 1);
+    let image = dense_stripe_page(65_535, 610, 10, 3, 1);
     let (outcome, heap) = heap_within(&image, 300, &Options::default());
     let text = outcome.unwrap();
     println!("widest page heap {heap} lines {}", text.lines.len());
     assert!(heap <= HEAP_BOUND, "{heap}");
     assert_eq!(text.lines.len(), 1);
-    assert!(text.lines[0].text.chars().count() > 10_000);
+    assert!(text.lines[0].text.chars().count() > 8_000);
 }
 
 fn assert_heap(all: &[Measured]) {

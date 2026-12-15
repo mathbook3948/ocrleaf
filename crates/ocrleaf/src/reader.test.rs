@@ -1219,8 +1219,11 @@ fn noisy_lines_above_the_text_do_not_starve_the_lines_below() {
     }
     for band in 0..bands {
         for y in 0..32 {
-            for x in (100..image.width - 100).filter(|x| x % 4 < 2) {
-                moved.set(x, 20 + band * pitch + y, 0);
+            for x in 100..image.width - 100 {
+                let column = x % 14;
+                if column < 10 && (!(3..=28).contains(&y) || !(3..=6).contains(&column)) {
+                    moved.set(x, 20 + band * pitch + y, 0);
+                }
             }
         }
     }
@@ -1268,7 +1271,7 @@ fn a_component_costs_less_than_the_bytes_charged_for_it() {
 
 #[test]
 fn the_widest_page_with_one_dense_stripe_line_stays_within_the_heap_bound() {
-    let image = crate::testkit::dense_stripe_page(65_535, 610, 20, 2, 1);
+    let image = crate::testkit::dense_stripe_page(65_535, 610, 10, 3, 1);
     let lines = survives(&image).lines;
     println!(
         "widest page lines {} longest {}",
@@ -1280,7 +1283,7 @@ fn the_widest_page_with_one_dense_stripe_line_stays_within_the_heap_bound() {
             .unwrap_or(0)
     );
     assert!(!lines.is_empty());
-    assert!(lines.iter().any(|line| line.text.chars().count() > 10_000));
+    assert!(lines.iter().any(|line| line.text.chars().count() > 8_000));
 }
 
 struct Lines {

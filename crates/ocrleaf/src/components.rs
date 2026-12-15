@@ -26,20 +26,19 @@ pub(crate) enum Ink {
     /// A shape with a hole or a dent that a straight line across it would cross twice, which a
     /// letter has and a plain stroke or blob does not.
     Letter,
-    /// A plain stroke as thick as a stroke of a letter is for its length, such as an l, a dash,
-    /// or a slash.
+    /// A plain stroke, as thin for its length as a stroke of a letter is, such as an l, a
+    /// dash, a slash, or a cross.
     Bar,
-    /// A plain shape that no letter has: a dot or a solid mark, or a stroke much thinner than
-    /// any stroke of a letter, such as a contour line.
+    /// A solid dot or blob that no stroke of a letter is as thick as, or a long thin wire that
+    /// bends, such as a contour line.
     Mark,
 }
 
 const PLAIN_PERIMETER_PERCENT: u64 = 115;
-const DUST_STROKE_PERCENT: u64 = 80;
 const SOLID_PERIMETER_PERCENT: u64 = 130;
+const DUST_STROKE_PERCENT: u64 = 80;
 const SOLID_STROKE_PERCENT: u64 = 20;
-const BAR_STROKE_PERCENT: u64 = 3;
-const MARK_STROKE_PERCENT: u64 = 25;
+const COMPACT_ASPECT_PERCENT: u64 = 150;
 const WIRE_STROKE_PERCENT: u64 = 8;
 const WIRE_ASPECT: u64 = 22;
 
@@ -69,10 +68,11 @@ impl Component {
                 && long >= WIRE_ASPECT * width.min(height).max(1) / 10;
             return if wire { Ink::Mark } else { Ink::Letter };
         }
-        if (BAR_STROKE_PERCENT..MARK_STROKE_PERCENT).contains(&stroke_percent) {
-            Ink::Bar
-        } else {
+        let compact = 100 * long <= COMPACT_ASPECT_PERCENT * width.min(height).max(1);
+        if stroke_percent >= SOLID_STROKE_PERCENT && compact {
             Ink::Mark
+        } else {
+            Ink::Bar
         }
     }
 

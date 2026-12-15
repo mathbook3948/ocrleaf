@@ -10,7 +10,7 @@ fn word(x: u32, y: u32, glyphs: u32) -> Vec<Component> {
 }
 
 fn build(parts: &[Component], rules: &[Rule]) -> Vec<Line> {
-    build_lines(parts, rules, Frame::new(0), scale_300(2480, 3508))
+    build_lines(parts, &[], rules, Frame::new(0), scale_300(2480, 3508))
 }
 
 fn horizontal_extent(lines: &[Line]) -> Vec<(u32, u32)> {
@@ -222,7 +222,7 @@ fn bounds_are_scaled_back_to_input_pixels() {
         ..scale_300(2480, 3508)
     };
     let parts = word(240, 400, 6);
-    let lines = build_lines(&parts, &[], Frame::new(0), scale);
+    let lines = build_lines(&parts, &[], &[], Frame::new(0), scale);
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0].bounds.x0.round(), 120.0);
     assert_eq!(lines[0].bounds.y0.round(), 200.0);
@@ -246,7 +246,7 @@ fn a_tilted_line_is_boxed_by_its_turned_back_corners() {
             )
         })
         .collect();
-    let lines = build_lines(&parts, &[], Frame::new(10_000), scale_300(2480, 3508));
+    let lines = build_lines(&parts, &[], &[], Frame::new(10_000), scale_300(2480, 3508));
     assert_eq!(lines.len(), 1);
     let line = lines[0];
     assert!((line.frame_box.height() - 44.0).abs() < 8.0);
@@ -298,14 +298,53 @@ fn bar(x: u32, y: u32) -> Component {
     }
 }
 
+fn wire(x: u32, y: u32) -> Component {
+    Component {
+        pixels: 3 * 90,
+        edges: 2 * (3 + 90),
+        ..component(x, y, x + 3, y + 90)
+    }
+}
+
+fn build_among(parts: &[Component], drawing: &[Component]) -> Vec<Line> {
+    build_lines(parts, drawing, &[], Frame::new(0), scale_300(2480, 3508))
+}
+
 #[test]
-fn a_lone_bar_is_not_a_line_but_a_bar_beside_letters_is() {
-    let alone = build(&[bar(100, 100)], &[]);
-    assert!(alone.is_empty());
+fn a_lone_bar_is_a_line() {
+    assert_eq!(build(&[bar(100, 100)], &[]).len(), 1);
+}
+
+#[test]
+fn a_bar_among_wires_and_no_letters_is_not_a_line() {
+    let wires: Vec<Component> = (0..4).map(|k| wire(140 + 40 * k, 100)).collect();
+    assert!(build_among(&[bar(100, 100)], &wires).is_empty());
+    assert_eq!(build_among(&[bar(100, 100)], &wires[..1]).len(), 1);
+}
+
+#[test]
+fn letters_beside_a_bar_outweigh_the_wires_around_it() {
+    let wires: Vec<Component> = (0..3).map(|k| wire(900 + 40 * k, 100)).collect();
     let mut parts = word(300, 100, 4);
     parts.push(bar(300 + 4 * 46 + 6, 100));
-    let lines = build(&parts, &[]);
+    let lines = build_among(&parts, &wires);
     assert_eq!(lines.len(), 1);
+}
+
+#[test]
+fn a_solid_mark_is_not_a_line_and_a_bar_with_a_dot_is() {
+    let square = Component {
+        pixels: 40 * 40,
+        edges: 4 * 40,
+        ..component(100, 100, 140, 140)
+    };
+    assert!(build(&[square], &[]).is_empty());
+    let dot = Component {
+        pixels: 6 * 6,
+        edges: 4 * 6,
+        ..component(100, 90, 106, 96)
+    };
+    assert!(build(&[bar(100, 100), dot], &[]).is_empty());
 }
 
 #[test]
@@ -324,7 +363,7 @@ fn a_row_of_flat_dashes_is_not_a_line() {
 }
 
 #[test]
-fn a_dense_row_of_small_solid_pieces_is_a_line_of_broken_characters() {
+fn a_row_of_small_solid_pieces_is_not_a_line() {
     let specks: Vec<Component> = (0..30)
         .map(|index| {
             let x = 100 + index * 14;
@@ -336,6 +375,5 @@ fn a_dense_row_of_small_solid_pieces_is_a_line_of_broken_characters() {
             }
         })
         .collect();
-    let lines = build(&specks, &[]);
-    assert_eq!(lines.len(), 1);
+    assert!(build(&specks, &[]).is_empty());
 }

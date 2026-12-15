@@ -19,14 +19,7 @@ const BAND_TOLERANCE_PERCENT: f32 = 20.0;
 const RULE_REACH: f32 = 3.0;
 const COMPACT_GAP_PERCENT: f32 = 25.0;
 const COMPACT_SIDE_PERCENT: f32 = 150.0;
-const MAX_BARS: u32 = 6;
-const DENSE_PIECES: u32 = 12;
-const BLOB_ASPECT: u32 = 3;
-const BAR_REACH_PERCENT: f32 = 300.0;
-const BAR_HEIGHT_MIN_PERCENT: f32 = 50.0;
-const BAR_HEIGHT_MAX_PERCENT: f32 = 160.0;
-const BAR_WIDTH_PERCENT: f32 = 250.0;
-const BAR_HEIGHT_PERCENT: f32 = 160.0;
+const NEIGHBOUR_REACH_PERCENT: f32 = 700.0;
 const MAX_CUT_DEPTH: u32 = 32;
 const RULE_SLACK: f32 = 0.25;
 const GUTTER_PERCENT: f32 = 50.0;
@@ -49,7 +42,6 @@ struct Mass {
     letters: u32,
     bars: u32,
     marks: u32,
-    blobs: u32,
 }
 
 impl Mass {
@@ -63,11 +55,11 @@ impl Mass {
             Ink::Bar => mass.bars = 1,
             Ink::Mark => mass.marks = 1,
         }
-        let (width, height) = (component.width(), component.height());
-        if mass.letters == 0 && width.max(height) <= BLOB_ASPECT * width.min(height).max(1) {
-            mass.blobs = 1;
-        }
         mass
+    }
+
+    fn reads_as_glyphs(&self) -> bool {
+        self.letters > 0 || self.bars > self.marks
     }
 
     fn add(&mut self, other: &Self) {
@@ -75,8 +67,13 @@ impl Mass {
         self.letters += other.letters;
         self.bars += other.bars;
         self.marks += other.marks;
-        self.blobs += other.blobs;
     }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Neighbours {
+    glyphs: i64,
+    junk: i64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -511,72 +508,52 @@ pub(crate) fn to_input_bounds(frame_box: &FloatBox, frame: Frame, scale: Scale) 
     })
 }
 
-fn is_bar_character(mass: &Mass, frame_box: &FloatBox, typical: f32) -> bool {
-    let width = frame_box.x1 - frame_box.x0;
-    mass.bars > 0
-        && mass.marks <= MAX_BARS
-        && mass.bars <= MAX_BARS
-        && width <= typical * BAR_WIDTH_PERCENT / 100.0
-        && frame_box.height() <= typical * BAR_HEIGHT_PERCENT / 100.0
-}
-
-fn is_dense_row(mass: &Mass, frame_box: &FloatBox, typical: f32) -> bool {
-    mass.blobs >= DENSE_PIECES && frame_box.height() >= typical * MIN_LINE_HEIGHT_PERCENT / 100.0
-}
-
-fn text_groups(groups: Vec<Fragment>, typical: f32) -> Vec<Fragment> {
-    let cell_size = typical * BAR_REACH_PERCENT / 100.0;
-    let cell = |value: f32| (value / cell_size).floor() as i32;
-    let mut anchors: BTreeMap<(i32, i32), Vec<FloatBox>> = BTreeMap::new();
-    let mut kept: Vec<Fragment> = Vec::with_capacity(groups.len());
-    let mut bars: Vec<Fragment> = Vec::new();
-    for group in groups {
+fn text_groups(groups: Vec<Fragment>, drawing: &[FloatBox], typical: f32) -> Vec<Fragment> {
+    let cell_size = typical * NEIGHBOUR_REACH_PERCENT / 100.0;
+    let cell = |b: &FloatBox| {
+        (
+            ((b.x0 + b.x1) / 2.0 / cell_size).floor() as i32,
+            ((b.y0 + b.y1) / 2.0 / cell_size).floor() as i32,
+        )
+    };
+    let mut tally: BTreeMap<(i32, i32), Neighbours> = BTreeMap::new();
+    for group in &groups {
         work::add(1);
-        if group.mass.letters > 0 || is_dense_row(&group.mass, &group.frame_box, typical) {
-            let b = group.frame_box;
-            for x in cell(b.x0)..=cell(b.x1) {
-                for y in cell(b.y0)..=cell(b.y1) {
-                    anchors.entry((x, y)).or_default().push(b);
+        let entry = tally.entry(cell(&group.frame_box)).or_default();
+        if group.mass.letters > 0 {
+            entry.glyphs += 1;
+        } else if !group.mass.reads_as_glyphs() {
+            entry.junk += 1;
+        }
+    }
+    for b in drawing {
+        work::add(1);
+        tally.entry(cell(b)).or_default().junk += 1;
+    }
+    groups
+        .into_iter()
+        .filter(|group| {
+            work::add(1);
+            if group.mass.letters > 0 {
+                return true;
+            }
+            let tall = group.frame_box.height() >= typical * MIN_LINE_HEIGHT_PERCENT / 100.0;
+            if !group.mass.reads_as_glyphs() || !tall {
+                return false;
+            }
+            let (cx, cy) = cell(&group.frame_box);
+            let mut around = Neighbours::default();
+            for x in cx - 1..=cx + 1 {
+                for y in cy - 1..=cy + 1 {
+                    if let Some(found) = tally.get(&(x, y)) {
+                        around.glyphs += found.glyphs;
+                        around.junk += found.junk;
+                    }
                 }
             }
-            kept.push(group);
-        } else if is_bar_character(&group.mass, &group.frame_box, typical) {
-            bars.push(group);
-        }
-    }
-    for bar in bars {
-        work::add(1);
-        let b = bar.frame_box;
-        let accompanied = (cell(b.x0 - cell_size)..=cell(b.x1 + cell_size)).any(|x| {
-            (cell(b.y0 - cell_size)..=cell(b.y1 + cell_size)).any(|y| {
-                anchors.get(&(x, y)).is_some_and(|list| {
-                    list.iter().any(|anchor| {
-                        work::add(1);
-                        accompanies(&b, anchor)
-                    })
-                })
-            })
-        });
-        if accompanied {
-            kept.push(bar);
-        }
-    }
-    kept
-}
-
-fn accompanies(bar: &FloatBox, anchor: &FloatBox) -> bool {
-    let (bar_height, height) = (bar.height(), anchor.height());
-    let bar_width = bar.x1 - bar.x0;
-    let reach = height * BAR_REACH_PERCENT / 100.0;
-    let gap_x = (bar.x0 - anchor.x1).max(anchor.x0 - bar.x1).max(0.0);
-    let gap_y = (bar.y0 - anchor.y1).max(anchor.y0 - bar.y1).max(0.0);
-    let middle = (bar.y0 + bar.y1) / 2.0;
-    let in_row = middle >= anchor.y0 && middle <= anchor.y1 && gap_x <= reach;
-    let in_column = gap_x == 0.0 && gap_y <= reach;
-    let as_tall = bar_height >= height * BAR_HEIGHT_MIN_PERCENT / 100.0
-        && bar_height <= height * BAR_HEIGHT_MAX_PERCENT / 100.0;
-    let dash = in_row && bar_width >= 3.0 * bar_height && bar_height <= height;
-    (in_row || in_column) && (as_tall || dash)
+            around.junk <= around.glyphs + 1
+        })
+        .collect()
 }
 
 /// Groups the text components into lines and orders them for reading.
@@ -589,6 +566,7 @@ fn accompanies(bar: &FloatBox, anchor: &FloatBox) -> bool {
 /// bands from top to bottom.
 pub(crate) fn build_lines(
     text: &[Component],
+    drawing: &[Component],
     rules: &[Rule],
     frame: Frame,
     scale: Scale,
@@ -629,7 +607,11 @@ pub(crate) fn build_lines(
                         || width >= typical * MIN_WIDE_LINE_PERCENT / 100.0)
             })
             .collect();
-    let fragments = text_groups(fragments, typical);
+    let drawing_boxes: Vec<FloatBox> = frame_boxes(drawing, frame)
+        .into_iter()
+        .map(|(b, _)| b)
+        .collect();
+    let fragments = text_groups(fragments, &drawing_boxes, typical);
     reading_order(&fragments, &index, typical)
         .into_iter()
         .map(|position| {

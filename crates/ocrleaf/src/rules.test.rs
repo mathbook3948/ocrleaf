@@ -135,6 +135,7 @@ fn a_long_wavy_hairline_is_dropped_and_not_counted_as_a_rule() {
     let split = split(&[hairline], scale);
     assert!(split.text.is_empty());
     assert!(split.line_art.is_empty());
+    assert_eq!(split.drawing, vec![hairline]);
 }
 
 #[test]
@@ -148,5 +149,24 @@ fn halftone_dust_is_not_text() {
         pixels: 60,
         edges: 400,
     };
-    assert!(split(&[dust], scale).text.is_empty());
+    let split = split(&[dust], scale);
+    assert!(split.text.is_empty());
+    assert!(split.drawing.is_empty());
+}
+
+#[test]
+fn a_speck_is_neither_text_nor_drawing() {
+    let scale = scale_300(2480, 3508);
+    let speck = sized(2, 2, 3);
+    let split = split(&[speck], scale);
+    assert_eq!(split, Split::default());
+}
+
+#[test]
+fn a_box_around_a_word_is_line_art_and_not_a_glyph() {
+    let scale = scale_300(2480, 3508);
+    let frame = sized(285, 49, 1968);
+    let split = split(&[frame], scale);
+    assert_eq!(split.line_art, vec![frame]);
+    assert!(split.text.is_empty());
 }

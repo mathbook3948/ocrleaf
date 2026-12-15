@@ -11,6 +11,9 @@ pub(crate) struct Split {
     pub(crate) text: Vec<Component>,
     /// Long thin or sparse components, such as underlines, table borders, and whole table grids.
     pub(crate) line_art: Vec<Component>,
+    /// Long thin wires, such as roads and contour lines, which no later stage reads but which tell
+    /// that the ink around them is a drawing.
+    pub(crate) drawing: Vec<Component>,
 }
 
 /// One straight rule in the deskewed frame, in normalized pixels.
@@ -30,10 +33,10 @@ const MIN_PIXELS_AT_TARGET_SQUARED: u64 = 4;
 const THIN_LENGTH: u32 = 100;
 const THIN_ASPECT: u32 = 14;
 const SPARSE_LENGTH: u32 = 150;
-const SPARSE_PERCENT: u64 = 12;
+const SPARSE_PERCENT: u64 = 20;
 const HUGE_SIDE: u32 = 450;
 const WIRY_LENGTH_PER_STROKE: u64 = 18;
-const WIRY_PERIMETER_PERCENT: u64 = 150;
+const WIRY_PERIMETER_PERCENT: u64 = 180;
 const RULE_LENGTH: u32 = 60;
 
 /// The fewest ink pixels a component needs to be more than a speck of dust.
@@ -69,6 +72,7 @@ pub(crate) fn split(components: &[Component], scale: Scale) -> Split {
             && 100 * u64::from(component.edges)
                 <= WIRY_PERIMETER_PERCENT * 2 * u64::from(width + height);
         if wiry && !thin && !sparse {
+            result.drawing.push(*component);
             continue;
         }
         if thin || sparse {

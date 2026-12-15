@@ -161,6 +161,23 @@ fn ink_tells_letters_bars_and_marks_apart() {
 }
 
 #[test]
+fn a_diamond_is_a_mark_and_a_cross_or_a_thick_stem_is_a_bar() {
+    let diamond = find(60, 60, |x, y| {
+        (x as i32 - 30).abs() + (y as i32 - 30).abs() <= 14
+    });
+    assert_eq!(diamond[0].ink(), Ink::Mark);
+    let cross = find(60, 60, |x, y| {
+        ((28..32).contains(&x) && (10..50).contains(&y))
+            || ((28..32).contains(&y) && (10..50).contains(&x))
+    });
+    assert_eq!(cross[0].ink(), Ink::Bar);
+    let stem = find(60, 60, |x, y| {
+        (26..33).contains(&x) && (20..34).contains(&y)
+    });
+    assert_eq!(stem[0].ink(), Ink::Bar);
+}
+
+#[test]
 fn pixels_that_touch_only_at_corners_are_dust() {
     let chain = find(40, 40, |x, y| x == y);
     assert!(chain[0].is_dust());

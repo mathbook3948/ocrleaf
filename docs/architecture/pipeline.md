@@ -14,12 +14,13 @@ A page is read in stages that each hold less than the whole page in memory and d
 - The threshold is also capped at the local mean minus one deviation, so that the ink edge stays near the middle of the gray ramp and strokes do not grow a halo.
 - Binarization uses integer arithmetic only, so the same input gives the same bits on every platform.
 - The binarized page is packed 1-bit rows of 64-bit words, where a set bit is ink.
-- Components are found from runs in one pass over the rows with 8-connectivity, and each component keeps only its box and pixel count.
+- Components are found from runs in one pass over the rows with 8-connectivity, and each component keeps only its box, its pixel count, and its count of ink edges.
 - A component label lives only while its component touches the previous row and is then reused, so memory follows the page width, specks are dropped when they close, and the extraction keeps only the largest components when a page has more than a cap, and the page reader keeps the largest components that its component limit and the memory left allow and fails a page only when not even that fits the memory limit.
-- Specks are dropped, and long thin or sparse components, such as underlines, borders, and whole table grids, are split out as line art and never read as text.
+- Specks are dropped, and long thin or sparse components, such as underlines, borders, boxes around a word, and whole table grids, are split out as line art and never read as text.
 - Each component is judged by scale-free ratios of its pixels, its box, and its count of ink edges, so a letter, a bar, a solid mark, and a thin wire are told apart at any resolution.
-- Components whose pixels meet only at corners, as in halftone, and long thin wires that are not rules, such as roads and contours, are dropped before grouping and are never counted as rules.
-- A group is text only if it holds a letter, a dense row of small solid pieces as tall as a line, or a few bars beside a letter group.
+- Components whose pixels meet only at corners, as in halftone, are dropped, and long thin wires that are not rules, such as roads and contours, are never grouped or counted as rules and are kept as drawing.
+- A group that holds a letter is text, and a group without one is text when its strokes outnumber its marks, it is as tall as a line, and the marks and drawing within seven line heights of it do not outnumber the letter groups there by more than one.
+- A lone stroke or glyph without a hole is read wherever no drawing crowds it, so a Chinese character, a Hangul syllable, or a word of l and i reads as it does on a plain page.
 - Skew is voted by letters alone when the page has enough of them.
 - Rules are found inside line art in the deskewed frame by counting ink along rows and columns without the ink of the text inside, and each candidate is traced on the packed page for its true extent.
 - Skew is the projection profile method: the bottom centers of glyph-sized components are projected for each candidate angle, and the sharpest profile wins, searched within 45 degrees.

@@ -4,6 +4,8 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ## Unreleased
 
+## 0.1.1
+
 ### Changed
 
 - A glyph is cropped without the small pieces of its neighbours that reach into its box, such as the hook of an f over the next letter, so Latin letters next to f, r and the like are no longer read as accented letters or as ideographs.

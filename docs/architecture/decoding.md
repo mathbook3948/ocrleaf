@@ -11,6 +11,8 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A line is cut in its deskewed frame, by looking up the page through the frame and never by turning pixels.
 - The columns of a line that hold ink form runs, which joins every part that overlaps another horizontally, such as the pieces of a Hangul syllable and the dot of an i, and runs of ink too small to be a glyph are dropped.
 - A run wider than a fraction of the line height is cut again at the valleys of its vertical projection, and a cut is accepted only when the valley is deeper than a fraction of the lower of the two peaks beside it, with a stricter fraction for runs narrower than a character.
+- A run wider than the widest edge is always cut at the lowest point of its projection, since no edge could read it, and in a line where fewer than a tenth of the pieces are broad, which is a line of narrow letters, a run wider than 60 percent of the line height is cut too, so that touching letters get a cut for the lattice to use or join again.
+- A piece that only such a cut made is flagged, and a line read without joins keeps the flagged piece with the one before it, so that a line that skips the lattice never reads half a letter.
 - The pieces are primitive segments, and the nodes of the lattice are the cut positions between them.
 - An edge is a run of one to five consecutive primitives that is not wider than a character and holds no gap wider than a stroke gap, and every single primitive is an edge, so every line has a path.
 - Every edge is recognized by cropping its ink in the deskewed frame with the vertical extent of its primitives.
@@ -20,6 +22,9 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A line that the page budget cannot cover is read by shape alone, one primitive at a time in chunks with the context of its chunk, so that every line with ink yields text and no page is cut short.
 - An edge either holds one of its best candidates, which costs its distance and the penalty of the line context, or it is noise, which costs the rejection threshold for every primitive it spans, so that a run of unreadable primitives never beats the characters inside it.
 - A candidate whose distance is above the rejection threshold is never taken.
+- A line read by shape alone and the orientation of a page accept a glyph by a fixed distance, which does not move with the weight of the beam search.
+- A candidate adds a cost for every primitive its edge holds beyond the first, unless it is a Hangul syllable, since the sum of the distances of several correct letters grows with their number and would otherwise lose to one wrong glyph over all of them.
+- A candidate adds a cost for the script of its class, from how many characters of each of three kinds the first path of its line holds, where a line of fewer than three characters gets none, so that a line of Latin text does not read a pair of letters as a Han character.
 - The geometry of an edge adds a fixed cost per edge, a cost for each inner gap by its squared size over the squared line height, and a cost for being wider than a character.
 - A first path through the lattice by shape alone gives the line context, which is the em and baseline estimated from the glyphs of that path, and the gaps from which the word gap is found.
 - The final reading is a beam search over the lattice whose states are the last character, so that the language model sees the pair it scores.

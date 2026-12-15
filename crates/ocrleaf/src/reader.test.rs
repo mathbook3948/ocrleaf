@@ -70,6 +70,8 @@ fn one_page_by_hand() {
             wide: v[4],
             space_gain: v[5],
             junk: v[6],
+            join: v[7],
+            script: v[8],
         };
     }
     let case = find_case(&page, &profile);
@@ -995,7 +997,7 @@ fn seeded_byte_flips_of_the_bigram_file_never_panic() {
 fn the_extremes_of_every_decoder_weight_run_without_overflow() {
     let image = small_page();
     let extremes = [0, crate::bigram_file::MAX_WEIGHT];
-    for slot in 0..7 {
+    for slot in 0..9 {
         for value in extremes {
             let mut reader = Engine::new().unwrap();
             let mut fields = reader.params.fields();
@@ -1008,6 +1010,8 @@ fn the_extremes_of_every_decoder_weight_run_without_overflow() {
                 wide: fields[4],
                 space_gain: fields[5],
                 junk: fields[6],
+                join: fields[7],
+                script: fields[8],
             };
             read_turned(&mut reader, &image);
         }
@@ -1409,4 +1413,41 @@ fn a_page_with_more_primitives_than_the_budget_loses_no_line() {
         .filter(|text| text.is_empty())
         .count();
     assert_eq!(empty, 0);
+}
+
+#[test]
+#[ignore = "prints how many edges each primitive of a line has, run by hand"]
+fn edges_per_primitive_by_page() {
+    let mut reader = Engine::new().unwrap();
+    for page in tuning_pages() {
+        for profile in ["clean", "scan150"] {
+            let case = find_case(page, profile);
+            let (image, _) = image_of(&case);
+            let spec = PageSpec {
+                width: image.width,
+                height: image.height,
+                dpi: dpi_of(&case),
+            };
+            let (bits, scale) =
+                pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
+            let split = pipeline::find_components(&bits, scale);
+            let (_, layout) = reader.choose_orientation(&bits, &split, scale);
+            let frame = layout_frame(&layout);
+            let mut ratios = Vec::new();
+            for line in &layout.lines {
+                let segmented = lattice::segment(&bits, frame, &line.frame_box, scale);
+                let count = segmented.primitives.len();
+                if count > 0 {
+                    ratios.push(lattice::edges(&segmented, true).len() as f64 / count as f64);
+                }
+            }
+            ratios.sort_by(f64::total_cmp);
+            println!(
+                "{page:16} {profile:8} median {:.2} p90 {:.2} max {:.2}",
+                ratios[ratios.len() / 2],
+                ratios[ratios.len() * 9 / 10],
+                ratios[ratios.len() - 1]
+            );
+        }
+    }
 }

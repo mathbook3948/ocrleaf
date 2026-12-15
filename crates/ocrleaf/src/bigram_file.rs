@@ -1,7 +1,7 @@
 /// The bytes that open a bigram file.
-pub const MAGIC: [u8; 8] = *b"OCRLBGM\x01";
+pub const MAGIC: [u8; 8] = *b"OCRLBGM\x03";
 /// The length of the fixed header.
-pub const HEADER_LEN: usize = 52;
+pub const HEADER_LEN: usize = 60;
 /// The most classes a bigram file may hold, which matches the template file.
 pub const MAX_CLASSES: usize = 0x11_0000;
 /// The fewest cells a table may hold, as a power of two.
@@ -44,6 +44,11 @@ pub struct DecodeParams {
     pub space_gain: u32,
     /// The cost of an edge that stands for noise instead of a character.
     pub junk: u32,
+    /// The cost of every primitive an edge holds beyond its first, which settles between one
+    /// edge over several pieces and one edge for each piece.
+    pub join: u32,
+    /// The cost of one bit of how unlikely the script of a character is in its line.
+    pub script: u32,
 }
 
 impl Default for DecodeParams {
@@ -56,6 +61,8 @@ impl Default for DecodeParams {
             wide: 400,
             space_gain: 64,
             junk: 0,
+            join: 0,
+            script: 0,
         }
     }
 }
@@ -65,7 +72,7 @@ impl DecodeParams {
         self.fields().iter().all(|&field| field <= MAX_WEIGHT)
     }
 
-    pub(crate) fn fields(&self) -> [u32; 7] {
+    pub(crate) fn fields(&self) -> [u32; 9] {
         [
             self.lambda,
             self.reject,
@@ -74,6 +81,8 @@ impl DecodeParams {
             self.wide,
             self.space_gain,
             self.junk,
+            self.join,
+            self.script,
         ]
     }
 }
@@ -137,6 +146,8 @@ impl<'a> Bigrams<'a> {
             wide: field(8),
             space_gain: field(9),
             junk: field(10),
+            join: field(11),
+            script: field(12),
         };
         if !(MIN_TABLE_BITS..=MAX_TABLE_BITS).contains(&bits)
             || !(1..=MAX_COST).contains(&step)

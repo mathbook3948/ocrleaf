@@ -16,7 +16,6 @@ use crate::error::StageError;
 use crate::input::PageSpec;
 use crate::input::Scale;
 use crate::lattice;
-use crate::lattice::Edge;
 use crate::lines;
 use crate::lines::Line;
 use crate::pipeline;
@@ -42,6 +41,7 @@ const MAX_PAGE_PRIMITIVES: usize = 4 * MAX_PAGE_EDGES;
 const LINE_EDGES_PER_PRIMITIVE: usize = 4;
 pub(crate) const WINDOW: usize = 512;
 const OVERLAP: usize = 64;
+const GLYPH_REJECT: i64 = 7000;
 const ORIENTATION_LINES: usize = 6;
 const ORIENTATION_GLYPHS: usize = 5;
 const ORIENTATION_KEEP_PERCENT: u64 = 90;
@@ -454,17 +454,12 @@ impl<'a> Engine<'a> {
             ),
             space_gain: self.params.space_gain,
             lambda: self.params.lambda,
+            script_weight: self.params.script,
         };
         let mut words = Vec::new();
         let mut previous = None;
-        for (chunk, primitives) in segmented.primitives.chunks(WINDOW).enumerate() {
-            let edges: Vec<Edge> = primitives
-                .iter()
-                .enumerate()
-                .map(|(index, primitive)| {
-                    lattice::primitive_edge(chunk * WINDOW + index, primitive)
-                })
-                .collect();
+        let natural = lattice::natural_edges(segmented);
+        for edges in natural.chunks(WINDOW) {
             let found: Vec<Option<Recognition>> = edges
                 .iter()
                 .map(|edge| self.recognizer.recognize(bits, frame, edge.region()))
@@ -475,7 +470,7 @@ impl<'a> Engine<'a> {
                 .copied()
                 .filter(|recognition| {
                     recognition.len > 0
-                        && weights.distance(recognition.shortlist[0].distance) <= weights.reject()
+                        && weights.distance(recognition.shortlist[0].distance) <= GLYPH_REJECT
                 })
                 .collect();
             let context = self.recognizer.calibrate(&accepted);
@@ -486,7 +481,7 @@ impl<'a> Engine<'a> {
                 };
                 let ranked = self.recognizer.rank(recognition, context.as_ref());
                 let best = ranked.items[0];
-                if ranked.len > 0 && weights.distance(best.distance) <= weights.reject() {
+                if ranked.len > 0 && weights.distance(best.distance) <= GLYPH_REJECT {
                     reading.chars.push((best.class, *edge));
                     reading.distances.push(best.distance);
                 }
@@ -508,6 +503,7 @@ impl<'a> Engine<'a> {
             spacing,
             space_gain: self.params.space_gain,
             lambda: self.params.lambda,
+            script_weight: self.params.script,
         }
     }
 
@@ -560,7 +556,7 @@ impl<'a> Engine<'a> {
     ) -> (Reading, Spacing) {
         let weights = self.weights(segmented.height);
         let nodes = segmented.primitives.len();
-        let path = decode::first_pass(&weights, scored, nodes);
+        let path = decode::first_pass(&weights, &self.kinds, scored, nodes);
         let context = decode::context_of(&self.recognizer, scored, &path);
         for item in scored.iter_mut() {
             item.ranked = item
@@ -582,7 +578,7 @@ impl<'a> Engine<'a> {
             return u64::MAX;
         }
         let stride = lines.len().div_ceil(ORIENTATION_LINES);
-        let reject = i64::from(self.params.reject);
+        let reject = GLYPH_REJECT;
         let (mut total, mut count) = (0i64, 0i64);
         for line in lines.iter().step_by(stride) {
             let segmented = lattice::segment(bits, frame, &line.frame_box, layout.scale);
@@ -620,7 +616,7 @@ impl<'a> Engine<'a> {
     ) -> (u8, Layout) {
         let upright = pipeline::layout_of(bits, split, scale, 0);
         let upright_score = self.orientation_score(bits, &upright);
-        let reject = u64::from(self.params.reject);
+        let reject = GLYPH_REJECT as u64;
         if upright_score <= reject / 100 * ORIENTATION_SURE_PERCENT {
             return (0, upright);
         }
@@ -643,7 +639,7 @@ impl<'a> Engine<'a> {
 }
 
 fn permille_of(weights: &Weights, word: &decode::Word) -> u16 {
-    let reject = weights.reject().max(1);
+    let reject = GLYPH_REJECT;
     let mean = word.distance_sum / u64::from(word.chars.max(1));
     let cost = weights
         .distance(u32::try_from(mean).unwrap_or(u32::MAX))

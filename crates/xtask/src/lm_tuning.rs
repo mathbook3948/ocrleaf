@@ -10,7 +10,7 @@ use crate::render;
 use crate::templates::fnv1a;
 use crate::tuning;
 
-const PROFILES: [&str; 2] = ["clean", "scan"];
+const PROFILES: [&str; 3] = ["clean", "scan", "scan150"];
 const BODY_PTS: [f32; 2] = [8.5, 11.0];
 const CJK_CHARS: usize = 700;
 const LATIN_CHARS: usize = 1500;
@@ -21,9 +21,11 @@ const CHAR_SHARE: f64 = 0.8;
 
 pub const REJECTS: [u32; 8] = [3000, 4000, 5000, 6000, 7000, 8000, 10_000, 14_000];
 pub const EDGES: [u32; 5] = [0, 100, 200, 400, 800];
-pub const INNER_GAPS: [u32; 6] = [0, 100, 400, 1600, 6400, 25_600];
-pub const WIDES: [u32; 5] = [0, 100, 400, 1600, 6400];
+pub const INNER_GAPS: [u32; 7] = [0, 100, 400, 1600, 6400, 25_600, 102_400];
+pub const WIDES: [u32; 6] = [0, 100, 400, 1600, 6400, 25_600];
 pub const JUNKS: [u32; 4] = [0, 500, 1000, 2000];
+pub const SCRIPTS: [u32; 9] = [0, 16, 32, 64, 128, 256, 512, 1024, 2048];
+pub const JOINS: [u32; 7] = [0, 250, 500, 1000, 2000, 3000, 4500];
 pub const LAMBDAS: [u32; 9] = [0, 16, 32, 48, 64, 96, 128, 192, 256];
 pub const SPACE_GAINS: [u32; 7] = [16, 64, 256, 1024, 4096, 16_384, 65_536];
 
@@ -230,12 +232,14 @@ fn search(
 }
 
 pub fn tune(probe: &mut DecodeProbe, pages: &mut [TunePage], start: DecodeParams) -> DecodeParams {
-    let shape_axes: [(&[u32], Setter); 5] = [
+    let shape_axes: [(&[u32], Setter); 7] = [
         (&REJECTS, |p, v| p.reject = v),
         (&EDGES, |p, v| p.edge = v),
         (&INNER_GAPS, |p, v| p.inner_gap = v),
         (&WIDES, |p, v| p.wide = v),
         (&JUNKS, |p, v| p.junk = v),
+        (&JOINS, |p, v| p.join = v),
+        (&SCRIPTS, |p, v| p.script = v),
     ];
     let shaped = search(probe, pages, start, false, &shape_axes);
     let mut weighed = shaped;
@@ -254,12 +258,14 @@ pub fn tune(probe: &mut DecodeProbe, pages: &mut [TunePage], start: DecodeParams
             }
         }
     }
-    let model_axes: [(&[u32], Setter); 5] = [
+    let model_axes: [(&[u32], Setter); 7] = [
         (&LAMBDAS, |p, v| p.lambda = v),
         (&SPACE_GAINS, |p, v| p.space_gain = v),
         (&JUNKS, |p, v| p.junk = v),
         (&REJECTS, |p, v| p.reject = v),
         (&EDGES, |p, v| p.edge = v),
+        (&JOINS, |p, v| p.join = v),
+        (&SCRIPTS, |p, v| p.script = v),
     ];
     search(probe, pages, weighed, true, &model_axes)
 }

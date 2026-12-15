@@ -29,13 +29,15 @@ fn separate_blobs_are_separate_primitives_with_their_own_rows() {
                 x0: 10,
                 x1: 24,
                 y0: 12,
-                y1: 40
+                y1: 40,
+                forced: false,
             },
             Primitive {
                 x0: 30,
                 x1: 44,
                 y0: 20,
-                y1: 40
+                y1: 40,
+                forced: false,
             },
         ]
     );
@@ -65,9 +67,37 @@ fn two_touching_squares_are_cut_at_their_bridge() {
 }
 
 #[test]
-fn a_solid_wide_bar_stays_whole() {
+fn a_solid_bar_wider_than_any_character_is_cut_into_pieces_no_wider_than_one() {
     let found = read(&[(10, 30, 70, 34)], 90);
-    assert_eq!(found.primitives.len(), 1);
+    assert!(found.primitives.len() > 1);
+    assert!(found.primitives.iter().all(|p| p.x1 - p.x0 <= 41));
+    assert_eq!(found.primitives[0].x0, 10);
+    assert_eq!(found.primitives.last().unwrap().x1, 70);
+    assert!(found.primitives[1..].iter().all(|p| p.forced));
+}
+
+#[test]
+fn a_line_of_narrow_letters_cuts_a_run_that_holds_two_of_them() {
+    let mut boxes: Vec<(usize, usize, usize, usize)> = (0..9)
+        .map(|n| (10 + 20 * n, 8, 10 + 20 * n + 9, 40))
+        .collect();
+    boxes.push((200, 8, 224, 40));
+    let found = read(&boxes, 260);
+    assert_eq!(found.primitives.len(), 11);
+    assert!(found.primitives[10].forced);
+    assert!(!found.primitives[9].forced);
+}
+
+#[test]
+fn natural_edges_do_not_read_a_forced_piece_alone() {
+    let mut found = primitives(&[(0, 10), (10, 20), (30, 40)]);
+    found.primitives[1].forced = true;
+    let spans: Vec<(u32, u32, i32)> = natural_edges(&found)
+        .iter()
+        .map(|e| (e.from, e.to, e.x1))
+        .collect();
+    assert_eq!(spans, vec![(0, 2, 20), (2, 3, 40)]);
+    assert_eq!(edges(&found, false), natural_edges(&found));
 }
 
 fn primitives(spans: &[(i32, i32)]) -> Segmented {
@@ -80,6 +110,7 @@ fn primitives(spans: &[(i32, i32)]) -> Segmented {
                 x1,
                 y0: 0,
                 y1: 32,
+                forced: false,
             })
             .collect(),
     }

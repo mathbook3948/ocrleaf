@@ -1,7 +1,7 @@
 /// How a character takes part in the spacing of a line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
-    /// A Hangul syllable or jamo, which Korean puts spaces between.
+    /// A Hangul syllable, which Korean puts spaces between and which is drawn from several pieces.
     Hangul,
     /// A Han character, a kana, or a CJK or full-width symbol, which are never spaced from each
     /// other inside a run.
@@ -10,10 +10,17 @@ pub(crate) enum Kind {
     Latin,
 }
 
+impl Kind {
+    /// The position of the kind in a table with one slot for each.
+    pub(crate) fn index(self) -> usize {
+        self as usize
+    }
+}
+
 /// The kind of a character, from its Unicode block.
 pub(crate) fn kind_of(c: char) -> Kind {
     match c as u32 {
-        0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97F | 0xAC00..=0xD7FF => Kind::Hangul,
+        0xAC00..=0xD7A3 => Kind::Hangul,
         0x2E80..=0x2FDF
         | 0x3000..=0x303F
         | 0x3040..=0x30FF

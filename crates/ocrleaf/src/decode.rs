@@ -21,6 +21,7 @@ const MIN_GAPS_FOR_CLUSTERS: usize = 4;
 const MIN_PITCHES: usize = 5;
 const PITCH_PERCENTILE: usize = 30;
 const WIDE_GAP_PERCENT: i32 = 85;
+const MIN_SCRIPT_CHARS: usize = 3;
 
 /// An edge with what the recognizer found in it.
 #[derive(Clone, Copy, Debug)]
@@ -53,6 +54,13 @@ impl Weights {
         i64::from(self.params.edge) + inner + broad
     }
 
+    fn joined(&self, kinds: &[Kind], class: u32, edge: &Edge) -> i64 {
+        if kind_at(kinds, class) == Kind::Hangul {
+            return 0;
+        }
+        i64::from(self.params.join) * i64::from(edge.to - edge.from - 1)
+    }
+
     pub(crate) fn reject(&self) -> i64 {
         i64::from(self.params.reject)
     }
@@ -83,7 +91,7 @@ impl Reading {
     }
 }
 
-fn plain_cost(weights: &Weights, scored: &Scored) -> i64 {
+fn plain_cost(weights: &Weights, kinds: &[Kind], scored: &Scored) -> i64 {
     let geometry = weights.geometry(&scored.edge);
     let reject = (weights.reject() + i64::from(weights.params.junk))
         * i64::from(scored.edge.to - scored.edge.from);
@@ -91,16 +99,25 @@ fn plain_cost(weights: &Weights, scored: &Scored) -> i64 {
         .recognition
         .as_ref()
         .filter(|recognition| recognition.len > 0)
-        .map(|recognition| weights.distance(recognition.shortlist[0].distance));
+        .map(|recognition| recognition.shortlist[0]);
     match best {
-        Some(cost) if cost <= weights.reject() => cost + geometry,
+        Some(top) if weights.distance(top.distance) <= weights.reject() => {
+            weights.distance(top.distance)
+                + geometry
+                + weights.joined(kinds, top.class, &scored.edge)
+        }
         _ => reject + geometry,
     }
 }
 
 /// The cheapest way through the lattice by shape alone, as the edges of the path that hold a
 /// character. It is the first reading of a line, from which its context and gaps are estimated.
-pub(crate) fn first_pass(weights: &Weights, scored: &[Scored], nodes: usize) -> Vec<usize> {
+pub(crate) fn first_pass(
+    weights: &Weights,
+    kinds: &[Kind],
+    scored: &[Scored],
+    nodes: usize,
+) -> Vec<usize> {
     let mut best = vec![i64::MAX; nodes + 1];
     let mut came: Vec<Option<usize>> = vec![None; nodes + 1];
     best[0] = 0;
@@ -113,7 +130,7 @@ pub(crate) fn first_pass(weights: &Weights, scored: &[Scored], nodes: usize) -> 
         if from == i64::MAX {
             continue;
         }
-        let total = from + plain_cost(weights, &scored[index]);
+        let total = from + plain_cost(weights, kinds, &scored[index]);
         if total < best[edge.to as usize] {
             best[edge.to as usize] = total;
             came[edge.to as usize] = Some(index);
@@ -212,6 +229,9 @@ pub(crate) struct Spacing {
     /// The gap from which two ideographic characters are spaced, which only a full-width space
     /// leaves between them.
     pub(crate) wide_gap: i32,
+    /// The cost in sixteenths of a bit of a character of each kind, from how many characters of
+    /// the first reading of the line are of it.
+    pub(crate) script: [u32; 3],
 }
 
 impl Spacing {
@@ -220,6 +240,7 @@ impl Spacing {
             word_gap,
             pitch,
             wide_gap: height * WIDE_GAP_PERCENT / 100,
+            script: [0; 3],
         }
     }
 }
@@ -316,7 +337,26 @@ pub(crate) fn spacing_of(
             separated.then_some(threshold.max(floor))
         })
     };
-    Spacing::new(word_gap, pitch, height)
+    let mut spacing = Spacing::new(word_gap, pitch, height);
+    spacing.script = script_costs(kinds, &found);
+    spacing
+}
+
+fn bits16(value: u32) -> u32 {
+    let exponent = value.ilog2();
+    exponent * 16 + (((value - (1 << exponent)) << 4) >> exponent)
+}
+
+fn script_costs(kinds: &[Kind], found: &[Placed]) -> [u32; 3] {
+    if found.len() < MIN_SCRIPT_CHARS {
+        return [0; 3];
+    }
+    let mut counts = [1u32; 3];
+    for glyph in found {
+        counts[kind_at(kinds, glyph.class).index()] += 1;
+    }
+    let total = counts.iter().sum::<u32>();
+    counts.map(|count| bits16(total) - bits16(count))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -350,9 +390,15 @@ pub(crate) struct Linker<'a> {
     pub(crate) spacing: Spacing,
     pub(crate) space_gain: u32,
     pub(crate) lambda: u32,
+    pub(crate) script_weight: u32,
 }
 
 impl Linker<'_> {
+    pub(crate) fn script_cost(&self, class: u32) -> i64 {
+        let kind = kind_at(self.kinds, class);
+        i64::from(self.spacing.script[kind.index()]) * i64::from(self.script_weight) / 16
+    }
+
     fn lm(&self, first: u32, second: u32) -> i64 {
         self.bigrams.map_or(0, |bigrams| {
             i64::from(bigrams.cost(first, second)) * i64::from(self.lambda) / 16
@@ -494,7 +540,12 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
                         distance: candidate.distance,
                     });
                     at_node[target].push(Hypothesis {
-                        cost: hypothesis.cost + own + geometry + link,
+                        cost: hypothesis.cost
+                            + own
+                            + geometry
+                            + link
+                            + weights.joined(linker.kinds, candidate.class, &item.edge)
+                            + linker.script_cost(candidate.class),
                         last: candidate.class,
                         last_x0: item.edge.x0,
                         last_x1: item.edge.x1,

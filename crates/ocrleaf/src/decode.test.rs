@@ -18,6 +18,8 @@ fn weights() -> Weights {
             wide: 0,
             space_gain: 4096,
             junk: 0,
+            join: 0,
+            script: 0,
         },
         unit_x256: UNIT,
         height: HEIGHT,
@@ -84,7 +86,7 @@ fn the_first_pass_takes_a_character_over_noise_and_reads_two_halves_as_one() {
         scored(0, 2, 0, 22, &[(2, GOOD * 5)]),
         scored(2, 3, 24, 34, &[]),
     ];
-    let path = first_pass(&weights(), &items, 3);
+    let path = first_pass(&weights(), &[], &items, 3);
     assert_eq!(path, vec![0, 1]);
 }
 
@@ -95,7 +97,7 @@ fn a_joined_edge_wins_when_its_pieces_are_not_characters() {
         scored(1, 2, 12, 22, &[(1, 400_000)]),
         scored(0, 2, 0, 22, &[(2, GOOD)]),
     ];
-    assert_eq!(first_pass(&weights(), &items, 2), vec![2]);
+    assert_eq!(first_pass(&weights(), &[], &items, 2), vec![2]);
 }
 
 fn path_at(positions: &[(i32, i32)]) -> (Vec<Scored>, Vec<usize>) {
@@ -170,6 +172,7 @@ fn linker_with<'a>(
         spacing: Spacing::new(word_gap, 0, HEIGHT),
         space_gain,
         lambda: 48,
+        script_weight: 0,
     }
 }
 
@@ -281,6 +284,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         spacing,
         space_gain: 4096,
         lambda: 48,
+        script_weight: 0,
     }
 }
 

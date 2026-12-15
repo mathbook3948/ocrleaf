@@ -31,6 +31,8 @@ pub use png_file::read_png;
 pub use png_file::write_png;
 pub use prng::SplitMix64;
 pub use rect::Rect;
+pub use score::EditOp;
+pub use score::align;
 pub use score::char_error_rate;
 pub use score::line_recall;
 pub use score::skew_error;

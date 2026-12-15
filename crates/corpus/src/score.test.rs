@@ -90,3 +90,27 @@ fn one_box_over_two_lines_counts_once() {
     let merged = [Rect::new(0.0, 0.0, 100.0, 20.0)];
     assert_eq!(line_recall(&truth, &merged), 0.5);
 }
+
+#[test]
+fn the_edit_script_costs_what_the_error_rate_counts() {
+    let ops = align("ab cd", "axdd");
+    let cost = ops
+        .iter()
+        .filter(|op| !matches!(op, EditOp::Keep(_)))
+        .count();
+    assert_eq!(cost, 2);
+    assert!(ops.contains(&EditOp::Replace('b', 'x')));
+    assert_eq!(char_error_rate("ab cd", "axdd") * 4.0, cost as f64);
+}
+
+#[test]
+fn the_edit_script_names_drops_and_additions() {
+    assert_eq!(
+        align("abc", "ac"),
+        vec![EditOp::Keep('a'), EditOp::Drop('b'), EditOp::Keep('c')]
+    );
+    assert_eq!(
+        align("ac", "abc"),
+        vec![EditOp::Keep('a'), EditOp::Add('b'), EditOp::Keep('c')]
+    );
+}

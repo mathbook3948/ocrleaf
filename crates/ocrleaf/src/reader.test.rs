@@ -218,25 +218,533 @@ fn tuning_pages() -> Vec<&'static str> {
         .collect()
 }
 
-#[test]
-#[ignore = "prints every page under every profile, run by hand in release"]
-fn the_full_table_of_page_quality() {
-    let profiles: Vec<&str> = cases().iter().map(|case| case.profile.name).collect();
-    let pages: Vec<&str> = corpus::PAGES.to_vec();
-    let rows = measure_all(selected(&pages, &profiles));
-    print_table(&rows);
-    let mut names: Vec<&str> = profiles;
+fn print_profile_means(rows: &[Row]) {
+    let mut names: Vec<&str> = rows.iter().map(|row| row.profile).collect();
     names.sort();
     names.dedup();
     for name in names {
         let found: Vec<&Row> = rows.iter().filter(|row| row.profile == name).collect();
-        let held: Vec<&Row> = found.iter().copied().filter(|row| row.held_out).collect();
         println!(
-            "profile {name:10} all cer {:.4}/{:.4}  held-out cer {:.4}/{:.4}",
+            "profile {name:10} cer {:.4}/{:.4}  words {:.4}/{:.4}",
             mean(&found, |row| row.chars_without),
             mean(&found, |row| row.chars_with),
-            mean(&held, |row| row.chars_without),
-            mean(&held, |row| row.chars_with)
+            mean(&found, |row| row.words_without),
+            mean(&found, |row| row.words_with)
+        );
+    }
+}
+
+#[test]
+#[ignore = "prints every tuning page under every profile, run by hand in release"]
+fn the_full_table_of_page_quality() {
+    let profiles: Vec<&str> = cases().iter().map(|case| case.profile.name).collect();
+    let rows = measure_all(selected(&tuning_pages(), &profiles));
+    print_table(&rows);
+    print_profile_means(&rows);
+}
+
+#[test]
+#[ignore = "prints the held-out pages under every profile, run once when the method changes are done"]
+fn the_held_out_table_of_page_quality() {
+    let profiles: Vec<&str> = cases().iter().map(|case| case.profile.name).collect();
+    let rows = measure_all(selected(&corpus::HELD_OUT, &profiles));
+    print_table(&rows);
+    print_profile_means(&rows);
+}
+
+fn script_of(c: char) -> &'static str {
+    match c as u32 {
+        0xAC00..=0xD7AF | 0x1100..=0x11FF | 0x3130..=0x318F => "hangul",
+        0x3040..=0x30FF => "kana",
+        0x4E00..=0x9FFF | 0x3400..=0x4DBF | 0xF900..=0xFAFF | 0x3007 => "hanzi",
+        0xFF10..=0xFF19 => "wide-digit",
+        0xFF00..=0xFFEF | 0x3000..=0x303F => "wide-punct",
+        _ if c.is_ascii_digit() => "digit",
+        _ if c.is_alphabetic() => "latin",
+        _ => "punct",
+    }
+}
+
+#[derive(Default)]
+struct Confusions {
+    totals: std::collections::BTreeMap<&'static str, [usize; 4]>,
+    pairs: std::collections::BTreeMap<(char, Option<char>), usize>,
+    added: std::collections::BTreeMap<char, usize>,
+}
+
+impl Confusions {
+    fn add(&mut self, truth: &str, text: &str) {
+        for op in corpus::align(truth, text) {
+            match op {
+                corpus::EditOp::Keep(c) => self.totals.entry(script_of(c)).or_default()[0] += 1,
+                corpus::EditOp::Replace(c, got) => {
+                    self.totals.entry(script_of(c)).or_default()[1] += 1;
+                    *self.pairs.entry((c, Some(got))).or_default() += 1;
+                }
+                corpus::EditOp::Drop(c) => {
+                    self.totals.entry(script_of(c)).or_default()[2] += 1;
+                    *self.pairs.entry((c, None)).or_default() += 1;
+                }
+                corpus::EditOp::Add(c) => {
+                    self.totals.entry(script_of(c)).or_default()[3] += 1;
+                    *self.added.entry(c).or_default() += 1;
+                }
+            }
+        }
+    }
+
+    fn print(&self, label: &str, top: usize) {
+        let errors: usize = self.totals.values().map(|t| t[1] + t[2] + t[3]).sum();
+        println!("== {label}: {errors} edits");
+        for (script, [kept, replaced, dropped, added]) in &self.totals {
+            let truth = kept + replaced + dropped;
+            println!(
+                "   {script:11} truth {truth:6} correct {:6.2}% replaced {replaced:5} dropped {dropped:5} added {added:5}",
+                100.0 * *kept as f64 / truth.max(1) as f64
+            );
+        }
+        let mut pairs: Vec<_> = self.pairs.iter().collect();
+        pairs.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+        let listed: Vec<String> = pairs
+            .iter()
+            .take(top)
+            .map(|((truth, got), n)| match got {
+                Some(got) => format!("{truth}>{got}:{n}"),
+                None => format!("{truth}>drop:{n}"),
+            })
+            .collect();
+        println!("   top confusions {}", listed.join(" "));
+        let mut added: Vec<_> = self.added.iter().collect();
+        added.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+        let listed: Vec<String> = added
+            .iter()
+            .take(top)
+            .map(|(c, n)| format!("+{c}:{n}"))
+            .collect();
+        println!("   top insertions {}", listed.join(" "));
+    }
+}
+
+#[test]
+#[ignore = "prints decoded against truth characters per script on the tuning pages, run by hand in release"]
+fn the_confusion_table_of_the_tuning_pages() {
+    let profiles = ["clean", "scan", "scan150"];
+    let rows = Mutex::new(Vec::new());
+    let queue = Mutex::new(selected(&tuning_pages(), &profiles));
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                let mut reader = Engine::new().unwrap();
+                loop {
+                    let next = queue.lock().unwrap().pop();
+                    let Some(case) = next else {
+                        break;
+                    };
+                    let pair = read_pair(&mut reader, &case);
+                    rows.lock()
+                        .unwrap()
+                        .push((case.profile.name, case.page, pair));
+                }
+            });
+        }
+    });
+    let rows = rows.into_inner().unwrap();
+    for profile in profiles {
+        let mut all = Confusions::default();
+        let mut by_script: std::collections::BTreeMap<&str, Confusions> = Default::default();
+        for (name, page, pair) in &rows {
+            if *name != profile {
+                continue;
+            }
+            all.add(&pair.truth, &pair.with);
+            let group = match page.split('-').next().unwrap() {
+                "ko" => "ko",
+                "zh" => "zh",
+                "ja" => "ja",
+                _ => "en",
+            };
+            by_script
+                .entry(group)
+                .or_default()
+                .add(&pair.truth, &pair.with);
+        }
+        all.print(&format!("{profile} all pages"), 40);
+        for (group, found) in &by_script {
+            found.print(&format!("{profile} {group} pages"), 25);
+        }
+    }
+}
+
+fn center_in_frame(glyph: &corpus::TruthChar, frame: Frame, scale: Scale) -> (f32, f32) {
+    let r = glyph.rect;
+    frame.to_frame(
+        (r.x0 + r.x1) / 2.0 * scale.width as f32 / scale.input_width as f32,
+        (r.y0 + r.y1) / 2.0 * scale.height as f32 / scale.input_height as f32,
+    )
+}
+
+#[test]
+#[ignore = "prints why truth characters are missing from the reading, run by hand in release"]
+fn why_characters_drop() {
+    let profile = std::env::var("PROFILE").unwrap_or("clean".into());
+    let mut reader = Engine::new().unwrap();
+    let mut tally: std::collections::BTreeMap<(&str, String), usize> = Default::default();
+    for page in tuning_pages() {
+        let case = find_case(page, &profile);
+        let (image, _) = image_of(&case);
+        let clean = case.load_clean(&pages_dir()).unwrap();
+        let built = case.build(&clean);
+        let spec = PageSpec {
+            width: image.width,
+            height: image.height,
+            dpi: dpi_of(&case),
+        };
+        let (bits, scale) =
+            pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
+        let split = pipeline::find_components(&bits, scale);
+        let (_, layout) = reader.choose_orientation(&bits, &split, scale);
+        let frame = layout_frame(&layout);
+        let mut budget = PageBudget::new();
+        for line in &layout.lines {
+            let Some((segmented, mut scored)) =
+                reader.score_line(&mut budget, &bits, frame, line, scale)
+            else {
+                continue;
+            };
+            let (reading, _) = reader.read_scored(&segmented, &mut scored, ReadOptions::default());
+            let weights = reader.weights(segmented.height);
+            let fb = line.frame_box;
+            for glyph in &built.truth.chars {
+                let (cx, cy) = center_in_frame(glyph, frame, scale);
+                if cx < fb.x0 || cx > fb.x1 || cy < fb.y0 - 2.0 || cy > fb.y1 + 2.0 {
+                    continue;
+                }
+                let (cx, cy) = (cx as i32, cy as i32);
+                let covered = reading
+                    .chars
+                    .iter()
+                    .any(|(_, edge)| edge.x0 <= cx && cx < edge.x1);
+                if covered {
+                    continue;
+                }
+                let script = script_of(glyph.ch);
+                let primitive = segmented
+                    .primitives
+                    .iter()
+                    .position(|p| p.x0 <= cx && cx < p.x1 && p.y0 <= cy + 2 && cy - 2 < p.y1);
+                let why = match primitive {
+                    None => "no primitive".to_string(),
+                    Some(index) => {
+                        let item = scored
+                            .iter()
+                            .find(|item| {
+                                item.edge.from as usize == index
+                                    && item.edge.to as usize == index + 1
+                            })
+                            .unwrap();
+                        match item.recognition.as_ref().filter(|r| r.len > 0) {
+                            None => "no recognition".to_string(),
+                            Some(recognition) => {
+                                let best = weights.distance(recognition.shortlist[0].distance);
+                                let ranked = item.ranked.items[0];
+                                let ranked_best = weights.distance(ranked.distance);
+                                if ranked_best > weights.reject() {
+                                    let p = segmented.primitives[index];
+                                    let held = built
+                                        .truth
+                                        .chars
+                                        .iter()
+                                        .filter(|g| {
+                                            let (x, y) = center_in_frame(g, frame, scale);
+                                            p.x0 as f32 <= x
+                                                && x < p.x1 as f32
+                                                && y >= fb.y0 - 2.0
+                                                && y <= fb.y1 + 2.0
+                                        })
+                                        .count();
+                                    if std::env::var("SHOW").is_ok_and(|v| v == script) {
+                                        let t = reader.recognizer.templates();
+                                        let show = |list: &[crate::recognizer::Candidate]| {
+                                            list.iter()
+                                                .map(|c| {
+                                                    format!(
+                                                        "{}:{}",
+                                                        t.char_of(c.class as usize),
+                                                        weights.distance(c.distance) * 10
+                                                            / weights.reject()
+                                                    )
+                                                })
+                                                .collect::<Vec<_>>()
+                                                .join(" ")
+                                        };
+                                        println!(
+                                            "{page} {:?} {}x{} shape {} ranked {}",
+                                            glyph.ch,
+                                            p.x1 - p.x0,
+                                            p.y1 - p.y0,
+                                            show(&recognition.shortlist[..4]),
+                                            show(&item.ranked.items[..3])
+                                        );
+                                    }
+                                    format!(
+                                        "above reject, {held} truth characters in its primitive"
+                                    )
+                                } else {
+                                    format!(
+                                        "accepted but lost (shape {}, ranked {})",
+                                        best * 10 / weights.reject().max(1),
+                                        ranked_best * 10 / weights.reject().max(1)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                };
+                *tally.entry((script, why.clone())).or_default() += 1;
+                if std::env::var("SHOW").is_ok_and(|v| v == script) {
+                    println!("{} {:?} {why}", page, glyph.ch);
+                }
+            }
+        }
+    }
+    for ((script, why), n) in tally {
+        println!("{script:11} {n:5} {why}");
+    }
+}
+
+#[test]
+#[ignore = "prints the decoded characters that cover more than one truth character, run by hand in release"]
+fn which_characters_merge() {
+    let profile = std::env::var("PROFILE").unwrap_or("clean".into());
+    let mut reader = Engine::new().unwrap();
+    let mut tally: std::collections::BTreeMap<String, usize> = Default::default();
+    let mut total = 0usize;
+    for page in tuning_pages() {
+        let case = find_case(page, &profile);
+        let (image, _) = image_of(&case);
+        let clean = case.load_clean(&pages_dir()).unwrap();
+        let built = case.build(&clean);
+        let spec = PageSpec {
+            width: image.width,
+            height: image.height,
+            dpi: dpi_of(&case),
+        };
+        let (bits, scale) =
+            pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
+        let split = pipeline::find_components(&bits, scale);
+        let (_, layout) = reader.choose_orientation(&bits, &split, scale);
+        let frame = layout_frame(&layout);
+        let mut budget = PageBudget::new();
+        for line in &layout.lines {
+            let Some((segmented, mut scored)) =
+                reader.score_line(&mut budget, &bits, frame, line, scale)
+            else {
+                continue;
+            };
+            let (reading, _) = reader.read_scored(&segmented, &mut scored, ReadOptions::default());
+            let fb = line.frame_box;
+            let inside: Vec<_> = built
+                .truth
+                .chars
+                .iter()
+                .filter(|g| {
+                    let (cx, cy) = center_in_frame(g, frame, scale);
+                    cx >= fb.x0 && cx <= fb.x1 && cy >= fb.y0 - 2.0 && cy <= fb.y1 + 2.0
+                })
+                .collect();
+            for (class, edge) in &reading.chars {
+                let held: String = inside
+                    .iter()
+                    .filter(|g| {
+                        let cx = center_in_frame(g, frame, scale).0 as i32;
+                        edge.x0 <= cx && cx < edge.x1
+                    })
+                    .map(|g| g.ch)
+                    .collect();
+                if held.chars().count() >= 2 {
+                    total += 1;
+                    let got = reader.recognizer.templates().char_of(*class as usize);
+                    *tally.entry(format!("{held}>{got}")).or_default() += 1;
+                }
+            }
+        }
+    }
+    let mut list: Vec<_> = tally.into_iter().collect();
+    list.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    println!("{total} merged edges");
+    for (key, n) in list.iter().take(60) {
+        print!("{key}:{n} ");
+    }
+    println!();
+}
+
+#[test]
+#[ignore = "prints how the distance of a primitive separates glyphs from noise, run by hand in release"]
+fn distance_of_glyphs_and_noise() {
+    let profile = std::env::var("PROFILE").unwrap_or("clean".into());
+    let mut reader = Engine::new().unwrap();
+    let mut buckets = vec![[0usize; 3]; 24];
+    for page in tuning_pages() {
+        let case = find_case(page, &profile);
+        let (image, _) = image_of(&case);
+        let clean = case.load_clean(&pages_dir()).unwrap();
+        let built = case.build(&clean);
+        let spec = PageSpec {
+            width: image.width,
+            height: image.height,
+            dpi: dpi_of(&case),
+        };
+        let (bits, scale) =
+            pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
+        let split = pipeline::find_components(&bits, scale);
+        let (_, layout) = reader.choose_orientation(&bits, &split, scale);
+        let frame = layout_frame(&layout);
+        let mut budget = PageBudget::new();
+        for line in &layout.lines {
+            let Some((segmented, mut scored)) =
+                reader.score_line(&mut budget, &bits, frame, line, scale)
+            else {
+                continue;
+            };
+            let _ = reader.read_scored(&segmented, &mut scored, ReadOptions::default());
+            let weights = reader.weights(segmented.height);
+            let fb = line.frame_box;
+            let inside: Vec<(char, (f32, f32))> = built
+                .truth
+                .chars
+                .iter()
+                .map(|g| (g.ch, center_in_frame(g, frame, scale)))
+                .filter(|(_, (cx, cy))| {
+                    *cx >= fb.x0 && *cx <= fb.x1 && *cy >= fb.y0 - 2.0 && *cy <= fb.y1 + 2.0
+                })
+                .collect();
+            for (index, primitive) in segmented.primitives.iter().enumerate() {
+                let Some(item) = scored.iter().find(|item| {
+                    item.edge.from as usize == index && item.edge.to as usize == index + 1
+                }) else {
+                    continue;
+                };
+                let Some(_) = item.recognition.as_ref().filter(|r| r.len > 0) else {
+                    continue;
+                };
+                let held: Vec<char> = inside
+                    .iter()
+                    .filter(|(_, (cx, _))| {
+                        primitive.x0 <= *cx as i32 && (*cx as i32) < primitive.x1
+                    })
+                    .map(|(c, _)| *c)
+                    .collect();
+                let ranked = item.ranked.items[0];
+                let ratio =
+                    (weights.distance(ranked.distance) * 8 / weights.reject().max(1)) as usize;
+                let bucket = ratio.min(23);
+                match held.len() {
+                    0 => buckets[bucket][2] += 1,
+                    1 => {
+                        let right =
+                            reader.recognizer.templates().char_of(ranked.class as usize) == held[0];
+                        buckets[bucket][usize::from(!right)] += 1;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    println!("distance/reject  right  wrong  noise");
+    for (index, [right, wrong, noise]) in buckets.iter().enumerate() {
+        println!(
+            "{:5.2}-{:5.2}  {right:6} {wrong:6} {noise:6}",
+            index as f64 / 8.0,
+            (index + 1) as f64 / 8.0
+        );
+    }
+}
+
+fn spaces_after(text: &str) -> Vec<bool> {
+    let mut found: Vec<bool> = Vec::new();
+    for c in text.chars() {
+        if c.is_whitespace() {
+            if let Some(last) = found.last_mut() {
+                *last = true;
+            }
+        } else {
+            found.push(false);
+        }
+    }
+    found
+}
+
+#[derive(Default)]
+struct Spacing {
+    both: usize,
+    neither: usize,
+    missing: usize,
+    extra: usize,
+}
+
+fn spacing_of(truth: &str, text: &str) -> Spacing {
+    let (want, got) = (spaces_after(truth), spaces_after(text));
+    let (mut i, mut j) = (0, 0);
+    let mut found = Spacing::default();
+    for op in corpus::align(truth, text) {
+        match op {
+            corpus::EditOp::Keep(_) => {
+                match (want[i], got[j]) {
+                    (true, true) => found.both += 1,
+                    (false, false) => found.neither += 1,
+                    (true, false) => found.missing += 1,
+                    (false, true) => found.extra += 1,
+                }
+                i += 1;
+                j += 1;
+            }
+            corpus::EditOp::Replace(..) => {
+                i += 1;
+                j += 1;
+            }
+            corpus::EditOp::Drop(_) => i += 1,
+            corpus::EditOp::Add(_) => j += 1,
+        }
+    }
+    found
+}
+
+#[test]
+#[ignore = "prints how well spaces are placed between correct characters, run by hand in release"]
+fn the_spacing_of_the_tuning_pages() {
+    let profile = std::env::var("PROFILE").unwrap_or("clean".into());
+    let queue = Mutex::new(selected(&tuning_pages(), &[profile.as_str()]));
+    let rows = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                let mut reader = Engine::new().unwrap();
+                loop {
+                    let next = queue.lock().unwrap().pop();
+                    let Some(case) = next else {
+                        break;
+                    };
+                    let pair = read_pair(&mut reader, &case);
+                    rows.lock().unwrap().push((
+                        case.page,
+                        spacing_of(&pair.truth, &pair.with),
+                        word_accuracy(&pair.truth, &pair.with),
+                    ));
+                }
+            });
+        }
+    });
+    let mut rows = rows.into_inner().unwrap();
+    rows.sort_by_key(|row| row.0);
+    println!("page             spaces right  none right  missing  extra  words");
+    for (page, found, words) in rows {
+        println!(
+            "{page:16} {:12} {:11} {:8} {:6} {:5.1}%",
+            found.both,
+            found.neither,
+            found.missing,
+            found.extra,
+            100.0 * words
         );
     }
 }

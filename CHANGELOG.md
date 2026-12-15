@@ -4,6 +4,8 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ## Unreleased
 
+## 0.1.2
+
 ### Fixed
 
 - Latin words are no longer split at ordinary letter gaps, such as `a nd`, `val ley`, and `autu m n`, at 150, 200, 300, and 500 dpi, since gaps under the typical gap of a line, taken from the gaps that cannot be word gaps, now count as that gap, so that touching letters no longer make a group of their own and a line with few spaces still splits at them.

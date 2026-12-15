@@ -6,6 +6,12 @@ pub(crate) enum Kind {
     /// A Han character, a kana, or a CJK or full-width symbol, which are never spaced from each
     /// other inside a run.
     Ideographic,
+    /// A full-width letter, which has the shape of its ASCII letter and is told from it only by
+    /// the advance of the cell it stands in.
+    WideLetter,
+    /// A full-width digit, which has the shape of its ASCII digit and is told from it only by the
+    /// advance of the cell it stands in.
+    WideDigit,
     /// Every other character, such as Latin letters.
     Latin,
     /// An ASCII digit or punctuation mark, which every script uses, so that it takes no side in
@@ -19,7 +25,12 @@ pub(crate) const KINDS: usize = 4;
 impl Kind {
     /// The position of the kind in a table with one slot for each.
     pub(crate) fn index(self) -> usize {
-        self as usize
+        match self {
+            Self::Hangul => 0,
+            Self::Ideographic | Self::WideLetter | Self::WideDigit => 1,
+            Self::Latin => 2,
+            Self::Neutral => 3,
+        }
     }
 }
 
@@ -27,6 +38,8 @@ impl Kind {
 pub(crate) fn kind_of(c: char) -> Kind {
     match c as u32 {
         0xAC00..=0xD7A3 => Kind::Hangul,
+        0xFF10..=0xFF19 => Kind::WideDigit,
+        0xFF21..=0xFF3A | 0xFF41..=0xFF5A => Kind::WideLetter,
         0x2E80..=0x2FDF
         | 0x3000..=0x303F
         | 0x3040..=0x30FF

@@ -13,6 +13,7 @@ Later changes to the engine need the same pages and the same scores to be compar
 - The pages are used only for the final report and the floor assertions, never to choose a weight, a threshold, a grid, or a part of the harvest design of the recognizer, which are chosen on held-out template fonts instead.
 - The accuracy floors are set one to two points under the accuracy measured on these pages and are reset when a change moves it, as regression guards, which is not tuning, since a floor feeds nothing back into a template or a weight.
 - The harvest pages, the tuning lines, and these pages come from the same page generator and the same degradation profiles, so the evaluation measures how well the recognizer generalizes to unseen fonts and not to unseen layouts, scanners, or print.
+- Pages of short English lines rendered once from DejaVu Serif, whose licence allows redistribution, are committed under `eval/renders` and guard word spacing at 150, 200, and 300 dpi, and they never choose a weight, a threshold, or a grid.
 - The clean pages and their ground truth are committed under `eval/pages`, so tests need no network, and generating them twice gives identical files.
 - Ground truth is a tab-separated file per page that lists each text line in reading order with the tight box of its ink, its text, and its block.
 - Pages are either tuning pages or held-out pages, marked in the corpus crate, and the held-out pages have layouts and text that no tuning page has.

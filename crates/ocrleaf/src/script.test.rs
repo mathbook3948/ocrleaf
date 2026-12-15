@@ -9,7 +9,10 @@ fn blocks_give_their_kinds() {
     assert_eq!(kind_of('カ'), Kind::Ideographic);
     assert_eq!(kind_of('。'), Kind::Ideographic);
     assert_eq!(kind_of('，'), Kind::Ideographic);
-    assert_eq!(kind_of('５'), Kind::Ideographic);
+    assert_eq!(kind_of('５'), Kind::WideDigit);
+    assert_eq!(kind_of('Ａ'), Kind::WideLetter);
+    assert_eq!(kind_of('ｚ'), Kind::WideLetter);
+    assert_eq!(kind_of('＠'), Kind::Ideographic);
     assert_eq!(kind_of('a'), Kind::Latin);
     assert_eq!(kind_of('5'), Kind::Neutral);
     assert_eq!(kind_of(','), Kind::Neutral);
@@ -34,4 +37,11 @@ fn a_tally_counts_what_was_read_with_confidence_more_than_what_was_not() {
     tally.add("한국어한국어한국어한국어", 100);
     let prior = tally.prior(10);
     assert!(prior[Kind::Latin.index()] > prior[Kind::Hangul.index()]);
+}
+
+#[test]
+fn full_width_forms_count_with_the_ideographs_of_a_page() {
+    let mut tally = Tally::default();
+    tally.add("ＡＢ５", 1);
+    assert_eq!(tally.prior(8), [0, 8, 0, 0]);
 }

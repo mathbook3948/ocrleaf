@@ -4,6 +4,10 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- A line of short English words, such as `a small boat lay at the edge of the old mill pond`, keeps its spaces at 150 and 200 dpi, since a full-width letter that stands closer than a full-width advance to its neighbours is now counted as a Latin letter in the first reading of a line, where it had made the line ideographic and left no gap to tell a word gap from a letter gap.
+
 ## 0.1.2
 
 ### Fixed

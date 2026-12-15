@@ -1707,8 +1707,8 @@ const JAPANESE_WITH_NUMBERS: [&str; 2] = [
     "午前 9:00 から午後 16:30 まで 18,000 円です。",
 ];
 
-fn assert_spaces_kept(image: &GrayImage, truth: &str, dpis: [u32; 2]) {
-    for dpi in dpis {
+fn assert_spaces_kept(image: &GrayImage, truth: &str, dpis: &[u32]) {
+    for &dpi in dpis {
         let found = spacing_of(truth, &read_resampled(image.clone(), dpi));
         assert_eq!((found.missing, found.extra), (0, 0), "{dpi} dpi");
     }
@@ -1717,14 +1717,64 @@ fn assert_spaces_kept(image: &GrayImage, truth: &str, dpis: [u32; 2]) {
 #[test]
 fn spaces_around_numbers_in_japanese_survive_ordinary_scan_resolutions() {
     let (image, truth) = composed_page(&["ja-schedule"], &JAPANESE_WITH_NUMBERS);
-    assert_spaces_kept(&image, &truth, [200, 300]);
+    assert_spaces_kept(&image, &truth, &[200, 300]);
+}
+
+const SHORT_WORD_LINES: [&str; 4] = [
+    "a small boat lay at the edge of the old mill pond",
+    "an owl in a tall elm saw me and ran to a mat",
+    "we all met at a mill on a hill at noon",
+    "a man at a tall oak ate an oat cake",
+];
+
+#[test]
+fn lines_of_short_words_keep_their_spaces_at_ordinary_scan_resolutions() {
+    let (image, truth) = composed_page(&["en-report"], &SHORT_WORD_LINES);
+    assert_spaces_kept(&image, &truth, &[150, 200, 300]);
+}
+
+const RENDERED_LINES: [&str; 4] = [
+    "and the river valley in autumn was quiet and cold",
+    "a small boat lay at the edge of the old mill pond",
+    "I am at it; if a cat is in, we go up to it",
+    "Wavy fjord jumps over lazy minimal illumination",
+];
+
+fn read_rendered_lines(dpi: u32) -> String {
+    let path = pages_dir().join(format!("../renders/dejavu-serif-{dpi}.png"));
+    let image = corpus::read_png(&path).unwrap();
+    let spec = PageSpec {
+        width: image.width,
+        height: image.height,
+        dpi,
+    };
+    let mut reader = Engine::new().unwrap();
+    read_page_with(
+        &mut reader,
+        spec,
+        image.pixels.chunks_exact(image.width),
+        ReadOptions::default(),
+    )
+    .unwrap()
+    .to_plain_string()
+}
+
+fn assert_rendered_lines_spaced(dpi: u32) {
+    let found = spacing_of(&RENDERED_LINES.join("\n"), &read_rendered_lines(dpi));
+    assert_eq!((found.missing, found.extra), (0, 0), "{dpi} dpi");
 }
 
 #[test]
-fn a_line_of_short_words_keeps_its_spaces_at_ordinary_scan_resolutions() {
-    let (image, truth) = composed_page(
-        &["en-report"],
-        &["a small boat lay at the edge of the old mill pond"],
-    );
-    assert_spaces_kept(&image, &truth, [200, 300]);
+fn rendered_lines_of_short_words_keep_their_spaces_at_150_dpi() {
+    assert_rendered_lines_spaced(150);
+}
+
+#[test]
+fn rendered_lines_of_short_words_keep_their_spaces_at_200_dpi() {
+    assert_rendered_lines_spaced(200);
+}
+
+#[test]
+fn rendered_lines_of_short_words_keep_their_spaces_at_300_dpi() {
+    assert_rendered_lines_spaced(300);
 }

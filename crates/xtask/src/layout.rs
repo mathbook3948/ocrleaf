@@ -331,9 +331,10 @@ impl<'a> Painter<'a> {
         let indent = LIST_INDENT * face.em;
         let mut y = top;
         for item in list.items {
-            let before = self.chars.len();
-            self.glyphs(face, list.marker, x, (y + ASCENT * face.em).round());
-            self.chars.truncate(before);
+            let first = self.lines.len();
+            let marker_chars = self.chars.len();
+            let marker_ink = self.glyphs(face, list.marker, x, (y + ASCENT * face.em).round());
+            let item_chars = self.chars.len();
             y = self.lines_at(
                 face,
                 item,
@@ -342,8 +343,37 @@ impl<'a> Painter<'a> {
                 width - indent,
                 y,
             )? + LIST_GAP * face.em;
+            self.prefix_marker(first, list.marker, marker_chars..item_chars, marker_ink);
         }
         Ok(y)
+    }
+
+    fn prefix_marker(
+        &mut self,
+        line: usize,
+        marker: &str,
+        marker_chars: std::ops::Range<usize>,
+        marker_ink: Option<Rect>,
+    ) {
+        let Some(truth) = self.lines.get_mut(line) else {
+            self.chars.drain(marker_chars);
+            return;
+        };
+        let shift = marker.chars().count() + 1;
+        for (position, entry) in self.chars.iter_mut().enumerate() {
+            if entry.line == line && !marker_chars.contains(&position) {
+                entry.index += shift;
+            }
+        }
+        truth.text = format!("{marker} {}", truth.text);
+        if let Some(ink) = marker_ink {
+            truth.rect = Rect::new(
+                truth.rect.x0.min(ink.x0),
+                truth.rect.y0.min(ink.y0),
+                truth.rect.x1.max(ink.x1),
+                truth.rect.y1.max(ink.y1),
+            );
+        }
     }
 
     fn heading(

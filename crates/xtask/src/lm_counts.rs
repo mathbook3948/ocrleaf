@@ -1,0 +1,114 @@
+use std::collections::HashMap;
+
+use ocrleaf::build::BigramData;
+use ocrleaf::build::DecodeParams;
+
+pub const TABLE_BITS: u32 = 21;
+pub const STEP: u32 = 12;
+const DISCOUNT: f64 = 0.75;
+const MIN_COUNT: u64 = 2;
+const MAX_LOAD_PERCENT: usize = 55;
+const UNIGRAM_SMOOTHING: f64 = 0.5;
+
+type Ranked<'a> = (&'a (u32, u32), &'a (f64, u64));
+
+#[derive(Debug)]
+pub struct Counts {
+    pub classes: usize,
+    unigrams: Vec<f64>,
+    pairs: HashMap<(u32, u32), (f64, u64)>,
+}
+
+impl Counts {
+    pub fn new(classes: usize) -> Self {
+        Self {
+            classes,
+            unigrams: vec![0.0; classes + 1],
+            pairs: HashMap::new(),
+        }
+    }
+
+    pub fn add_line(&mut self, line: &str, class_of: &dyn Fn(char) -> Option<u32>, weight: f64) {
+        let space = self.classes as u32;
+        let mut previous = Some(space);
+        for c in line.chars().chain(std::iter::once(' ')) {
+            let token = if c == ' ' { Some(space) } else { class_of(c) };
+            match (previous, token) {
+                (Some(first), Some(second)) => {
+                    self.unigrams[second as usize] += weight;
+                    let entry = self.pairs.entry((first, second)).or_insert((0.0, 0));
+                    entry.0 += weight;
+                    entry.1 += 1;
+                }
+                (None, Some(_)) => {
+                    if let Some(second) = token {
+                        self.unigrams[second as usize] += weight;
+                    }
+                }
+                _ => {}
+            }
+            previous = token;
+        }
+    }
+
+    pub fn pair_count(&self) -> usize {
+        self.pairs.len()
+    }
+
+    pub fn build(&self, chars: String, params: DecodeParams) -> BigramData {
+        let total: f64 = self.unigrams.iter().sum();
+        let floor = UNIGRAM_SMOOTHING;
+        let denominator = total + floor * self.unigrams.len() as f64;
+        let unigrams: Vec<u8> = self
+            .unigrams
+            .iter()
+            .map(|&count| {
+                let bits = -((count + floor) / denominator).log2();
+                (bits * 16.0).round().clamp(1.0, 255.0) as u8
+            })
+            .collect();
+        let mut left = vec![0.0f64; self.unigrams.len()];
+        for (&(first, _), &(weight, _)) in &self.pairs {
+            left[first as usize] += weight;
+        }
+        let mut ranked: Vec<Ranked<'_>> = self
+            .pairs
+            .iter()
+            .filter(|(_, value)| value.1 >= MIN_COUNT)
+            .collect();
+        ranked.sort_by(|a, b| b.1.0.total_cmp(&a.1.0).then(a.0.cmp(b.0)));
+        ranked.truncate((1usize << TABLE_BITS) * MAX_LOAD_PERCENT / 100);
+        let mut kept = vec![0.0f64; self.unigrams.len()];
+        let entries = ranked
+            .into_iter()
+            .map(|(&(first, second), &(weight, raw))| {
+                let discounted = weight - DISCOUNT * weight / raw as f64;
+                let probability = discounted / left[first as usize];
+                kept[first as usize] += probability;
+                let bits = -probability.log2();
+                let steps = (bits * 16.0 / f64::from(STEP)).round().clamp(1.0, 15.0) as u8;
+                (first, second, steps)
+            })
+            .collect();
+        let backoffs = kept
+            .iter()
+            .map(|&seen| {
+                let rest = (1.0 - seen).max(1.0 / 256.0);
+                (-rest.log2() * 16.0).round().clamp(0.0, 255.0) as u8
+            })
+            .collect();
+        BigramData {
+            chars,
+            bits: TABLE_BITS,
+            step: STEP,
+            params,
+            unigrams,
+            backoffs,
+            entries,
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "lm_counts.test.rs"]
+mod tests;

@@ -1,0 +1,261 @@
+use super::*;
+use crate::bigram_file::BigramData;
+use crate::bigram_file::serialize;
+use crate::recognizer::Candidate;
+use crate::recognizer::InkBox;
+use crate::recognizer::SHORTLIST;
+
+const UNIT: u32 = 256;
+const HEIGHT: i32 = 32;
+
+fn weights() -> Weights {
+    Weights {
+        params: DecodeParams {
+            lambda: 48,
+            reject: 3200,
+            edge: 0,
+            inner_gap: 0,
+            wide: 0,
+            space_gain: 4096,
+            junk: 0,
+        },
+        unit_x256: UNIT,
+        height: HEIGHT,
+    }
+}
+
+fn scored(from: u32, to: u32, x0: i32, x1: i32, candidates: &[(u32, u32)]) -> Scored {
+    let edge = Edge {
+        from,
+        to,
+        x0,
+        x1,
+        y0: 0,
+        y1: HEIGHT,
+        gap_squared: 0,
+    };
+    let mut shortlist = [Candidate::default(); SHORTLIST];
+    let mut ranked = Ranked {
+        items: [Candidate::default(); crate::recognizer::OUTPUT],
+        len: 0,
+    };
+    for (slot, &(class, distance)) in candidates.iter().enumerate() {
+        let candidate = Candidate { class, distance };
+        shortlist[slot] = candidate;
+        ranked.items[slot] = candidate;
+    }
+    ranked.len = candidates.len();
+    Scored {
+        edge,
+        recognition: (!candidates.is_empty()).then_some(Recognition {
+            shortlist,
+            len: candidates.len(),
+            ink: InkBox::default(),
+        }),
+        ranked,
+    }
+}
+
+fn bigrams(pairs: &[(u32, u32, u8)]) -> Vec<u8> {
+    serialize(&BigramData {
+        chars: "abcd".to_string(),
+        bits: 12,
+        step: 12,
+        params: weights().params,
+        unigrams: vec![100; 5],
+        backoffs: vec![24; 5],
+        entries: pairs.to_vec(),
+    })
+}
+
+const GOOD: u32 = 100;
+
+#[test]
+fn distances_become_sixteenths_of_a_squared_deviation() {
+    assert_eq!(weights().distance(UNIT * UNIT), 16 * 65_536);
+    assert_eq!(weights().distance(0), 0);
+}
+
+#[test]
+fn the_first_pass_takes_a_character_over_noise_and_reads_two_halves_as_one() {
+    let items = [
+        scored(0, 1, 0, 10, &[(0, GOOD)]),
+        scored(1, 2, 12, 22, &[(1, GOOD)]),
+        scored(0, 2, 0, 22, &[(2, GOOD * 5)]),
+        scored(2, 3, 24, 34, &[]),
+    ];
+    let path = first_pass(&weights(), &items, 3);
+    assert_eq!(path, vec![0, 1]);
+}
+
+#[test]
+fn a_joined_edge_wins_when_its_pieces_are_not_characters() {
+    let items = vec![
+        scored(0, 1, 0, 10, &[(0, 400_000)]),
+        scored(1, 2, 12, 22, &[(1, 400_000)]),
+        scored(0, 2, 0, 22, &[(2, GOOD)]),
+    ];
+    assert_eq!(first_pass(&weights(), &items, 2), vec![2]);
+}
+
+fn path_at(positions: &[(i32, i32)]) -> (Vec<Scored>, Vec<usize>) {
+    let items: Vec<Scored> = positions
+        .iter()
+        .enumerate()
+        .map(|(at, &(x0, x1))| scored(at as u32, at as u32 + 1, x0, x1, &[(0, GOOD)]))
+        .collect();
+    let path = (0..items.len()).collect();
+    (items, path)
+}
+
+#[test]
+fn gaps_in_two_groups_give_a_word_gap_between_them() {
+    let (items, path) = path_at(&[
+        (0, 10),
+        (12, 22),
+        (24, 34),
+        (46, 56),
+        (58, 68),
+        (70, 80),
+        (92, 102),
+    ]);
+    let gap = word_gap(&items, &path, HEIGHT).unwrap();
+    assert!((3..=11).contains(&gap), "{gap}");
+}
+
+#[test]
+fn even_gaps_give_no_word_gap() {
+    let (items, path) = path_at(&[(0, 10), (12, 22), (25, 35), (37, 47), (49, 59), (62, 72)]);
+    assert_eq!(word_gap(&items, &path, HEIGHT), None);
+}
+
+#[test]
+fn a_few_gaps_use_a_fraction_of_the_height() {
+    let (items, path) = path_at(&[(0, 10), (30, 40)]);
+    assert_eq!(word_gap(&items, &path, HEIGHT), Some(8));
+    let (items, path) = path_at(&[(0, 10)]);
+    assert_eq!(word_gap(&items, &path, HEIGHT), None);
+}
+
+#[test]
+fn one_outlier_gap_does_not_hide_the_word_gaps() {
+    let (items, path) = path_at(&[
+        (0, 10),
+        (12, 22),
+        (24, 34),
+        (44, 54),
+        (56, 66),
+        (68, 78),
+        (88, 98),
+        (100, 110),
+        (112, 122),
+        (260, 270),
+    ]);
+    let gap = word_gap(&items, &path, HEIGHT).unwrap();
+    assert!((3..=9).contains(&gap), "{gap}");
+}
+
+fn linker_with<'a>(
+    bigrams: Option<&'a Bigrams<'a>>,
+    word_gap: Option<i32>,
+    space_gain: u32,
+) -> Linker<'a> {
+    Linker {
+        bigrams,
+        word_gap,
+        space_gain,
+        lambda: 48,
+    }
+}
+
+fn linker<'a>(bigrams: Option<&'a Bigrams<'a>>, word_gap: Option<i32>) -> Linker<'a> {
+    linker_with(bigrams, word_gap, 4096)
+}
+
+#[test]
+fn without_a_language_model_a_gap_at_the_threshold_is_a_space() {
+    let linker = linker(None, Some(8));
+    assert_eq!(linker.link(0, 1, 7), (0, false));
+    assert_eq!(linker.link(0, 1, 8), (0, true));
+    assert_eq!(linker_with(None, None, 4096).link(0, 1, 400), (0, false));
+}
+
+#[test]
+fn the_language_model_decides_near_the_threshold_and_the_gap_far_from_it() {
+    let bytes = bigrams(&[(0, 1, 2), (0, 4, 15), (4, 1, 15)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let linker = linker(Some(&model), Some(8));
+    assert!(!linker.link(0, 1, 8).1);
+    assert!(linker.link(0, 1, 40).1);
+    let bytes = bigrams(&[(0, 1, 15), (0, 4, 1), (4, 1, 1)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    assert!(linker_with(Some(&model), Some(8), 64).link(0, 1, 7).1);
+    assert!(!linker_with(Some(&model), Some(8), 4096).link(0, 1, 7).1);
+}
+
+#[test]
+fn without_word_gap_no_space_is_ever_put() {
+    let bytes = bigrams(&[(0, 4, 1), (4, 1, 1)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let linker = linker(Some(&model), None);
+    assert!(!linker.link(0, 1, 500).1);
+}
+
+#[test]
+fn the_beam_takes_the_cheapest_candidates_without_a_model() {
+    let items = vec![
+        scored(0, 1, 0, 10, &[(0, GOOD), (1, GOOD + 100)]),
+        scored(1, 2, 12, 22, &[(2, GOOD), (3, GOOD + 50)]),
+    ];
+    let reading = beam(&weights(), &linker(None, None), &items, 2);
+    let classes: Vec<u32> = reading.chars.iter().map(|&(class, _)| class).collect();
+    assert_eq!(classes, vec![0, 2]);
+}
+
+#[test]
+fn the_language_model_can_turn_a_close_choice() {
+    let items = vec![
+        scored(0, 1, 0, 10, &[(0, GOOD)]),
+        scored(1, 2, 12, 22, &[(2, GOOD), (1, GOOD + 20)]),
+    ];
+    let bytes = bigrams(&[(0, 1, 1)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let reading = beam(&weights(), &linker(Some(&model), None), &items, 2);
+    let classes: Vec<u32> = reading.chars.iter().map(|&(class, _)| class).collect();
+    assert_eq!(classes, vec![0, 1]);
+    let plain = beam(&weights(), &linker(None, None), &items, 2);
+    let classes: Vec<u32> = plain.chars.iter().map(|&(class, _)| class).collect();
+    assert_eq!(classes, vec![0, 2]);
+}
+
+#[test]
+fn a_candidate_past_the_rejection_threshold_is_never_taken() {
+    let items = vec![scored(0, 1, 0, 10, &[(0, 4_000_000)])];
+    let reading = beam(&weights(), &linker(None, None), &items, 1);
+    assert!(reading.chars.is_empty());
+}
+
+#[test]
+fn an_empty_lattice_reads_as_nothing() {
+    let reading = beam(&weights(), &linker(None, None), &[], 0);
+    assert!(reading.chars.is_empty());
+}
+
+#[test]
+fn text_has_a_space_where_the_gap_calls_for_one() {
+    let items = [
+        scored(0, 1, 0, 10, &[(0, GOOD)]),
+        scored(1, 2, 12, 22, &[(1, GOOD)]),
+        scored(2, 3, 40, 50, &[(2, GOOD)]),
+    ];
+    let reading = Reading {
+        chars: items
+            .iter()
+            .map(|item| (item.ranked.items[0].class, item.edge))
+            .collect(),
+    };
+    let text = text_of(&reading, &linker(None, Some(8)), &|class| {
+        char::from(b'a' + class as u8)
+    });
+    assert_eq!(text, "ab c");
+}

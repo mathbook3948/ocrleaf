@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::components::Component;
 use crate::input::Scale;
+use crate::orient;
 use crate::rules::Rule;
 use crate::shapes::FloatBox;
 use crate::stats::median;
@@ -445,7 +446,8 @@ fn to_input_bounds(frame_box: &FloatBox, frame: Frame, scale: Scale) -> FloatBox
         (frame_box.x0, frame_box.y1),
     ]
     .map(|(x, y)| {
-        let (px, py) = frame.to_image(x, y);
+        let (vx, vy) = frame.to_image(x, y);
+        let (px, py) = orient::turn_point_back(vx, vy, frame.quarter(), scale);
         scale.to_input(px, py)
     });
     let first = FloatBox {

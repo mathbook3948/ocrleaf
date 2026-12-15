@@ -1,0 +1,53 @@
+use ocrleaf::build::Bigrams;
+use ocrleaf::build::DecodeParams;
+use ocrleaf::build::serialize_bigrams;
+
+use super::*;
+
+const CHARS: &str = "abc";
+
+fn class(c: char) -> Option<u32> {
+    CHARS.find(c).map(|at| at as u32)
+}
+
+fn counts() -> Counts {
+    let mut counts = Counts::new(3);
+    for _ in 0..40 {
+        counts.add_line("ab ab ab", &class, 1.0);
+        counts.add_line("ac", &class, 1.0);
+    }
+    counts.add_line("ba", &class, 1.0);
+    counts
+}
+
+#[test]
+fn common_pairs_cost_less_than_rare_ones() {
+    let data = counts().build(CHARS.to_string(), DecodeParams::default());
+    let bytes = serialize_bigrams(&data);
+    let bigrams = Bigrams::parse(&bytes, CHARS).unwrap();
+    let after_a = |next: u32| bigrams.cost(0, next);
+    assert!(after_a(1) < after_a(2), "{} {}", after_a(1), after_a(2));
+    assert!(after_a(2) < after_a(0));
+}
+
+#[test]
+fn the_space_token_is_counted() {
+    let data = counts().build(CHARS.to_string(), DecodeParams::default());
+    let bytes = serialize_bigrams(&data);
+    let bigrams = Bigrams::parse(&bytes, CHARS).unwrap();
+    let space = bigrams.space();
+    assert!(bigrams.cost(1, space) < bigrams.cost(0, space));
+}
+
+#[test]
+fn building_twice_gives_the_same_bytes() {
+    let build = || serialize_bigrams(&counts().build(CHARS.to_string(), DecodeParams::default()));
+    assert_eq!(build(), build());
+}
+
+#[test]
+fn unknown_characters_break_the_context() {
+    let mut counts = Counts::new(3);
+    counts.add_line("a?b", &class, 1.0);
+    assert_eq!(counts.pair_count(), 2);
+}

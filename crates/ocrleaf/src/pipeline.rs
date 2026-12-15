@@ -8,6 +8,7 @@ use crate::input::Resampler;
 use crate::input::Scale;
 use crate::lines;
 use crate::lines::Line;
+use crate::orient;
 use crate::rules;
 use crate::rules::Rule;
 use crate::skew;
@@ -18,6 +19,7 @@ use crate::trig::Frame;
 #[derive(Debug)]
 pub(crate) struct Layout {
     pub(crate) scale: Scale,
+    pub(crate) quarter: u8,
     pub(crate) skew: Skew,
     pub(crate) lines: Vec<Line>,
     pub(crate) rules: Vec<Rule>,
@@ -38,21 +40,46 @@ pub(crate) fn binarize<'a>(
     Ok((binarizer.finish(), scale))
 }
 
-/// Runs the stages after binarization on a packed page.
-pub(crate) fn analyze_bits(bits: &BitPage, scale: Scale) -> Layout {
+/// Finds the text components and the line art of a packed page.
+pub(crate) fn find_components(bits: &BitPage, scale: Scale) -> rules::Split {
     let all = components::extract(bits, rules::speck_pixels(scale), MAX_COMPONENTS);
-    let split = rules::split(&all, scale);
-    drop(all);
-    let skew = skew::estimate(&split.text, scale);
-    let frame = Frame::new(skew.milli_degrees);
-    let found = rules::find_rules(bits, &split.text, &split.line_art, frame, scale);
-    let lines = lines::build_lines(&split.text, &found, frame, scale);
+    rules::split(&all, scale)
+}
+
+/// Runs the stages after the components on a page seen after `quarter` quarter turns. Rules are
+/// found only on the upright page, since they are traced on the pixels of the page itself.
+pub(crate) fn layout_of(bits: &BitPage, split: &rules::Split, scale: Scale, quarter: u8) -> Layout {
+    let turned: Vec<components::Component> = if quarter == 0 {
+        Vec::new()
+    } else {
+        split
+            .text
+            .iter()
+            .map(|component| orient::turn_component(component, quarter, scale))
+            .collect()
+    };
+    let text: &[components::Component] = if quarter == 0 { &split.text } else { &turned };
+    let skew = skew::estimate(text, scale);
+    let frame = Frame::with_quarter(skew.milli_degrees, quarter);
+    let found = if quarter == 0 {
+        rules::find_rules(bits, text, &split.line_art, frame, scale)
+    } else {
+        Vec::new()
+    };
+    let lines = lines::build_lines(text, &found, frame, scale);
     Layout {
         scale,
+        quarter,
         skew,
         lines,
         rules: found,
     }
+}
+
+/// Runs the stages after binarization on a packed page.
+pub(crate) fn analyze_bits(bits: &BitPage, scale: Scale) -> Layout {
+    let split = find_components(bits, scale);
+    layout_of(bits, &split, scale, 0)
 }
 
 /// Runs every stage on a page whose rows are handed over one at a time.

@@ -13,6 +13,7 @@ mod score;
 mod truth;
 
 pub use cases::EvalCase;
+pub use cases::HELD_OUT;
 pub use cases::PAGES;
 pub use cases::PROFILES;
 pub use cases::Profile;

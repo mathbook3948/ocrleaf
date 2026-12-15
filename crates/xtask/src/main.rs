@@ -8,6 +8,10 @@ mod harvest;
 mod hooks;
 mod layout;
 mod lda;
+mod lm;
+mod lm_counts;
+mod lm_sources;
+mod lm_tuning;
 mod page_specs;
 mod pages;
 mod readme;
@@ -33,13 +37,14 @@ fn main() -> ExitCode {
         "docs" => docs::check(&workspace_root),
         "docs-write" => docs::write(&workspace_root),
         "hooks" => hooks::check(&workspace_root),
+        "lm" => lm::write(&workspace_root),
         "pages" => pages::write(&workspace_root),
         "readme" => readme::check(&workspace_root),
         "tasks" => tasks::check(&workspace_root),
         "templates" => templates::write(&workspace_root),
         _ => {
             eprintln!(
-                "usage: xtask <commit-msg|commits|forbidden-chars|docs|docs-write|hooks|pages|readme|tasks|templates>"
+                "usage: xtask <commit-msg|commits|forbidden-chars|docs|docs-write|hooks|lm|pages|readme|tasks|templates>"
             );
             return ExitCode::from(2);
         }

@@ -1,11 +1,18 @@
+use crate::bigram_file::DecodeParams;
 use crate::bitmap::BitPage;
+use crate::decode::Scored;
 use crate::features::FEATURE_DIM;
 use crate::features::Feature;
 use crate::features::Scratch;
 use crate::features::extract;
 use crate::input::PageSpec;
 use crate::input::Scale;
+use crate::lattice::Segmented;
+use crate::pipeline;
 use crate::pipeline::binarize;
+use crate::reader::PageBudget;
+use crate::reader::ReadOptions;
+use crate::reader::Reader;
 use crate::recognizer::Cutter;
 use crate::recognizer::InkBox;
 use crate::recognizer::Recognition;
@@ -168,5 +175,75 @@ impl<'a> Probe<'a> {
             hits.context.push(top(context.as_ref()));
         }
         hits
+    }
+}
+
+/// A page whose lines are cut into lattices and recognized, ready to be decoded under any weights.
+#[derive(Debug)]
+pub struct ScoredPage {
+    lines: Vec<(Segmented, Vec<Scored>)>,
+}
+
+/// Runs the page reader over a given template file and bigram file, so that a builder can choose
+/// the weights of the decoder on pages of its own.
+#[derive(Debug)]
+pub struct DecodeProbe<'a> {
+    reader: Reader<'a>,
+}
+
+impl<'a> DecodeProbe<'a> {
+    /// A probe over the given files, which must belong together.
+    pub fn new(templates: &'a [u8], bigrams: &'a [u8]) -> Result<Self, String> {
+        let recognizer = Recognizer::from_bytes(templates).map_err(|e| format!("{e:?}"))?;
+        let reader = Reader::with_bigrams(recognizer, bigrams).map_err(|e| format!("{e:?}"))?;
+        Ok(Self { reader })
+    }
+
+    /// Cuts the lines of an upright grayscale page and recognizes every edge of every line.
+    pub fn score(
+        &mut self,
+        gray: &[u8],
+        width: usize,
+        height: usize,
+        dpi: u32,
+    ) -> Result<ScoredPage, String> {
+        let spec = PageSpec { width, height, dpi };
+        let (bits, scale) =
+            binarize(spec, gray.chunks_exact(width)).map_err(|error| format!("{error:?}"))?;
+        let split = pipeline::find_components(&bits, scale);
+        let layout = pipeline::layout_of(&bits, &split, scale, 0);
+        let frame = Frame::with_quarter(layout.skew.milli_degrees, 0);
+        let mut budget = PageBudget::new();
+        let mut lines = Vec::new();
+        for line in &layout.lines {
+            if let Some(scored) = self
+                .reader
+                .score_line(&bits, frame, line, scale, &mut budget)
+            {
+                lines.push(scored);
+            }
+        }
+        Ok(ScoredPage { lines })
+    }
+
+    /// The text of a scored page, one line per row, decoded with the given weights, with or
+    /// without the language model.
+    pub fn decode(
+        &mut self,
+        page: &mut ScoredPage,
+        params: DecodeParams,
+        language_model: bool,
+    ) -> String {
+        self.reader.params = params;
+        let options = ReadOptions {
+            language_model,
+            orientation: false,
+        };
+        let lines: Vec<String> = page
+            .lines
+            .iter_mut()
+            .map(|(segmented, scored)| self.reader.decode_line(segmented, scored, options))
+            .collect();
+        lines.join("\n")
     }
 }

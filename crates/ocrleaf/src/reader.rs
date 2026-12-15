@@ -48,6 +48,7 @@ const GLYPH_REJECT: i64 = 7000;
 const ORIENTATION_LINES: usize = 6;
 const ORIENTATION_GLYPHS: usize = 5;
 const ORIENTATION_KEEP_PERCENT: u64 = 90;
+const ORIENTATION_CONFIDENT_COST: i64 = 2500;
 const ORIENTATION_SURE_PERCENT: u64 = 50;
 
 /// Why a page could not be read.
@@ -595,14 +596,14 @@ impl<'a> Engine<'a> {
         (decode::beam(&weights, &linker, scored, nodes), spacing)
     }
 
-    fn orientation_score(&mut self, bits: &BitPage, layout: &Layout) -> u64 {
+    fn orientation_score(&mut self, bits: &BitPage, layout: &Layout) -> OrientationScore {
         let frame = layout_frame(layout);
         let lines = &layout.lines;
         if lines.is_empty() {
-            return u64::MAX;
+            return OrientationScore::NONE;
         }
         let reject = GLYPH_REJECT;
-        let (mut total, mut count) = (0i64, 0i64);
+        let (mut total, mut count, mut confident) = (0i64, 0i64, 0u32);
         for line in longest_lines(lines) {
             let segmented = lattice::segment(bits, frame, &line.frame_box, layout.scale);
             let weights = self.weights(segmented.height);
@@ -617,24 +618,31 @@ impl<'a> Engine<'a> {
                 if let Some(recognition) = self.recognizer.recognize(bits, frame, edge.region()) {
                     let cost = weights.distance(recognition.shortlist[0].distance);
                     total += cost.min(2 * reject);
+                    confident += u32::from(cost <= ORIENTATION_CONFIDENT_COST);
                     count += 1;
                     taken += 1;
                 }
             }
         }
         if count == 0 {
-            return u64::MAX;
+            return OrientationScore::NONE;
         }
         let slots = (ORIENTATION_LINES * ORIENTATION_GLYPHS) as i64;
         let missing = (slots - count).max(0);
-        ((total + missing * 2 * reject) / slots.max(count)) as u64
+        OrientationScore {
+            cost: ((total + missing * 2 * reject) / slots.max(count)) as u64,
+            confident,
+        }
     }
 
     /// Decides how many quarter turns the page needs to read upright, by recognizing a few
     /// glyphs of the longest lines in each of the four orientations and keeping the one whose
     /// glyphs match their templates best, where a glyph that an orientation cannot supply costs
     /// as much as noise, so that sideways lines of single glyphs cannot win on the few they read
-    /// well. The page is never turned, only the way it is looked up.
+    /// well. A page leaves upright only for an orientation that matches better on average and
+    /// also has more glyphs that match their templates closely, because a page whose strokes were
+    /// broken before it got here matches every orientation about as badly, and an average alone
+    /// lets noise win by a small margin. The page is never turned, only the way it is looked up.
     pub(crate) fn choose_orientation(
         &mut self,
         bits: &BitPage,
@@ -644,25 +652,40 @@ impl<'a> Engine<'a> {
         let upright = pipeline::layout_of(bits, split, scale, 0);
         let upright_score = self.orientation_score(bits, &upright);
         let reject = GLYPH_REJECT as u64;
-        if upright_score <= reject / 100 * ORIENTATION_SURE_PERCENT {
+        if upright_score.cost <= reject / 100 * ORIENTATION_SURE_PERCENT {
             return (0, upright);
         }
-        let mut best = (0u8, upright, upright_score);
+        let mut best: Option<(u8, Layout, OrientationScore)> = None;
         for quarter in 1..4u8 {
             let layout = pipeline::layout_of(bits, split, scale, quarter);
             let score = self.orientation_score(bits, &layout);
-            let current = best.2;
-            let needed = if best.0 == 0 {
-                current / 100 * ORIENTATION_KEEP_PERCENT
-            } else {
-                current
-            };
-            if score < needed {
-                best = (quarter, layout, score);
+            if best.as_ref().is_none_or(|held| score.cost < held.2.cost) {
+                best = Some((quarter, layout, score));
             }
         }
-        (best.0, best.1)
+        match best {
+            Some((quarter, layout, score))
+                if score.cost < upright_score.cost / 100 * ORIENTATION_KEEP_PERCENT
+                    && score.confident > upright_score.confident =>
+            {
+                (quarter, layout)
+            }
+            _ => (0, upright),
+        }
     }
+}
+
+#[derive(Clone, Copy)]
+struct OrientationScore {
+    cost: u64,
+    confident: u32,
+}
+
+impl OrientationScore {
+    const NONE: Self = Self {
+        cost: u64::MAX,
+        confident: 0,
+    };
 }
 
 fn longest_lines(lines: &[Line]) -> impl Iterator<Item = &Line> {

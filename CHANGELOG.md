@@ -13,6 +13,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 ### Fixed
 
 - A page turned a quarter turn is read as well as the upright page also when its text is short table cells of glyphs that look alike turned over, and a page of small print at a small skew keeps its upright orientation.
+- An upright page whose strokes were broken before ocrleaf got it, such as a light scan cut at a fixed threshold and passed to `Reader::push_bits`, is no longer read turned by half or a quarter, because a page leaves upright only for an orientation with more closely matched glyphs as well as a better average.
 
 ## 0.1.0
 

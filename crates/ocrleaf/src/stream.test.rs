@@ -990,3 +990,38 @@ fn packed_against_gray_lines_by_hand() {
         }
     }
 }
+
+fn strip(image: &GrayImage, from: usize, to: usize) -> GrayImage {
+    let (y0, y1) = (image.height * from / 8, image.height * to / 8);
+    GrayImage {
+        width: image.width,
+        height: y1 - y0,
+        pixels: image.pixels[y0 * image.width..y1 * image.width].to_vec(),
+    }
+}
+
+#[test]
+fn packed_upright_pages_stay_upright_whole_and_cut_to_a_few_lines() {
+    let mut turned = Vec::new();
+    for case in cases()
+        .into_iter()
+        .filter(|case| !case.is_held_out() && ["clean", "scan"].contains(&case.profile.name))
+    {
+        let (image, _) = image_of(&case);
+        let parts = [
+            (image.clone(), "whole"),
+            (strip(&image, 0, 2), "top"),
+            (strip(&image, 6, 8), "bottom"),
+        ];
+        for (part, name) in parts {
+            let text = read_packed(&part, dpi_of(&case));
+            if text.rotation != 0 && !text.lines.is_empty() {
+                turned.push(format!(
+                    "{}/{}/{name}: {}",
+                    case.page, case.profile.name, text.rotation
+                ));
+            }
+        }
+    }
+    assert!(turned.is_empty(), "{turned:?}");
+}

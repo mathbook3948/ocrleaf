@@ -32,7 +32,10 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - The tuning pages are made from text written fresh for the purpose, in the style of office notices, and no line of any evaluation page is in the language model corpus or the tuning text.
 - The weights of the decoder are chosen on pages of the held-out template fonts laid out from that fresh text, first without the language model for the shape weights and then with it for the model weights, and they live in the bigram file.
 - Word gaps are found from the gaps between the characters of the first path by a two-class threshold on the logarithm of the gaps, with every gap capped near a character height, so that a dropped character cannot pull the threshold up.
-- Lines whose gaps do not fall into two clearly different groups get no spaces, which keeps CJK text without spaces from getting spurious ones.
+- Lines whose gaps do not fall into two clearly different groups get no spaces.
+- Characters are of three kinds by Unicode block, which are Hangul, ideographic, and other, where ideographic holds Han, kana, CJK symbols, and full-width forms.
+- The gap between two Hangul syllables is measured from center to center minus the pitch of the line, which is the low percentile of those distances, since syllables stand on a fixed pitch whatever their ink, and every other gap is measured between the ink.
+- Gaps between two ideographic characters give no evidence for the word gap, and two of them are spaced only across a gap as wide as a full-width space, where the language model decides.
 - A space is put where a gap that is long for the threshold and the language model agree, and the cost of a gap that disagrees with the threshold grows with its distance from it.
 - The language model can be turned off, which leaves the recognizer, the geometry, and the word gap.
 - The orientation of a page is one of four quarter turns, decided by recognizing a few glyphs of a few lines in each, and the one whose glyphs match their templates best wins, with the upright page kept unless another beats it by a margin.

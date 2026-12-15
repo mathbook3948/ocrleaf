@@ -66,6 +66,7 @@ mod probe;
 mod reader;
 mod recognizer;
 mod rules;
+mod script;
 mod shapes;
 mod skew;
 mod stats;

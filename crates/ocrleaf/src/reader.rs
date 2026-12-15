@@ -8,6 +8,8 @@ use crate::decode;
 use crate::decode::Linker;
 use crate::decode::Reading;
 use crate::decode::Scored;
+use crate::decode::Spacing;
+use crate::decode::Tail;
 use crate::decode::Weights;
 use crate::error::StageError;
 #[cfg(test)]
@@ -26,6 +28,8 @@ use crate::recognizer::Recognition;
 use crate::recognizer::Recognizer;
 use crate::rules;
 use crate::rules::Split;
+use crate::script;
+use crate::script::Kind;
 use crate::shapes::FloatBox;
 use crate::template_file::TemplateError;
 use crate::text;
@@ -122,6 +126,7 @@ pub(crate) const LINE_BYTES: usize = 16 << 10;
 pub(crate) struct Engine<'a> {
     pub(crate) recognizer: Recognizer<'a>,
     pub(crate) bigrams: Bigrams<'a>,
+    kinds: Vec<Kind>,
     pub(crate) params: crate::bigram_file::DecodeParams,
 }
 
@@ -161,7 +166,7 @@ pub(crate) struct Sheet<'p> {
 
 struct Piece {
     reading: Reading,
-    word_gap: Option<i32>,
+    spacing: Spacing,
 }
 
 fn shifted(mut reading: Reading, offset: u32) -> Reading {
@@ -211,9 +216,14 @@ impl<'a> Engine<'a> {
     ) -> Result<Self, ReadError> {
         let bigrams =
             Bigrams::parse(bigrams, recognizer.templates().chars()).map_err(ReadError::Bigrams)?;
+        let templates = recognizer.templates();
+        let kinds = (0..templates.classes)
+            .map(|class| script::kind_of(templates.char_of(class)))
+            .collect();
         Ok(Self {
             params: bigrams.params,
             bigrams,
+            kinds,
             recognizer,
         })
     }
@@ -388,13 +398,13 @@ impl<'a> Engine<'a> {
                     return Err(exceeded);
                 }
             };
-            let (reading, word_gap) = self.read_scored(&window, &mut scored, options);
+            let (reading, spacing) = self.read_scored(&window, &mut scored, options);
             drop(scored);
             governor.release(window_bytes + edge_bytes);
             governor.spend()?;
             let mut piece = Piece {
                 reading: shifted(reading, start as u32),
-                word_gap,
+                spacing,
             };
             if let Some((mut before, before_end)) = held.take() {
                 let cut = cut_between(&before, &piece, start as u32, before_end);
@@ -414,11 +424,11 @@ impl<'a> Engine<'a> {
     fn append(
         &self,
         words: &mut Vec<decode::Word>,
-        previous: &mut Option<(u32, i32)>,
+        previous: &mut Option<Tail>,
         piece: &Piece,
         options: ReadOptions,
     ) {
-        let linker = self.linker(piece.word_gap, options);
+        let linker = self.linker(piece.spacing, options);
         let templates = self.recognizer.templates();
         decode::append_words(words, previous, &piece.reading, &linker, &|class| {
             templates.char_of(class as usize)
@@ -436,7 +446,12 @@ impl<'a> Engine<'a> {
         let weights = self.weights(segmented.height);
         let linker = Linker {
             bigrams: None,
-            word_gap: Some(decode::fallback_gap(segmented.height).max(2)),
+            kinds: &self.kinds,
+            spacing: Spacing::new(
+                Some(decode::fallback_gap(segmented.height).max(2)),
+                0,
+                segmented.height,
+            ),
             space_gain: self.params.space_gain,
             lambda: self.params.lambda,
         };
@@ -486,10 +501,11 @@ impl<'a> Engine<'a> {
         Ok(words)
     }
 
-    fn linker(&self, word_gap: Option<i32>, options: ReadOptions) -> Linker<'_> {
+    fn linker(&self, spacing: Spacing, options: ReadOptions) -> Linker<'_> {
         Linker {
             bigrams: options.language_model.then_some(&self.bigrams),
-            word_gap,
+            kinds: &self.kinds,
+            spacing,
             space_gain: self.params.space_gain,
             lambda: self.params.lambda,
         }
@@ -528,8 +544,8 @@ impl<'a> Engine<'a> {
         scored: &mut [Scored],
         options: ReadOptions,
     ) -> String {
-        let (reading, word_gap) = self.read_scored(segmented, scored, options);
-        let linker = self.linker(word_gap, options);
+        let (reading, spacing) = self.read_scored(segmented, scored, options);
+        let linker = self.linker(spacing, options);
         let templates = self.recognizer.templates();
         decode::text_of(&reading, &linker, &|class| {
             templates.char_of(class as usize)
@@ -541,7 +557,7 @@ impl<'a> Engine<'a> {
         segmented: &lattice::Segmented,
         scored: &mut [Scored],
         options: ReadOptions,
-    ) -> (Reading, Option<i32>) {
+    ) -> (Reading, Spacing) {
         let weights = self.weights(segmented.height);
         let nodes = segmented.primitives.len();
         let path = decode::first_pass(&weights, scored, nodes);
@@ -554,9 +570,9 @@ impl<'a> Engine<'a> {
                     self.recognizer.rank(recognition, context.as_ref())
                 });
         }
-        let word_gap = decode::word_gap(scored, &path, segmented.height);
-        let linker = self.linker(word_gap, options);
-        (decode::beam(&weights, &linker, scored, nodes), word_gap)
+        let spacing = decode::spacing_of(scored, &path, segmented.height, &self.kinds);
+        let linker = self.linker(spacing, options);
+        (decode::beam(&weights, &linker, scored, nodes), spacing)
     }
 
     fn orientation_score(&mut self, bits: &BitPage, layout: &Layout) -> u64 {

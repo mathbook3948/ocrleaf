@@ -5,6 +5,7 @@ use crate::recognizer::LineContext;
 use crate::recognizer::Ranked;
 use crate::recognizer::Recognition;
 use crate::recognizer::Recognizer;
+use crate::script::Kind;
 use crate::work;
 
 /// How many partial readings of a line the beam search keeps at every cut position.
@@ -17,6 +18,9 @@ const MIN_WORD_GAP_PERCENT: i32 = 18;
 const MAX_WORD_GAP_PERCENT: i32 = 90;
 const FALLBACK_GAP_PERCENT: i32 = 28;
 const MIN_GAPS_FOR_CLUSTERS: usize = 4;
+const MIN_PITCHES: usize = 5;
+const PITCH_PERCENTILE: usize = 30;
+const WIDE_GAP_PERCENT: i32 = 85;
 
 /// An edge with what the recognizer found in it.
 #[derive(Clone, Copy, Debug)]
@@ -189,31 +193,137 @@ pub(crate) fn fallback_gap(height: i32) -> i32 {
     height * FALLBACK_GAP_PERCENT / 100
 }
 
-/// The gap that separates words from letters in a line, from the gaps between the characters of
-/// its first reading, or `None` when the gaps do not fall into two groups, so that text with no
-/// spaces gets none.
-pub(crate) fn word_gap(scored: &[Scored], path: &[usize], height: i32) -> Option<i32> {
-    let mut gaps: Vec<i32> = path
+/// The last character of a reading, as its class and the columns its box spans.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Tail {
+    pub(crate) class: u32,
+    pub(crate) x0: i32,
+    pub(crate) x1: i32,
+}
+
+/// What the gaps of a line say about its spaces.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Spacing {
+    /// The separation from which a gap is a word gap, or `None` for a line with no spaces.
+    pub(crate) word_gap: Option<i32>,
+    /// The distance between the centers of two neighbouring syllables of one word, or zero when
+    /// the line has too few syllables to tell.
+    pub(crate) pitch: i32,
+    /// The gap from which two ideographic characters are spaced, which only a full-width space
+    /// leaves between them.
+    pub(crate) wide_gap: i32,
+}
+
+impl Spacing {
+    pub(crate) fn new(word_gap: Option<i32>, pitch: i32, height: i32) -> Self {
+        Self {
+            word_gap,
+            pitch,
+            wide_gap: height * WIDE_GAP_PERCENT / 100,
+        }
+    }
+}
+
+fn kind_at(kinds: &[Kind], class: u32) -> Kind {
+    kinds.get(class as usize).copied().unwrap_or(Kind::Latin)
+}
+
+fn both_ideographic(kinds: &[Kind], first: u32, second: u32) -> bool {
+    kind_at(kinds, first) == Kind::Ideographic && kind_at(kinds, second) == Kind::Ideographic
+}
+
+fn separation(kinds: &[Kind], pitch: i32, before: Tail, class: u32, x0: i32, x1: i32) -> i32 {
+    if pitch > 0
+        && kind_at(kinds, before.class) == Kind::Hangul
+        && kind_at(kinds, class) == Kind::Hangul
+    {
+        ((x0 + x1) - (before.x0 + before.x1)) / 2 - pitch
+    } else {
+        x0 - before.x1
+    }
+    .max(0)
+}
+
+struct Placed {
+    class: u32,
+    x0: i32,
+    x1: i32,
+}
+
+fn placed(scored: &[Scored], path: &[usize]) -> Vec<Placed> {
+    path.iter()
+        .map(|&index| Placed {
+            class: scored[index]
+                .recognition
+                .as_ref()
+                .map_or(0, |recognition| recognition.shortlist[0].class),
+            x0: scored[index].edge.x0,
+            x1: scored[index].edge.x1,
+        })
+        .collect()
+}
+
+fn syllable_pitch(kinds: &[Kind], found: &[Placed]) -> i32 {
+    let mut pitches: Vec<i32> = found
         .windows(2)
-        .map(|pair| (scored[pair[1]].edge.x0 - scored[pair[0]].edge.x1).max(0))
+        .filter(|pair| {
+            kind_at(kinds, pair[0].class) == Kind::Hangul
+                && kind_at(kinds, pair[1].class) == Kind::Hangul
+        })
+        .map(|pair| ((pair[1].x0 + pair[1].x1) - (pair[0].x0 + pair[0].x1)) / 2)
+        .collect();
+    if pitches.len() < MIN_PITCHES {
+        return 0;
+    }
+    pitches.sort_unstable();
+    pitches[pitches.len() * PITCH_PERCENTILE / 100].max(0)
+}
+
+/// The spacing of a line, from the gaps between the characters of its first reading, with the
+/// word gap `None` when the gaps do not fall into two groups, so that text with no spaces gets
+/// none. A gap between two ideographic characters is no evidence, since only a full-width space
+/// separates them.
+pub(crate) fn spacing_of(
+    scored: &[Scored],
+    path: &[usize],
+    height: i32,
+    kinds: &[Kind],
+) -> Spacing {
+    let found = placed(scored, path);
+    let pitch = syllable_pitch(kinds, &found);
+    let mut gaps: Vec<i32> = found
+        .windows(2)
+        .filter(|pair| !both_ideographic(kinds, pair[0].class, pair[1].class))
+        .map(|pair| {
+            let before = Tail {
+                class: pair[0].class,
+                x0: pair[0].x0,
+                x1: pair[0].x1,
+            };
+            separation(kinds, pitch, before, pair[1].class, pair[1].x0, pair[1].x1)
+        })
         .collect();
     let floor = (height * MIN_WORD_GAP_PERCENT / 100).max(2);
     let ceiling = height * MAX_WORD_GAP_PERCENT / 100;
     for gap in &mut gaps {
         *gap = (*gap).min(ceiling);
     }
-    if gaps.len() < MIN_GAPS_FOR_CLUSTERS {
-        return (!gaps.is_empty()).then_some(fallback_gap(height).max(floor));
-    }
-    let (threshold, low, high) = otsu(&mut gaps)?;
-    let separated = high >= 2 * low + 2 && high >= floor;
-    separated.then_some(threshold.max(floor))
+    let word_gap = if gaps.len() < MIN_GAPS_FOR_CLUSTERS {
+        (!gaps.is_empty()).then_some(fallback_gap(height).max(floor))
+    } else {
+        otsu(&mut gaps).and_then(|(threshold, low, high)| {
+            let separated = high >= 2 * low + 2 && high >= floor;
+            separated.then_some(threshold.max(floor))
+        })
+    };
+    Spacing::new(word_gap, pitch, height)
 }
 
 #[derive(Clone, Copy, Debug)]
 struct Hypothesis {
     cost: i64,
     last: u32,
+    last_x0: i32,
     last_x1: i32,
     trace: u32,
 }
@@ -236,7 +346,8 @@ pub(crate) const STEPS_PER_EDGE: usize = BEAM * (1 + CANDIDATES);
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Linker<'a> {
     pub(crate) bigrams: Option<&'a Bigrams<'a>>,
-    pub(crate) word_gap: Option<i32>,
+    pub(crate) kinds: &'a [Kind],
+    pub(crate) spacing: Spacing,
     pub(crate) space_gain: u32,
     pub(crate) lambda: u32,
 }
@@ -248,8 +359,8 @@ impl Linker<'_> {
         })
     }
 
-    fn gap_penalty(&self, gap: i32, spaced: bool) -> i64 {
-        let Some(threshold) = self.word_gap else {
+    fn gap_penalty(&self, threshold: Option<i32>, gap: i32, spaced: bool) -> i64 {
+        let Some(threshold) = threshold else {
             return if spaced { i64::MAX / 4 } else { 0 };
         };
         let threshold = i64::from(threshold).max(1);
@@ -261,15 +372,32 @@ impl Linker<'_> {
         miss.max(0) * i64::from(self.space_gain) / threshold
     }
 
-    /// The cost and the spacing of putting a character after another across a gap.
+    /// How far a character stands from the one before it, for `link`.
+    pub(crate) fn gap(&self, before: Tail, class: u32, x0: i32, x1: i32) -> i32 {
+        separation(self.kinds, self.spacing.pitch, before, class, x0, x1)
+    }
+
+    /// The cost and the spacing of putting a character after another across a gap. Two
+    /// ideographic characters are spaced only across a gap as wide as a full-width space, and
+    /// then the language model decides, since a character that was dropped leaves such a gap too.
     pub(crate) fn link(&self, previous: u32, class: u32, gap: i32) -> (i64, bool) {
-        let Some(bigrams) = self.bigrams else {
-            let spaced = self.word_gap.is_some_and(|threshold| gap >= threshold);
-            return (0, spaced);
+        let ideographic = both_ideographic(self.kinds, previous, class);
+        let threshold = if ideographic {
+            Some(self.spacing.wide_gap)
+        } else {
+            self.spacing.word_gap
         };
+        let Some(bigrams) = self.bigrams else {
+            return (0, threshold.is_some_and(|threshold| gap >= threshold));
+        };
+        if ideographic && gap < self.spacing.wide_gap {
+            return (self.lm(previous, class), false);
+        }
         let space = bigrams.space();
-        let joined = self.lm(previous, class) + self.gap_penalty(gap, false);
-        let spaced = self.lm(previous, space) + self.lm(space, class) + self.gap_penalty(gap, true);
+        let joined = self.lm(previous, class) + self.gap_penalty(threshold, gap, false);
+        let spaced = self.lm(previous, space)
+            + self.lm(space, class)
+            + self.gap_penalty(threshold, gap, true);
         if spaced < joined {
             (spaced, true)
         } else {
@@ -310,6 +438,7 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
     at_node[0].push(Hypothesis {
         cost: 0,
         last: space,
+        last_x0: i32::MIN,
         last_x1: i32::MIN,
         trace: NO_TRACE,
     });
@@ -338,6 +467,7 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
                 at_node[target].push(Hypothesis {
                     cost: hypothesis.cost + junk_cost,
                     last: hypothesis.last,
+                    last_x0: hypothesis.last_x0,
                     last_x1: hypothesis.last_x1,
                     trace: steps.len() as u32 - 1,
                 });
@@ -349,13 +479,13 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
                     let link = if hypothesis.last_x1 == i32::MIN {
                         linker.start(candidate.class)
                     } else {
-                        linker
-                            .link(
-                                hypothesis.last,
-                                candidate.class,
-                                (item.edge.x0 - hypothesis.last_x1).max(0),
-                            )
-                            .0
+                        let before = Tail {
+                            class: hypothesis.last,
+                            x0: hypothesis.last_x0,
+                            x1: hypothesis.last_x1,
+                        };
+                        let gap = linker.gap(before, candidate.class, item.edge.x0, item.edge.x1);
+                        linker.link(hypothesis.last, candidate.class, gap).0
                     };
                     steps.push(Step {
                         previous: hypothesis.trace,
@@ -366,6 +496,7 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
                     at_node[target].push(Hypothesis {
                         cost: hypothesis.cost + own + geometry + link,
                         last: candidate.class,
+                        last_x0: item.edge.x0,
                         last_x1: item.edge.x1,
                         trace: steps.len() as u32 - 1,
                     });
@@ -416,21 +547,20 @@ pub(crate) struct Word {
     pub(crate) chars: u32,
 }
 
-/// Adds the characters of a reading to words that end in the character `previous` names, as its
-/// class and the right edge of its box, and leaves `previous` at the last character added. A
-/// reading that continues another one joins its last word unless the gap calls for a space.
+/// Adds the characters of a reading to words that end in the character `previous` names, and
+/// leaves `previous` at the last character added. A reading that continues another one joins its last word unless the gap calls for a space.
 pub(crate) fn append_words(
     words: &mut Vec<Word>,
-    previous: &mut Option<(u32, i32)>,
+    previous: &mut Option<Tail>,
     reading: &Reading,
     linker: &Linker,
     char_of: &dyn Fn(u32) -> char,
 ) {
     for (index, &(class, edge)) in reading.chars.iter().enumerate() {
         let distance = u64::from(reading.distances.get(index).copied().unwrap_or(0));
-        let spaced = previous.is_none_or(|(last, last_x1)| {
-            let gap = (edge.x0 - last_x1).max(0);
-            linker.link(last, class, gap).1
+        let spaced = previous.is_none_or(|before| {
+            let gap = linker.gap(before, class, edge.x0, edge.x1);
+            linker.link(before.class, class, gap).1
         });
         match words.last_mut() {
             Some(word) if !spaced => {
@@ -452,7 +582,11 @@ pub(crate) fn append_words(
                 chars: 1,
             }),
         }
-        *previous = Some((class, edge.x1));
+        *previous = Some(Tail {
+            class,
+            x0: edge.x0,
+            x1: edge.x1,
+        });
     }
 }
 

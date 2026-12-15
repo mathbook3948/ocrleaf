@@ -104,7 +104,7 @@ impl Intake {
     }
 
     /// Takes the next row of packed 1-bit, where the first column is the high bit of the first
-    /// byte and a set bit is ink.
+    /// byte, 0 is black and 1 is white, as in PDF.
     pub(crate) fn push_bits(&mut self, row: &[u8]) -> Result<(), StageError> {
         if matches!(self.source, Source::Fresh) {
             self.source = if self.scale.dpi == self.spec.dpi {
@@ -126,7 +126,7 @@ impl Intake {
                 for (word, bytes) in words.iter_mut().zip(row.chunks(8)) {
                     let mut raw = [0u8; 8];
                     for (slot, byte) in raw.iter_mut().zip(bytes) {
-                        *slot = byte.reverse_bits();
+                        *slot = !byte.reverse_bits();
                     }
                     *word = u64::from_le_bytes(raw);
                 }
@@ -149,9 +149,9 @@ impl Intake {
                 }
                 for (x, slot) in unpacked.iter_mut().enumerate() {
                     *slot = if row[x / 8] >> (7 - x % 8) & 1 == 1 {
-                        0
-                    } else {
                         255
+                    } else {
+                        0
                     };
                 }
                 resampler.push(unpacked, &mut |normalized| binarizer.push(normalized))?;

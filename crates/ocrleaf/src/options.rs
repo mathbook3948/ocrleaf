@@ -36,7 +36,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            max_pixels: 100_000_000,
+            max_pixels: crate::input::MAX_PIXELS,
             max_memory_bytes: 20 * 1024 * 1024,
             max_components: 40_000,
             max_work: 100_000_000_000,

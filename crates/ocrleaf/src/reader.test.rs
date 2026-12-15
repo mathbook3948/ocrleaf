@@ -601,7 +601,7 @@ fn line_heaps(image: &GrayImage, dpi: u32) -> Vec<(isize, usize)> {
             frame,
             scale,
         };
-        engine
+        let (_, held) = engine
             .read_line_words(
                 &mut governor,
                 &mut budget,
@@ -610,6 +610,7 @@ fn line_heaps(image: &GrayImage, dpi: u32) -> Vec<(isize, usize)> {
                 ReadOptions::default(),
             )
             .unwrap();
+        governor.release(held);
         found.push((ALLOCATOR.thread_peak() - baseline, governor.peak()));
     }
     found

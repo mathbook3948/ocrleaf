@@ -134,10 +134,10 @@ impl Reader {
     }
 
     /// Hands over the next row of packed 1-bit, from the top of the page. The first pixel is the
-    /// high bit of the first byte, a set bit is black as in a PDF image with its default decode
-    /// array, and the row is `width.div_ceil(8)` bytes long. The bits past `width` are ignored.
+    /// high bit of the first byte, 0 is black and 1 is white as PDF has it for a
+    /// 1-bit image with its default decode array, and the row is `width.div_ceil(8)` bytes long. The bits past `width` are ignored.
     ///
-    /// Such rows are what a fax or JBIG2 decoder produces. At 200 to 300 dpi they skip
+    /// Such rows are what a PDF image, a fax decoder, or a JBIG2 decoder produces, passed as decoded. At 200 to 300 dpi they skip
     /// binarization and go into the page as they are, and at other resolutions they are
     /// resampled like gray rows before binarization. This fails like [`Reader::push_row`].
     pub fn push_bits(&mut self, row: &[u8]) -> Result<()> {

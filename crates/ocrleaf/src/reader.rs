@@ -100,6 +100,10 @@ pub(crate) const PRIMITIVE_BYTES: usize = 256;
 /// An upper bound on the bytes one primitive costs for as long as its line is read, which is the
 /// primitive itself and the part that cut it.
 pub(crate) const LINE_PRIMITIVE_BYTES: usize = 64;
+/// An upper bound on the bytes the words of a line hold for each of its primitives, since a line
+/// has at most one word and one character for each primitive: the word vector, its copy with the
+/// confidences, and the text.
+pub(crate) const LINE_WORD_BYTES: usize = 3 * size_of::<(decode::Word, u16)>() + 32;
 /// An upper bound on the bytes of the glyphs a chunk of a line read by shape holds.
 pub(crate) const SHAPE_CHUNK_BYTES: usize =
     WINDOW * (size_of::<lattice::Edge>() + 2 * size_of::<Recognition>());
@@ -237,19 +241,18 @@ impl<'a> Engine<'a> {
         let share = budget
             .edges
             .min(segmented.primitives.len() * LINE_EDGES_PER_PRIMITIVE);
-        let mut edges = lattice::edges(segmented, true);
-        let mut bytes = edges.len().saturating_mul(EDGE_BYTES);
+        let mut count = lattice::count_edges(segmented, true);
         let mut rich = true;
-        if edges.len() > share || bytes > governor.available() {
-            edges = lattice::edges(segmented, false);
-            bytes = edges.len().saturating_mul(EDGE_BYTES);
+        if count > share || count.saturating_mul(EDGE_BYTES) > governor.available() {
+            count = lattice::count_edges(segmented, false);
             rich = false;
         }
+        let bytes = count.saturating_mul(EDGE_BYTES);
         governor.charge(bytes)?;
         if rich {
-            budget.edges -= edges.len();
+            budget.edges -= count;
         }
-        let scored = edges
+        let scored = lattice::edges(segmented, rich)
             .into_iter()
             .map(|edge| Scored {
                 edge,
@@ -296,24 +299,32 @@ impl<'a> Engine<'a> {
         sheet: Sheet,
         line: &Line,
         options: ReadOptions,
-    ) -> Result<Vec<(decode::Word, u16)>, Exceeded> {
+    ) -> Result<(Vec<(decode::Word, u16)>, usize), Exceeded> {
         let (bits, frame, scale) = (sheet.bits, sheet.frame, sheet.scale);
         let columns = (line.frame_box.x1 - line.frame_box.x0).max(0.0) as usize + 2;
-        let mut charged = columns.saturating_mul(COLUMN_BYTES) + LINE_BYTES;
+        let charged = columns
+            .saturating_mul(COLUMN_BYTES)
+            .saturating_add(lattice::segment_bytes(columns))
+            .saturating_add(LINE_BYTES);
         governor.charge(charged)?;
         let segmented = lattice::segment(bits, frame, &line.frame_box, scale);
         let count = segmented.primitives.len();
+        if count == 0 {
+            governor.release(charged);
+            return Ok((Vec::new(), 0));
+        }
         let kept = count.saturating_mul(LINE_PRIMITIVE_BYTES);
-        let read = if count == 0 {
-            Ok(Vec::new())
-        } else if let Err(exceeded) = governor.charge(kept) {
-            Err(exceeded)
-        } else {
-            charged += kept;
-            self.read_primitives(governor, budget, sheet, &segmented, options)
-        };
-        governor.release(charged);
-        read
+        let held = count.saturating_mul(LINE_WORD_BYTES);
+        if let Err(exceeded) = governor.charge(kept.saturating_add(held)) {
+            governor.release(charged);
+            return Err(exceeded);
+        }
+        let read = self.read_primitives(governor, budget, sheet, &segmented, options);
+        governor.release(charged + kept);
+        if read.is_err() {
+            governor.release(held);
+        }
+        read.map(|words| (words, held))
     }
 
     fn read_primitives(
@@ -363,12 +374,12 @@ impl<'a> Engine<'a> {
         let mut start = 0;
         loop {
             let end = (start + window_size).min(count);
+            let window_bytes = (end - start).saturating_mul(PRIMITIVE_BYTES);
+            governor.charge(window_bytes)?;
             let window = lattice::Segmented {
                 height: segmented.height,
                 primitives: segmented.primitives[start..end].to_vec(),
             };
-            let window_bytes = window.primitives.len().saturating_mul(PRIMITIVE_BYTES);
-            governor.charge(window_bytes)?;
             let scored = self.score_edges(governor, budget, sheet.bits, sheet.frame, &window);
             let (mut scored, edge_bytes) = match scored {
                 Ok(found) => found,
@@ -503,6 +514,7 @@ impl<'a> Engine<'a> {
                 line,
                 options,
             )
+            .map(|(words, _)| words)
             .unwrap_or_default();
         let texts: Vec<String> = words.into_iter().map(|(word, _)| word.text).collect();
         texts.join(" ")
@@ -648,8 +660,7 @@ fn rule_in_input(rule: &rules::Rule, frame: Frame, scale: Scale) -> text::Rule {
 }
 
 fn line_bytes(line: &text::Line) -> usize {
-    size_of::<text::Line>()
-        + line.text.capacity()
+    line.text.capacity()
         + line.words.capacity() * size_of::<text::Word>()
         + line
             .words
@@ -703,13 +714,16 @@ pub(crate) fn read_bits_with(
     drop(split);
     governor.spend()?;
     governor.release(phase);
-    let kept = layout.lines.len() * size_of::<Line>() + found.len() * size_of::<rules::Rule>();
+    let kept = layout.lines.len() * size_of::<Line>()
+        + found.len() * size_of::<rules::Rule>()
+        + layout.lines.len() * size_of::<text::Line>()
+        + found.len() * size_of::<text::Rule>();
     governor.charge(kept)?;
     let upright = Frame::new(layout.skew.milli_degrees);
     let sheet = Sheet { bits, frame, scale };
-    let mut lines: Vec<text::Line> = Vec::new();
+    let mut lines: Vec<text::Line> = Vec::with_capacity(layout.lines.len());
     for line in &layout.lines {
-        let words = engine.read_line_words(governor, &mut budget, sheet, line, options)?;
+        let (words, held) = engine.read_line_words(governor, &mut budget, sheet, line, options)?;
         governor.spend()?;
         let words: Vec<text::Word> = words
             .into_iter()
@@ -731,15 +745,26 @@ pub(crate) fn read_bits_with(
             })
             .collect();
         if words.is_empty() {
+            governor.release(held);
             continue;
         }
+        let joined = words.iter().map(|word| word.text.len() + 1).sum::<usize>();
+        let planned =
+            joined.saturating_add(words.len() * (size_of::<&str>() + size_of::<text::Word>()));
+        governor.charge(planned)?;
         let texts: Vec<&str> = words.iter().map(|word| word.text.as_str()).collect();
         let built = text::Line {
             text: texts.join(" "),
             bounds: line.bounds.into(),
             words,
         };
-        governor.charge(line_bytes(&built))?;
+        let actual = line_bytes(&built);
+        governor.release(held);
+        if actual > planned {
+            governor.charge(actual - planned)?;
+        } else {
+            governor.release(planned - actual);
+        }
         lines.push(built);
     }
     let rules = found

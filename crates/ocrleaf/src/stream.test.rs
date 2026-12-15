@@ -402,11 +402,11 @@ fn the_rules_of_a_scaled_page_are_in_the_pixels_of_the_input() {
 
 fn packed(image: &GrayImage, threshold: u8) -> (Vec<u8>, usize) {
     let stride = image.width.div_ceil(8);
-    let mut rows = vec![0u8; stride * image.height];
+    let mut rows = vec![0xFFu8; stride * image.height];
     for y in 0..image.height {
         for x in 0..image.width {
             if image.get(x, y) < threshold {
-                rows[y * stride + x / 8] |= 0x80 >> (x % 8);
+                rows[y * stride + x / 8] &= !(0x80 >> (x % 8));
             }
         }
     }
@@ -441,6 +441,65 @@ fn packed_rows_of_a_clean_page_read_like_its_gray_rows() {
         );
         assert!(!bits.lines.is_empty());
     }
+}
+
+#[test]
+fn a_pdf_style_row_with_zero_for_black_reads_like_the_gray_page() {
+    let case = find_case("en-report", "clean");
+    let (image, truth) = image_of(&case);
+    let stride = image.width.div_ceil(8);
+    let mut rows = vec![0xFFu8; stride * image.height];
+    let mut black = 0;
+    for y in 0..image.height {
+        for x in 0..image.width {
+            if image.get(x, y) < 128 {
+                rows[y * stride + x / 8] &= !(0x80 >> (x % 8));
+                black += 1;
+            }
+        }
+    }
+    assert!(black > 0);
+    let zeros: usize = rows.iter().map(|byte| byte.count_zeros() as usize).sum();
+    assert_eq!(zeros, black);
+    let mut reader =
+        Reader::new(image.width, image.height, Some(300), &Options::default()).unwrap();
+    for row in rows.chunks_exact(stride) {
+        reader.push_bits(row).unwrap();
+    }
+    let packed = reader.finish().unwrap();
+    let gray = read_image(&image, 300, &Options::default()).unwrap();
+    assert!(!gray.lines.is_empty());
+    let (gray_cer, packed_cer) = (
+        char_error_rate(&truth, &gray.to_plain_string()),
+        char_error_rate(&truth, &packed.to_plain_string()),
+    );
+    assert!(
+        packed_cer <= gray_cer + 0.01,
+        "{packed_cer} against {gray_cer}"
+    );
+}
+
+#[test]
+fn an_all_ones_packed_page_is_white_at_every_resolution() {
+    for dpi in [300, 150, 600] {
+        let (width, height) = (400usize, 300usize);
+        let row = vec![0xFFu8; width.div_ceil(8)];
+        let mut reader = Reader::new(width, height, Some(dpi), &Options::default()).unwrap();
+        for _ in 0..height {
+            reader.push_bits(&row).unwrap();
+        }
+        let text = reader.finish().unwrap();
+        assert!(text.lines.is_empty(), "{dpi}");
+        assert_eq!(text.to_plain_string(), "");
+    }
+}
+
+#[test]
+fn the_default_pixel_limit_is_the_most_the_intake_accepts() {
+    assert_eq!(Limits::default().max_pixels, crate::input::MAX_PIXELS);
+    let over = crate::input::MAX_PIXELS as usize + 1;
+    let kind = Reader::new(over, 1, Some(300), &Options::default());
+    assert_eq!(kind_of(kind), ErrorKind::LimitExceeded);
 }
 
 fn resized(

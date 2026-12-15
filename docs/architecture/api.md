@@ -12,7 +12,7 @@ Two sibling crates call it: one feeds pages decoded row by row from PDF image st
 - `Reader::new` takes the width, the height, the resolution, and the options, and fails before it allocates anything the page decides when a size or resolution is zero or a limit is passed.
 - Rows arrive from the top, and the rows of one page are all of one kind.
 - `push_row` takes 8-bit gray with 0 black.
-- `push_bits` takes packed 1-bit with the first pixel in the high bit and 1 black, as a PDF image with its default decode array has it.
+- `push_bits` takes packed 1-bit with the first pixel in the high bit, 0 black and 1 white, as PDF has it for a 1-bit DeviceGray image with Decode [0 1] or an image mask, CCITTFaxDecode with BlackIs1 false, and JBIG2Decode, so the caller passes decoded rows as they are.
 - Packed rows at a resolution the stages accept skip binarization and fill the page as they are, and at other resolutions they are resampled as black and white gray and then binarized.
 - An unknown resolution is `None` and reads as 300 dpi, and it is not estimated from the text, since that needs the whole image, which a streaming input does not hold.
 - The first error ends the page, every later call returns that error, and `finish` consumes the reader.
@@ -44,4 +44,4 @@ Two sibling crates call it: one feeds pages decoded row by row from PDF image st
 - A cooperative cancellation hook, which no caller has asked for.
 - Turning off the search for the page orientation, for callers that know it.
 - Estimating the resolution of a picture from the height of its text.
-- Packed rows with 0 as black, for a PDF image whose decode array is inverted.
+- Packed rows for a PDF image with Decode [1 0], which the caller inverts before it passes them, since the reader takes the default polarity only.

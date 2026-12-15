@@ -13,7 +13,7 @@ ocrleaf is under development and has no release yet.
 
 ## Usage
 
-Hand over the rows of a page one at a time, from the top, and read the text when the last row is in. A row is 8-bit gray where 0 is black and 255 is white, or packed 1-bit where a set bit is black, as a fax or JBIG2 decoder gives it. ocrleaf never holds the gray page.
+Hand over the rows of a page one at a time, from the top, and read the text when the last row is in. A row is 8-bit gray where 0 is black and 255 is white, or packed 1-bit where 0 is black and 1 is white, as PDF stores it. ocrleaf never holds the gray page.
 
 ```rust
 let options = ocrleaf::Options::default();

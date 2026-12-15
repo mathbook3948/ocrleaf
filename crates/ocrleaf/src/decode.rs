@@ -17,6 +17,7 @@ const NO_TRACE: u32 = u32::MAX;
 const JUNK: u32 = u32::MAX;
 const MIN_WORD_GAP_PERCENT: i32 = 18;
 const MAX_WORD_GAP_PERCENT: i32 = 90;
+const MIN_LETTER_GAP_PERCENT: i32 = 9;
 const FALLBACK_GAP_PERCENT: i32 = 28;
 const MIN_GAPS_FOR_CLUSTERS: usize = 4;
 const MIN_PITCHES: usize = 5;
@@ -301,6 +302,19 @@ fn syllable_pitch(kinds: &[Kind], found: &[Placed]) -> i32 {
     pitches[pitches.len() * PITCH_PERCENTILE / 100].max(0)
 }
 
+fn letter_gap(gaps: &[i32], pitch: i32, height: i32, floor: i32) -> i32 {
+    let typical = if pitch > 0 {
+        0
+    } else {
+        let mut sorted = gaps.to_vec();
+        sorted.sort_unstable();
+        sorted.get(sorted.len() / 2).copied().unwrap_or(0)
+    };
+    typical
+        .clamp(height * MIN_LETTER_GAP_PERCENT / 100, floor)
+        .max(1)
+}
+
 /// The spacing of a line, from the gaps between the characters of its first reading, with the
 /// word gap `None` when the gaps do not fall into two groups, so that text with no spaces gets
 /// none. A gap between two ideographic characters is no evidence, since only a full-width space
@@ -328,8 +342,9 @@ pub(crate) fn spacing_of(
         .collect();
     let floor = (height * MIN_WORD_GAP_PERCENT / 100).max(2);
     let ceiling = height * MAX_WORD_GAP_PERCENT / 100;
+    let base = letter_gap(&gaps, pitch, height, floor);
     for gap in &mut gaps {
-        *gap = (*gap).min(ceiling);
+        *gap = (*gap).clamp(base, ceiling);
     }
     let word_gap = if gaps.len() < MIN_GAPS_FOR_CLUSTERS {
         (!gaps.is_empty()).then_some(fallback_gap(height).max(floor))

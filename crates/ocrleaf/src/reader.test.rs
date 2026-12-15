@@ -1524,3 +1524,109 @@ fn a_skewed_page_of_small_print_keeps_its_orientation() {
         assert_eq!(quarter, 0, "{degrees} degrees");
     }
 }
+
+fn splits_within_words(truth: &str, text: &str) -> usize {
+    let letters: Vec<char> = truth.chars().filter(|c| !c.is_whitespace()).collect();
+    let (want, got) = (spaces_after(truth), spaces_after(text));
+    let (mut i, mut j, mut splits) = (0, 0, 0);
+    let ops = corpus::align(truth, text);
+    for (at, op) in ops.iter().enumerate() {
+        match op {
+            corpus::EditOp::Keep(_) => {
+                let inside = letters[i].is_ascii_alphabetic()
+                    && letters.get(i + 1).is_some_and(char::is_ascii_alphabetic)
+                    && matches!(ops.get(at + 1), Some(corpus::EditOp::Keep(_)));
+                splits += usize::from(inside && !want[i] && got[j]);
+                i += 1;
+                j += 1;
+            }
+            corpus::EditOp::Replace(..) => {
+                i += 1;
+                j += 1;
+            }
+            corpus::EditOp::Drop(_) => i += 1,
+            corpus::EditOp::Add(_) => j += 1,
+        }
+    }
+    splits
+}
+
+const LETTER_GAPS: [f32; 8] = [0.0, 0.05, 0.02, 0.12, 0.07, 0.14, 0.01, 0.09];
+const SPACE_GAP: f32 = 0.5;
+const SYNTHETIC_LINES: usize = 6;
+const MARGIN: usize = 60;
+
+fn relaid_page(source: &str) -> (GrayImage, String) {
+    let clean = find_case(source, "clean").load_clean(&pages_dir()).unwrap();
+    let lines = &clean.truth.lines[..SYNTHETIC_LINES];
+    let pitch = lines
+        .iter()
+        .map(|line| line.rect.y1 - line.rect.y0)
+        .fold(0.0, f32::max) as usize
+        + MARGIN / 2;
+    let mut page = GrayImage::filled(2600, MARGIN * 2 + pitch * lines.len(), 255);
+    let mut gaps = LETTER_GAPS.iter().cycle();
+    for (row, line) in lines.iter().enumerate() {
+        let mut x = MARGIN;
+        let em = line.rect.y1 - line.rect.y0;
+        let mut previous_space = true;
+        let mut chars = clean.truth.chars.iter().filter(|c| c.line == row);
+        for (index, ch) in line.text.chars().enumerate() {
+            if ch == ' ' {
+                x += (SPACE_GAP * em) as usize;
+                previous_space = true;
+                continue;
+            }
+            let glyph = chars.next().unwrap();
+            assert_eq!(glyph.index, index);
+            if !previous_space {
+                x += (gaps.next().unwrap() * em) as usize;
+            }
+            previous_space = false;
+            let (x0, x1) = (glyph.rect.x0 as usize, glyph.rect.x1.ceil() as usize);
+            let top = MARGIN + row * pitch + (glyph.rect.y0 - line.rect.y0) as usize;
+            for dy in 0..(glyph.rect.y1.ceil() as usize - glyph.rect.y0 as usize) {
+                for dx in 0..x1 - x0 {
+                    let level = clean.image.get(x0 + dx, glyph.rect.y0 as usize + dy);
+                    let (px, py) = (x + dx, top + dy);
+                    page.set(px, py, page.get(px, py).min(level));
+                }
+            }
+            x += x1 - x0;
+        }
+    }
+    let text: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+    (page, text.join("\n"))
+}
+
+fn splits_at(source: &str, dpi: u32) -> usize {
+    let (image, truth) = relaid_page(source);
+    let page = corpus::Page {
+        image,
+        truth: Default::default(),
+    };
+    let resampled = Degradation::Downscale { dpi }.apply(&page, 0).image;
+    let spec = PageSpec {
+        width: resampled.width,
+        height: resampled.height,
+        dpi,
+    };
+    let mut reader = Engine::new().unwrap();
+    let lines = read_page_with(
+        &mut reader,
+        spec,
+        resampled.pixels.chunks_exact(resampled.width),
+        ReadOptions::default(),
+    )
+    .unwrap();
+    splits_within_words(&truth, &lines.to_plain_string())
+}
+
+#[test]
+fn latin_words_stay_whole_at_every_resolution() {
+    for page in ["en-report", "en-memo", "en-dense"] {
+        for dpi in [150, 200, 300, 500] {
+            assert_eq!(splits_at(page, dpi), 0, "{page} at {dpi} dpi");
+        }
+    }
+}

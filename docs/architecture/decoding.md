@@ -54,6 +54,8 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 
 ## Open
 
+- A justified Japanese line whose pitch is stretched past 112% of its height counts its full-width letters as Latin in the first reading, which changes only the gap evidence of that reading.
+- A run of full-width letters or digits on the ideographic grid, such as `ＮＨＫ` or `２０２６`, is read with spaces between its glyphs at 200 and 300 dpi.
 - A page that is truly turned but whose strokes are too broken to match any glyph closely is read upright, since noise must never turn an upright page.
 - A page turned a quarter turn loses the cell separation of its table rules, since rules are traced only on the upright page.
 - Fullwidth digits and punctuation cannot be told from their ASCII forms by shape, and the language model only helps when the neighbours settle it.

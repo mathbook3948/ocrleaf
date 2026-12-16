@@ -518,6 +518,32 @@ fn reading_of(classes: &[u32], boxes: &[(i32, i32)]) -> Reading {
     }
 }
 
+const IDEOGRAPH: u32 = 2;
+
+fn after_an_ideograph(classes: &[u32], boxes: &[(i32, i32)]) -> (Vec<u32>, Vec<(i32, i32)>) {
+    let mut all_classes = vec![IDEOGRAPH];
+    all_classes.extend_from_slice(classes);
+    let mut all_boxes = vec![(-28, -4)];
+    all_boxes.extend_from_slice(boxes);
+    (all_classes, all_boxes)
+}
+
+fn path_of_classes(classes: &[u32], boxes: &[(i32, i32)]) -> (Vec<Scored>, Vec<usize>) {
+    let items: Vec<Scored> = classes
+        .iter()
+        .zip(boxes)
+        .enumerate()
+        .map(|(at, (&class, &(x0, x1)))| scored(at as u32, at as u32 + 1, x0, x1, &[(class, GOOD)]))
+        .collect();
+    let path = (0..items.len()).collect();
+    (items, path)
+}
+
+fn reading_after_an_ideograph(classes: &[u32], boxes: &[(i32, i32)]) -> Reading {
+    let (classes, boxes) = after_an_ideograph(classes, boxes);
+    reading_of(&classes, &boxes)
+}
+
 fn classes_of(reading: &Reading) -> Vec<u32> {
     reading.chars.iter().map(|&(class, _)| class).collect()
 }
@@ -537,7 +563,9 @@ fn full_width_letters_off_the_grid_are_latin_letters_with_spaces_between_words()
 #[test]
 fn letters_of_either_form_on_the_grid_make_no_word_gap() {
     for class in [WIDE_LETTER, ASCII_LETTER, WIDE_DIGIT, ASCII_DIGIT] {
-        let spacing = script_of(class, &GRID_BOXES, [0; crate::script::KINDS]);
+        let (classes, boxes) = after_an_ideograph(&[class; 6], &GRID_BOXES);
+        let (items, path) = path_of_classes(&classes, &boxes);
+        let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
         assert_eq!(spacing.word_gap, None, "class {class}");
     }
 }
@@ -586,10 +614,15 @@ fn a_run_with_one_irregular_step_is_on_the_grid_in_none_of_its_glyphs() {
 
 #[test]
 fn ascii_letters_on_the_grid_are_found_on_it_and_keep_their_kind() {
-    let (items, path) = path_of_class(ASCII_LETTER, &GRID_BOXES);
+    let (classes, boxes) = after_an_ideograph(&[ASCII_LETTER; 6], &GRID_BOXES);
+    let (items, path) = path_of_classes(&classes, &boxes);
     let found = placed(&items, &path, &KINDS, HEIGHT);
-    assert!(found.iter().all(|glyph| glyph.grid));
-    assert!(found.iter().all(|glyph| glyph.kind == Kind::AsciiLetter));
+    assert!(found[1..].iter().all(|glyph| glyph.grid));
+    assert!(
+        found[1..]
+            .iter()
+            .all(|glyph| glyph.kind == Kind::AsciiLetter)
+    );
 }
 
 #[test]
@@ -614,7 +647,7 @@ fn ascii_letters_and_digits_on_the_grid_become_their_full_width_forms() {
 
 #[test]
 fn a_run_of_both_forms_on_the_grid_is_put_into_the_full_width_form_whole() {
-    let mut reading = reading_of(
+    let mut reading = reading_after_an_ideograph(
         &[
             ASCII_LETTER,
             WIDE_LETTER,
@@ -628,6 +661,7 @@ fn a_run_of_both_forms_on_the_grid_is_put_into_the_full_width_form_whole() {
     assert_eq!(
         classes_of(&reading),
         vec![
+            IDEOGRAPH,
             WIDE_LETTER,
             WIDE_LETTER,
             WIDE_LETTER,
@@ -667,12 +701,22 @@ fn a_run_with_a_regular_end_and_an_irregular_start_is_not_converted_in_part() {
 
 #[test]
 fn letters_whose_ink_does_not_fill_their_cells_stay_ascii_on_the_same_pitch() {
-    let mut reading = reading_of(&[ASCII_LETTER; 6], &NARROW_BOXES);
+    let mut reading = reading_after_an_ideograph(&[ASCII_LETTER; 6], &NARROW_BOXES);
     settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
-    assert_eq!(classes_of(&reading), vec![ASCII_LETTER; 6]);
-    let mut reading = reading_of(&[ASCII_LETTER; 6], &GRID_BOXES);
+    assert_eq!(classes_of(&reading)[1..], [ASCII_LETTER; 6]);
+    let mut reading = reading_after_an_ideograph(&[ASCII_LETTER; 6], &GRID_BOXES);
     settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
-    assert_eq!(classes_of(&reading), vec![WIDE_LETTER; 6]);
+    assert_eq!(classes_of(&reading)[1..], [WIDE_LETTER; 6]);
+}
+
+#[test]
+fn letters_on_a_one_em_pitch_with_no_ideograph_on_the_line_stay_ascii() {
+    let mut reading = reading_of(&[ASCII_LETTER, ASCII_DIGIT, ASCII_DIGIT], &GRID_BOXES[..3]);
+    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    assert_eq!(
+        classes_of(&reading),
+        vec![ASCII_LETTER, ASCII_DIGIT, ASCII_DIGIT]
+    );
 }
 
 #[test]
@@ -685,18 +729,18 @@ fn ascii_letters_in_a_latin_line_stay_ascii() {
 
 #[test]
 fn a_form_with_no_twin_stays_as_it_is() {
-    let mut reading = reading_of(&[ASCII_LETTER; 6], &GRID_BOXES);
+    let mut reading = reading_after_an_ideograph(&[ASCII_LETTER; 6], &GRID_BOXES);
     settle_grid(&mut reading, HEIGHT, &KINDS, &|_| None);
-    assert_eq!(classes_of(&reading), vec![ASCII_LETTER; 6]);
+    assert_eq!(classes_of(&reading)[1..], [ASCII_LETTER; 6]);
 }
 
 #[test]
 fn a_settled_run_is_not_spaced_across_its_grid() {
-    let mut reading = reading_of(&[ASCII_LETTER; 6], &GRID_BOXES);
+    let mut reading = reading_after_an_ideograph(&[ASCII_LETTER; 6], &GRID_BOXES);
     settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
     let linker = kinded(Spacing::new(Some(4), 0, HEIGHT));
     let text = text_of(&reading, &linker, &|class| char::from(b'a' + class as u8));
-    assert_eq!(text, "gggggg");
+    assert_eq!(text, "cgggggg");
 }
 
 #[test]

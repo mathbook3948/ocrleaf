@@ -80,9 +80,20 @@ fn letters_with_narrow_ink_on_the_cell_pitch_are_not_settled() {
 }
 
 #[test]
-fn a_run_of_three_needs_no_ideograph_beside_it() {
-    let inks = cells(Kind::AsciiLetter, 3, 0, 32, 20);
-    assert_eq!(settled(&inks, HEIGHT), [true; 3]);
+fn a_line_with_no_ideograph_has_no_grid_to_stand_on() {
+    let letters = cells(Kind::AsciiLetter, 3, 0, 32, 20);
+    assert_eq!(settled(&letters, HEIGHT), [false; 3]);
+    let digits = cells(Kind::AsciiDigit, 3, 0, 32, 20);
+    assert_eq!(settled(&digits, HEIGHT), [false; 3]);
+}
+
+#[test]
+fn a_run_of_three_needs_only_one_ideograph_on_its_line() {
+    let inks = line(&[
+        cells(Kind::AsciiLetter, 3, 0, 32, 20),
+        cells(Kind::Ideographic, 1, 96, 32, 28),
+    ]);
+    assert_eq!(settled(&inks, HEIGHT)[..3], [true; 3]);
 }
 
 #[test]
@@ -133,7 +144,9 @@ fn the_cell_pitch_is_the_pitch_of_the_syllables_and_ideographs_beside_the_run() 
         ]),
         HEIGHT,
     );
-    assert_eq!(pitch.reference, 80);
-    let none = Grid::of(&cells(Kind::Hangul, 2, 0, 40, 36), HEIGHT);
-    assert_eq!(none.reference, 2 * HEIGHT);
+    assert_eq!(pitch.map(|grid| grid.reference), Some(80));
+    let few = Grid::of(&cells(Kind::Hangul, 2, 0, 40, 36), HEIGHT);
+    assert_eq!(few.map(|grid| grid.reference), Some(2 * HEIGHT));
+    let none = Grid::of(&cells(Kind::AsciiDigit, 3, 0, 40, 36), HEIGHT);
+    assert!(none.is_none());
 }

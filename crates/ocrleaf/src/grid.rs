@@ -44,14 +44,17 @@ struct Grid {
 }
 
 impl Grid {
-    fn of(inks: &[Ink], height: i32) -> Self {
+    fn of(inks: &[Ink], height: i32) -> Option<Self> {
+        if !inks.iter().any(|ink| on_cells(ink.kind)) {
+            return None;
+        }
         let mut pitches: Vec<i32> = inks
             .windows(2)
             .filter(|pair| pair.iter().all(|ink| on_cells(ink.kind)))
             .map(|pair| pair[1].centre() - pair[0].centre())
             .collect();
         pitches.sort_unstable();
-        match pitches.get(pitches.len() / 2) {
+        Some(match pitches.get(pitches.len() / 2) {
             Some(&reference) if pitches.len() >= MIN_CELL_PITCHES => Self {
                 reference,
                 near: CELL_NEAR_PERCENT,
@@ -62,7 +65,7 @@ impl Grid {
                 near: HEIGHT_PERCENT,
                 inner: HEIGHT_PERCENT,
             },
-        }
+        })
     }
 
     fn within(&self, step: i32, (low, high): (i32, i32)) -> bool {
@@ -136,10 +139,13 @@ fn runs(inks: &[Ink]) -> Vec<Range<usize>> {
 /// Which glyphs belong to a run of letters or digits that stands on the full-width grid of the
 /// ideographic characters and syllables of its line. A run is decided as a whole from the steps
 /// between its glyph centers and the share of each cell its ink fills, so that a run is never
-/// part full-width and part not.
+/// part full-width and part not. A line with no ideographic character or syllable has no grid, so
+/// a run of digits in a table cell is never settled.
 pub(crate) fn settled(inks: &[Ink], height: i32) -> Vec<bool> {
-    let grid = Grid::of(inks, height);
     let mut marks = vec![false; inks.len()];
+    let Some(grid) = Grid::of(inks, height) else {
+        return marks;
+    };
     for run in runs(inks) {
         let held = grid.holds(inks, &run);
         marks[run].fill(held);

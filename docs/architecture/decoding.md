@@ -55,14 +55,14 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - The component boxes of a turned page are turned back, put in the order of an upright page, and measured against the turned page's own width and height, so that a page turned by a quarter or a half reads exactly like the upright one.
 - The bigram file is parsed through one validating gate that refuses a file with a wrong size, a number out of range, or a character list other than that of the templates in use.
 - The page reader is crate-internal, and the public API is decided in the public API doc.
+- Only a line with an ideographic character or syllable on it has a full-width grid, so a number alone in a table cell keeps its ASCII forms.
 
 ## Open
 
 - A justified Japanese line whose pitch is stretched past 112% of its height has its full-width runs read in the ASCII forms with spaces.
 - A run of spaced half-width letters whose advance with the space equals the cell pitch of its line and whose ink fills like a full-width glyph is read in the full-width forms.
-- A lone run of full-width letters or digits with no ideograph or syllable beside it has no cell pitch to be measured against and is read in the ASCII forms.
+- A line of full-width letters or digits with no ideograph or syllable on it has no grid to stand on and is read in the ASCII forms.
 - A pair of narrow letters such as i and l is judged against the line height, so an isolated `ill` can be spaced.
-- A lone run of three or more digits whose pitch is within 12% of the line height is read in the full-width forms.
 - A page that is truly turned but whose strokes are too broken to match any glyph closely is read upright, since noise must never turn an upright page.
 - A page turned a quarter turn loses the cell separation of its table rules, since rules are traced only on the upright page.
 - Fullwidth digits and punctuation cannot be told from their ASCII forms by shape, and the language model only helps when the neighbours settle it.

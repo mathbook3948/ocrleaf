@@ -33,9 +33,9 @@ impl Kind {
     pub(crate) fn index(self) -> usize {
         match self {
             Self::Hangul => 0,
-            Self::Ideographic | Self::WideLetter | Self::WideDigit => 1,
-            Self::AsciiLetter | Self::Latin => 2,
-            Self::AsciiDigit | Self::Neutral => 3,
+            Self::Ideographic => 1,
+            Self::WideLetter | Self::AsciiLetter | Self::Latin => 2,
+            Self::WideDigit | Self::AsciiDigit | Self::Neutral => 3,
         }
     }
 }
@@ -65,12 +65,15 @@ pub(crate) fn kind_of(c: char) -> Kind {
     }
 }
 
-/// The full-width form of an ASCII letter or digit, which is the same shape on the grid of an
-/// ideographic character.
-pub(crate) fn wide_form(c: char) -> Option<char> {
-    c.is_ascii_alphanumeric()
-        .then(|| char::from_u32(c as u32 + 0xFEE0))
-        .flatten()
+/// The other form of an ASCII letter or digit and of a full-width one, which has the same shape
+/// on the grid of an ideographic character or off it.
+pub(crate) fn twin_of(c: char) -> Option<char> {
+    let shifted = match c {
+        '0'..='9' | 'A'..='Z' | 'a'..='z' => c as u32 + 0xFEE0,
+        '０'..='９' | 'Ａ'..='Ｚ' | 'ａ'..='ｚ' => c as u32 - 0xFEE0,
+        _ => return None,
+    };
+    char::from_u32(shifted)
 }
 
 /// How many characters of each kind a page has shown so far, which tells a cell of a few

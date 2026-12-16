@@ -6,7 +6,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
-- A run of full-width letters or digits on the ideographic grid, such as `ＮＨＫ`, `２０２６`, and `Ａ４`, is no longer read with spaces between its glyphs at 200 and 300 dpi and is read in the full-width forms the page shows, since a letter or digit read as its ASCII twin now counts as standing on the grid when its neighbours stand one full-width advance away, in the first reading for the word gap and in the final reading for the spaces and the form.
+- A run of full-width letters or digits on the ideographic grid, such as `ＮＨＫ`, `２０２６`, and `Ａ４`, is no longer read with spaces between its glyphs at 200 and 300 dpi and is read in the full-width forms the page shows, since the run is decided as a whole from the steps between its glyphs and the share of a cell its ink fills, and letters or digits typed with spaces in the half-width forms, such as `A B C` between Korean syllables, keep their ASCII forms, a full-width letter keeps its letter kind in scoring so that `ＡＢＣ` does not end in `０`, and a line whose gaps are all as wide as a space keeps a space at each.
 - A line of short English words, such as `a small boat lay at the edge of the old mill pond`, keeps its spaces at 150 and 200 dpi, since a full-width letter that stands closer than a full-width advance to its neighbours is now counted as a Latin letter in the first reading of a line, where it had made the line ideographic and left no gap to tell a word gap from a letter gap.
 
 ## 0.1.2

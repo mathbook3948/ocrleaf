@@ -40,19 +40,32 @@ fn a_tally_counts_what_was_read_with_confidence_more_than_what_was_not() {
 }
 
 #[test]
-fn full_width_forms_count_with_the_ideographs_of_a_page() {
+fn full_width_letters_count_as_letters_and_full_width_digits_take_no_side_in_a_page() {
     let mut tally = Tally::default();
     tally.add("ＡＢ５", 1);
-    assert_eq!(tally.prior(8), [0, 8, 0, 0]);
+    assert_eq!(tally.prior(8), [0, 0, 8, 0]);
+    tally.add("＠", 1);
+    assert_eq!(tally.prior(9), [0, 3, 6, 0]);
 }
 
 #[test]
-fn ascii_letters_and_digits_have_full_width_twins() {
-    assert_eq!(wide_form('N'), Some('Ｎ'));
-    assert_eq!(wide_form('z'), Some('ｚ'));
-    assert_eq!(wide_form('7'), Some('７'));
-    assert_eq!(wide_form(','), None);
-    assert_eq!(wide_form('é'), None);
+fn ascii_letters_and_digits_and_full_width_ones_are_twins_of_each_other() {
+    assert_eq!(twin_of('N'), Some('Ｎ'));
+    assert_eq!(twin_of('z'), Some('ｚ'));
+    assert_eq!(twin_of('7'), Some('７'));
+    assert_eq!(twin_of('Ｎ'), Some('N'));
+    assert_eq!(twin_of('７'), Some('7'));
+    assert_eq!(twin_of(','), None);
+    assert_eq!(twin_of('é'), None);
+    assert_eq!(twin_of('＠'), None);
+}
+
+#[test]
+fn a_twin_keeps_the_script_of_its_letter_or_digit_in_either_form() {
+    assert_eq!(Kind::WideLetter.index(), Kind::AsciiLetter.index());
+    assert_eq!(Kind::WideDigit.index(), Kind::AsciiDigit.index());
+    assert_ne!(Kind::WideLetter.index(), Kind::Ideographic.index());
+    assert_ne!(Kind::WideLetter.index(), Kind::WideDigit.index());
 }
 
 #[test]

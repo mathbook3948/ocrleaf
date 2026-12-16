@@ -55,6 +55,7 @@ mod components;
 mod decode;
 mod error;
 mod features;
+mod grid;
 mod input;
 mod lattice;
 mod lines;

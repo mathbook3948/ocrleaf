@@ -1811,7 +1811,33 @@ fn assert_spaces_kept(image: &GrayImage, truth: &str, dpis: &[u32]) {
 #[test]
 fn spaces_around_numbers_in_japanese_survive_ordinary_scan_resolutions() {
     let (image, truth) = composed_page(&["ja-schedule"], &JAPANESE_WITH_NUMBERS);
-    assert_spaces_kept(&image, &truth, &[200, 300]);
+    assert_spaces_kept(&image, &truth, &[150, 200, 300]);
+}
+
+const SPACED_RUNS: [&str; 2] = ["目次 2 0 2 6 年", "日本 S M A S T M"];
+
+#[test]
+fn runs_typed_with_spaces_between_ideographs_keep_their_spaces() {
+    for text in SPACED_RUNS {
+        let (image, truth) = composed_page(&["ja-schedule", "en-report"], &[text]);
+        assert_spaces_kept(&image, &truth, &[150, 200, 300]);
+    }
+}
+
+const NARROW_CELL_ADVANCE: f32 = 0.5;
+
+#[test]
+fn digits_in_a_table_cell_are_read_whole() {
+    let cells = ["11", "17", "71"];
+    let rows: Vec<Vec<(char, f32)>> = cells
+        .iter()
+        .map(|cell| cell.chars().map(|ch| (ch, NARROW_CELL_ADVANCE)).collect())
+        .collect();
+    let image = advanced_page(&["en-report"], &rows);
+    for dpi in [150, 200, 300] {
+        let found = read_resampled(image.clone(), dpi);
+        assert_eq!(found.trim_end(), cells.join("\n"), "{dpi} dpi");
+    }
 }
 
 const SHORT_WORD_LINES: [&str; 4] = [

@@ -760,3 +760,84 @@ fn a_line_whose_gaps_are_all_as_narrow_as_those_between_letters_is_not_spaced() 
     let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
     assert_eq!(spacing.word_gap, None);
 }
+
+const MARK: u32 = 5;
+
+fn glyph(at: u32, class: u32, x0: i32, x1: i32, y0: i32) -> Scored {
+    let mut item = scored(at, at + 1, x0, x1, &[(class, GOOD)]);
+    item.edge.y0 = y0;
+    item
+}
+
+fn number_line(mark_top: i32) -> (Vec<Scored>, Vec<usize>) {
+    let glyphs = [
+        (LATIN, 0, 10, 0),
+        (LATIN, 14, 24, 0),
+        (ASCII_DIGIT, 44, 54, 0),
+        (ASCII_DIGIT, 58, 68, 0),
+        (MARK, 76, 80, mark_top),
+        (ASCII_DIGIT, 90, 100, 0),
+        (ASCII_DIGIT, 104, 114, 0),
+        (ASCII_DIGIT, 118, 128, 0),
+        (LATIN, 148, 158, 0),
+        (LATIN, 162, 172, 0),
+    ];
+    let items: Vec<Scored> = glyphs
+        .iter()
+        .enumerate()
+        .map(|(at, &(class, x0, x1, y0))| glyph(at as u32, class, x0, x1, y0))
+        .collect();
+    let path = (0..items.len()).collect();
+    (items, path)
+}
+
+const LATIN: u32 = 4;
+
+#[test]
+fn a_mark_that_joins_two_digits_gives_no_evidence_for_the_word_gap() {
+    let (items, path) = number_line(20);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    assert_eq!(spacing.word_gap, Some(12));
+}
+
+#[test]
+fn a_glyph_as_tall_as_the_digits_between_them_is_evidence_like_any_other() {
+    let (items, path) = number_line(0);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    assert!(spacing.word_gap.is_some_and(|gap| gap < 12), "{spacing:?}");
+}
+
+fn digit_pair(first: (i32, i32), second: (i32, i32)) -> Linker<'static> {
+    let (items, path) = path_of_class(ASCII_DIGIT, &[first, second]);
+    kinded(spacing_of(
+        &items,
+        &path,
+        HEIGHT,
+        &KINDS,
+        [0; crate::script::KINDS],
+    ))
+}
+
+#[test]
+fn two_digits_are_spaced_only_across_a_gap_as_wide_as_a_share_of_their_ink_height() {
+    let linker = digit_pair((0, 10), (19, 29));
+    assert_eq!(linker.spacing.digit_gap, 14);
+    assert!(linker.spacing.word_gap.is_some_and(|gap| gap < 9));
+    assert!(!linker.link(ASCII_DIGIT, ASCII_DIGIT, 9).1);
+    assert!(!linker.link(ASCII_DIGIT, ASCII_DIGIT, 13).1);
+    assert!(linker.link(ASCII_DIGIT, ASCII_DIGIT, 14).1);
+    assert!(linker.link(ASCII_LETTER, ASCII_LETTER, 9).1);
+}
+
+#[test]
+fn digits_typed_with_spaces_keep_them_and_digits_set_close_do_not_gain_any() {
+    let spaced: Vec<(i32, i32)> = (0..5).map(|at| (at * 32, at * 32 + 12)).collect();
+    let (items, path) = path_of_class(ASCII_DIGIT, &spaced);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    assert_eq!(spacing.word_gap, Some(fallback_gap(HEIGHT)));
+    assert!(kinded(spacing).link(ASCII_DIGIT, ASCII_DIGIT, 20).1);
+    let close: Vec<(i32, i32)> = (0..5).map(|at| (at * 22, at * 22 + 12)).collect();
+    let (items, path) = path_of_class(ASCII_DIGIT, &close);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    assert_eq!(spacing.word_gap, None);
+}

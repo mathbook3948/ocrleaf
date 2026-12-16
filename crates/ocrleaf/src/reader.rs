@@ -595,7 +595,14 @@ impl<'a> Engine<'a> {
             options.script_prior,
         );
         let linker = self.linker(spacing, options);
-        (decode::beam(&weights, &linker, scored, nodes), spacing)
+        let mut reading = decode::beam(&weights, &linker, scored, nodes);
+        let templates = self.recognizer.templates();
+        decode::settle_grid(&mut reading, segmented.height, &self.kinds, &|class| {
+            let twin = script::twin_of(templates.char_of(class as usize))?;
+            let class = templates.lower_bound(twin);
+            (class < templates.classes && templates.char_of(class) == twin).then_some(class as u32)
+        });
+        (reading, spacing)
     }
 
     fn orientation_score(&mut self, bits: &BitPage, layout: &Layout) -> OrientationScore {

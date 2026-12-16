@@ -1666,6 +1666,100 @@ fn composed_page(sources: &[&str], texts: &[&str]) -> (GrayImage, String) {
     (lay_out(&rows), texts.join("\n"))
 }
 
+const GRID_CELL: f32 = 0.95;
+const SPACED_ADVANCE: f32 = 0.6;
+
+fn loaded(sources: &[&str]) -> Vec<corpus::Page> {
+    sources
+        .iter()
+        .map(|source| find_case(source, "clean").load_clean(&pages_dir()).unwrap())
+        .collect()
+}
+
+fn glyph_piece(cleans: &[corpus::Page], ch: char) -> Piece<'_> {
+    let ascii = match ch as u32 {
+        0xFF10..=0xFF5A => char::from_u32(ch as u32 - 0xFEE0).unwrap(),
+        _ => ch,
+    };
+    cleans
+        .iter()
+        .find_map(|clean| {
+            let glyph = clean.truth.chars.iter().find(|c| {
+                c.ch == ascii && clean.truth.lines[c.line].kind != corpus::BlockKind::Title
+            })?;
+            let line = &clean.truth.lines[glyph.line];
+            Some(Piece {
+                image: &clean.image,
+                rect: glyph.rect,
+                drop: glyph.rect.y0 - line.rect.y0,
+                em: line.rect.y1 - line.rect.y0,
+            })
+        })
+        .unwrap()
+}
+
+fn advanced_page(sources: &[&str], rows: &[Vec<(char, f32)>]) -> GrayImage {
+    let cleans = loaded(sources);
+    let pieces: Vec<Vec<(Piece, f32)>> = rows
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|&(ch, advance)| (glyph_piece(&cleans, ch), advance))
+                .collect()
+        })
+        .collect();
+    lay_out_advanced(&pieces)
+}
+
+fn grid_page(sources: &[&str], texts: &[&str]) -> (GrayImage, String) {
+    let rows: Vec<Vec<(char, f32)>> = texts
+        .iter()
+        .map(|text| text.chars().map(|ch| (ch, GRID_CELL)).collect())
+        .collect();
+    (advanced_page(sources, &rows), texts.join("\n"))
+}
+
+fn lay_out_advanced(rows: &[Vec<(Piece, f32)>]) -> GrayImage {
+    let em = rows
+        .iter()
+        .flatten()
+        .map(|(piece, _)| piece.em)
+        .fold(0.0, f32::max);
+    let pitch = em as usize + MARGIN / 2;
+    let mut page = GrayImage::filled(2600, MARGIN * 2 + pitch * rows.len(), 255);
+    for (row, pieces) in rows.iter().enumerate() {
+        let mut start = MARGIN;
+        for (piece, advance) in pieces {
+            let cell = (em * advance) as usize;
+            let (x0, x1) = (piece.rect.x0 as usize, piece.rect.x1.ceil() as usize);
+            let left = start + cell.saturating_sub(x1 - x0) / 2;
+            let top = MARGIN + row * pitch + piece.drop as usize;
+            for dy in 0..(piece.rect.y1.ceil() as usize - piece.rect.y0 as usize) {
+                for dx in 0..x1 - x0 {
+                    let level = piece.image.get(x0 + dx, piece.rect.y0 as usize + dy);
+                    let (px, py) = (left + dx, top + dy);
+                    page.set(px, py, page.get(px, py).min(level));
+                }
+            }
+            start += cell;
+        }
+    }
+    page
+}
+
+const FULL_WIDTH_RUNS: [&str; 3] = ["午前２０２６年", "今月１２０円", "午後０１９時"];
+
+#[test]
+fn runs_of_full_width_digits_are_read_whole_at_ordinary_scan_resolutions() {
+    let (image, _) = grid_page(&["ja-schedule"], &FULL_WIDTH_RUNS);
+    for dpi in [200, 300] {
+        let found = read_resampled(image.clone(), dpi);
+        for run in ["２０２６", "１２０", "０１９"] {
+            assert!(found.contains(run), "{run} at {dpi} dpi in {found}");
+        }
+    }
+}
+
 fn splits_at(source: &str, dpi: u32) -> usize {
     let (image, truth) = relaid_page(source);
     splits_within_words(&truth, &read_resampled(image, dpi))
@@ -1717,7 +1811,33 @@ fn assert_spaces_kept(image: &GrayImage, truth: &str, dpis: &[u32]) {
 #[test]
 fn spaces_around_numbers_in_japanese_survive_ordinary_scan_resolutions() {
     let (image, truth) = composed_page(&["ja-schedule"], &JAPANESE_WITH_NUMBERS);
-    assert_spaces_kept(&image, &truth, &[200, 300]);
+    assert_spaces_kept(&image, &truth, &[150, 200, 300]);
+}
+
+const SPACED_RUNS: [&str; 2] = ["目次 2 0 2 6 年", "日本 S M A S T M"];
+
+#[test]
+fn runs_typed_with_spaces_between_ideographs_keep_their_spaces() {
+    for text in SPACED_RUNS {
+        let (image, truth) = composed_page(&["ja-schedule", "en-report"], &[text]);
+        assert_spaces_kept(&image, &truth, &[150, 200, 300]);
+    }
+}
+
+const NARROW_CELL_ADVANCE: f32 = 0.5;
+
+#[test]
+fn digits_in_a_table_cell_are_read_whole() {
+    let cells = ["11", "17", "71"];
+    let rows: Vec<Vec<(char, f32)>> = cells
+        .iter()
+        .map(|cell| cell.chars().map(|ch| (ch, NARROW_CELL_ADVANCE)).collect())
+        .collect();
+    let image = advanced_page(&["en-report"], &rows);
+    for dpi in [150, 200, 300] {
+        let found = read_resampled(image.clone(), dpi);
+        assert_eq!(found.trim_end(), cells.join("\n"), "{dpi} dpi");
+    }
 }
 
 const SHORT_WORD_LINES: [&str; 4] = [
@@ -1777,4 +1897,60 @@ fn rendered_lines_of_short_words_keep_their_spaces_at_200_dpi() {
 #[test]
 fn rendered_lines_of_short_words_keep_their_spaces_at_300_dpi() {
     assert_rendered_lines_spaced(300);
+}
+
+fn is_full_width_alphanumeric(ch: char) -> bool {
+    matches!(ch, '０'..='９' | 'Ａ'..='Ｚ' | 'ａ'..='ｚ')
+}
+
+const SPACED_LATIN: [&str; 3] = ["제목 A B C 입니다", "보고서 A B C 기준", "확인 R A M 설정"];
+
+#[test]
+fn latin_letters_typed_with_spaces_between_syllables_stay_ascii() {
+    let sources = ["ko-mixed", "ko-terms"];
+    for text in SPACED_LATIN {
+        let (image, _) = composed_page(&sources, &[text]);
+        for dpi in [150, 200, 300] {
+            let found = read_resampled(image.clone(), dpi);
+            assert!(!found.chars().any(is_full_width_alphanumeric), "{found}");
+            let letters = |text: &str| {
+                text.chars()
+                    .filter(|ch| ch.is_ascii_uppercase())
+                    .collect::<String>()
+            };
+            assert_eq!(letters(&found), letters(text), "{text} at {dpi} dpi");
+        }
+    }
+}
+
+#[test]
+fn a_letter_run_on_the_grid_beside_syllables_keeps_every_letter() {
+    let (image, _) = grid_page(
+        &["ko-mixed", "ko-terms"],
+        &["제목ＡＢＣ입니다", "보고서ＡＢＣ기준"],
+    );
+    for dpi in [150, 200, 300] {
+        let found = read_resampled(image.clone(), dpi);
+        assert_eq!(found.matches("ＡＢＣ").count(), 2, "{found} at {dpi} dpi");
+    }
+}
+
+#[test]
+fn a_run_of_letters_whose_end_stands_on_the_grid_is_in_one_form_whole() {
+    let mut row: Vec<(char, f32)> = vec![('제', GRID_CELL), ('목', GRID_CELL)];
+    for (at, ch) in "RAMCDS".chars().enumerate() {
+        row.push((ch, if at < 2 { SPACED_ADVANCE } else { GRID_CELL }));
+    }
+    row.push(('입', GRID_CELL));
+    row.push(('니', GRID_CELL));
+    let image = advanced_page(&["ko-mixed", "ko-terms"], &[row]);
+    for dpi in [150, 200, 300] {
+        let found = read_resampled(image.clone(), dpi);
+        let wide = found
+            .chars()
+            .filter(|&ch| is_full_width_alphanumeric(ch))
+            .count();
+        let narrow = found.chars().filter(|ch| ch.is_ascii_uppercase()).count();
+        assert!(wide == 0 || narrow == 0, "{found} at {dpi} dpi");
+    }
 }

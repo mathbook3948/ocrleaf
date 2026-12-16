@@ -39,10 +39,14 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - The weights of the decoder are chosen on pages of the held-out template fonts laid out from that fresh text, first without the language model for the shape weights and then with it for the model weights, and they live in the bigram file.
 - Word gaps are found from the gaps between the characters of the first path by a two-class threshold on the logarithm of the gaps, with every gap capped near a character height, so that a dropped character cannot pull the threshold up.
 - Gaps under the typical gap of the line count as that typical gap, which is the sixty-fifth percentile of the gaps under the larger of the least word gap and half the widest gap, never below a ninth of the line height nor above the least word gap, so that spaces never lift it and a line with no such gap still has one, so that touching letters and letters apart by a stroke make no group of their own and a line with few spaces still splits at them.
-- Lines whose gaps do not fall into two clearly different groups get no spaces.
-- Characters are of six kinds by Unicode block, which are Hangul, ideographic, full-width letter, full-width digit, Latin, and neutral, where ideographic holds Han, kana, CJK symbols, and the other full-width forms, and neutral holds the ASCII digits and punctuation, which every script uses, so they pay no script cost and add no vote to the script of a line or a page.
+- Lines whose gaps do not fall into two clearly different groups get no spaces unless every gap is as wide as the fallback gap, which spaces the line at every gap, so that digits typed with spaces keep them.
+- A mark whose ink is under half the height of the two digits beside it gives no evidence for the word gap, since a comma or a point leaves room around its small ink that says nothing about spaces.
+- Two digits are spaced across a gap as any two characters are, except that a gap under 70% of the mean word gap of the other characters of the line is no space, that a line whose digit steps break their own pitch has every pair at that pitch kept unspaced, and a line with no gap but those between digits has no word gap, since digits stand on a fixed advance and a narrow one such as 1 leaves a gap that is wide for the line height and ordinary for its advance.
+- Characters are of eight kinds by Unicode block, which are Hangul, ideographic, full-width letter, full-width digit, ASCII letter, ASCII digit, Latin, and neutral, where ideographic holds Han, kana, CJK symbols, and the other full-width forms, and a letter of either form is scored as a Latin letter and a digit of either form as neutral, so that a twin keeps its letter or digit kind in the script costs of a line and a page and in the language model.
 - The gap between two Hangul syllables is measured from center to center minus the pitch of the line, which is the low percentile of those distances, since syllables stand on a fixed pitch whatever their ink, and every other gap is measured between the ink.
-- A full-width letter or digit has the shape of its ASCII twin, so the first reading counts it as ideographic only when the centers of its glyph and its neighbours stand one full-width advance apart on both sides, and otherwise as Latin for a letter and as neutral for a digit.
+- A letter or digit has the shape of its twin of the other form, so whether a run of them stands on the full-width grid is decided once for the whole run from the steps between the centers of its glyphs and the share of a cell its ink fills, and it changes only the word gap evidence of the first reading and the final form of the run.
+- A run stands on the grid when it has three glyphs or two beside an ideograph on the cell pitch, every step between its glyphs is within 8% of the cell pitch of the syllables and ideographs of its line or within 12% of the line height when the line has fewer than two such steps, and at least half of its glyphs fill 46% of the pitch for letters or 41% for digits.
+- The final reading puts a run that stands on the grid into the full-width forms and any other run into the ASCII forms, whole, since the page shows one form and the run is then joined like the ideographic characters beside it.
 - Gaps between two ideographic characters give no evidence for the word gap, and two of them are spaced only across a gap as wide as a full-width space, where the language model decides.
 - A space is put where a gap that is long for the threshold and the language model agree, and the cost of a gap that disagrees with the threshold grows with its distance from it.
 - The language model can be turned off, which leaves the recognizer, the geometry, and the word gap.
@@ -51,11 +55,15 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - The component boxes of a turned page are turned back, put in the order of an upright page, and measured against the turned page's own width and height, so that a page turned by a quarter or a half reads exactly like the upright one.
 - The bigram file is parsed through one validating gate that refuses a file with a wrong size, a number out of range, or a character list other than that of the templates in use.
 - The page reader is crate-internal, and the public API is decided in the public API doc.
+- Only a line with an ideographic character or syllable on it has a full-width grid, so a number alone in a table cell keeps its ASCII forms.
 
 ## Open
 
-- A justified Japanese line whose pitch is stretched past 112% of its height counts its full-width letters as Latin in the first reading, which changes only the gap evidence of that reading.
-- A run of full-width letters or digits on the ideographic grid, such as `ＮＨＫ` or `２０２６`, is read with spaces between its glyphs at 200 and 300 dpi.
+- A justified Japanese line whose pitch is stretched past 112% of its height has its full-width runs read in the ASCII forms with spaces.
+- A run of spaced half-width letters whose advance with the space equals the cell pitch of its line and whose ink fills like a full-width glyph is read in the full-width forms.
+- A line of full-width letters or digits with no ideograph or syllable on it has no grid to stand on and is read in the ASCII forms.
+- The 70% of the mean word gap and the step of 120% of the lowest quartile of the digit steps are constants set from rendered probes in four fonts at three resolutions and not yet from the tuning pages.
+- A pair of narrow letters such as i and l is judged against the line height, so an isolated `ill` can be spaced.
 - A page that is truly turned but whose strokes are too broken to match any glyph closely is read upright, since noise must never turn an upright page.
 - A page turned a quarter turn loses the cell separation of its table rules, since rules are traced only on the upright page.
 - Fullwidth digits and punctuation cannot be told from their ASCII forms by shape, and the language model only helps when the neighbours settle it.

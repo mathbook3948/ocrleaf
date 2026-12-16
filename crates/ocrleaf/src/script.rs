@@ -12,10 +12,16 @@ pub(crate) enum Kind {
     /// A full-width digit, which has the shape of its ASCII digit and is told from it only by the
     /// advance of the cell it stands in.
     WideDigit,
-    /// Every other character, such as Latin letters.
+    /// An ASCII letter, which a full-width letter has the shape of, so that only the advance of
+    /// the cell it stands in tells them apart.
+    AsciiLetter,
+    /// An ASCII digit, which every script uses, so that it takes no side in the script of a line
+    /// or a page, and which a full-width digit has the shape of.
+    AsciiDigit,
+    /// Every other character, such as an accented Latin letter or a Cyrillic one.
     Latin,
-    /// An ASCII digit or punctuation mark, which every script uses, so that it takes no side in
-    /// the script of a line or a page.
+    /// An ASCII punctuation mark, which every script uses, so that it takes no side in the
+    /// script of a line or a page.
     Neutral,
 }
 
@@ -27,9 +33,9 @@ impl Kind {
     pub(crate) fn index(self) -> usize {
         match self {
             Self::Hangul => 0,
-            Self::Ideographic | Self::WideLetter | Self::WideDigit => 1,
-            Self::Latin => 2,
-            Self::Neutral => 3,
+            Self::Ideographic => 1,
+            Self::WideLetter | Self::AsciiLetter | Self::Latin => 2,
+            Self::WideDigit | Self::AsciiDigit | Self::Neutral => 3,
         }
     }
 }
@@ -52,9 +58,22 @@ pub(crate) fn kind_of(c: char) -> Kind {
         | 0xFF00..=0xFF60
         | 0xFFE0..=0xFFE6
         | 0x20000..=0x2FA1F => Kind::Ideographic,
+        0x30..=0x39 => Kind::AsciiDigit,
+        0x41..=0x5A | 0x61..=0x7A => Kind::AsciiLetter,
         0x20..=0x40 | 0x5B..=0x60 | 0x7B..=0x7E => Kind::Neutral,
         _ => Kind::Latin,
     }
+}
+
+/// The other form of an ASCII letter or digit and of a full-width one, which has the same shape
+/// on the grid of an ideographic character or off it.
+pub(crate) fn twin_of(c: char) -> Option<char> {
+    let shifted = match c {
+        '0'..='9' | 'A'..='Z' | 'a'..='z' => c as u32 + 0xFEE0,
+        '０'..='９' | 'Ａ'..='Ｚ' | 'ａ'..='ｚ' => c as u32 - 0xFEE0,
+        _ => return None,
+    };
+    char::from_u32(shifted)
 }
 
 /// How many characters of each kind a page has shown so far, which tells a cell of a few
@@ -70,7 +89,7 @@ impl Tally {
     pub(crate) fn add(&mut self, text: &str, weight: u32) {
         for c in text.chars() {
             let kind = kind_of(c);
-            if kind != Kind::Neutral {
+            if kind.index() != Kind::Neutral.index() {
                 let slot = &mut self.counts[kind.index()];
                 *slot = slot.saturating_add(u64::from(weight));
             }

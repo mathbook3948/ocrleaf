@@ -1,5 +1,7 @@
 use crate::bigram_file::Bigrams;
 use crate::bigram_file::DecodeParams;
+use crate::grid;
+use crate::grid::Ink;
 use crate::lattice::Edge;
 use crate::recognizer::LineContext;
 use crate::recognizer::Ranked;
@@ -25,8 +27,10 @@ const MIN_PITCHES: usize = 5;
 const PITCH_PERCENTILE: usize = 30;
 const WIDE_GAP_PERCENT: i32 = 85;
 const MIN_SCRIPT_CHARS: usize = 3;
-const GRID_MIN_PERCENT: i32 = 88;
-const GRID_MAX_PERCENT: i32 = 112;
+const DIGIT_WORD_PERCENT: i32 = 70;
+const DIGIT_BREAK_PERCENT: i32 = 120;
+const DIGIT_PITCH_PERCENTILE: usize = 25;
+const MARK_HEIGHT_PERCENT: i32 = 50;
 
 /// An edge with what the recognizer found in it.
 #[derive(Clone, Copy, Debug)]
@@ -234,6 +238,12 @@ pub(crate) struct Spacing {
     /// The gap from which two ideographic characters are spaced, which only a full-width space
     /// leaves between them.
     pub(crate) wide_gap: i32,
+    /// The gap from which two digits are spaced, which is a share of the mean word gap between
+    /// the characters of the line that are not both digits, or zero when the line has none.
+    pub(crate) digit_gap: i32,
+    /// The step from one digit to the next inside a number, or zero when the steps of the line
+    /// show no break of it.
+    pub(crate) digit_pitch: i32,
     /// The cost in sixteenths of a bit of a character of each kind, from how many characters of
     /// the first reading of the line are of it.
     pub(crate) script: [u32; KINDS],
@@ -245,6 +255,8 @@ impl Spacing {
             word_gap,
             pitch,
             wide_gap: height * WIDE_GAP_PERCENT / 100,
+            digit_gap: 0,
+            digit_pitch: 0,
             script: [0; KINDS],
         }
     }
@@ -254,16 +266,22 @@ fn kind_at(kinds: &[Kind], class: u32) -> Kind {
     kinds.get(class as usize).copied().unwrap_or(Kind::Latin)
 }
 
+fn standing(glyph: &Placed) -> bool {
+    glyph.kind == Kind::Ideographic || glyph.grid
+}
+
 fn without_evidence(first: &Placed, second: &Placed) -> bool {
-    let both_wide = first.full_width && second.full_width;
-    let ideographic = |glyph: &Placed| glyph.full_width || glyph.kind == Kind::Ideographic;
-    ideographic(first)
-        && ideographic(second)
-        && (!both_wide || (first.kind == Kind::Ideographic && second.kind == Kind::Ideographic))
+    standing(first) && standing(second)
 }
 
 fn both_full_width(kinds: &[Kind], first: u32, second: u32) -> bool {
-    on_grid_kind(kind_at(kinds, first)) && on_grid_kind(kind_at(kinds, second))
+    let wide = |class| {
+        matches!(
+            kind_at(kinds, class),
+            Kind::Ideographic | Kind::WideLetter | Kind::WideDigit
+        )
+    };
+    wide(first) && wide(second)
 }
 
 fn separation(kinds: &[Kind], pitch: i32, before: Tail, class: u32, x0: i32, x1: i32) -> i32 {
@@ -278,69 +296,91 @@ fn separation(kinds: &[Kind], pitch: i32, before: Tail, class: u32, x0: i32, x1:
     .max(0)
 }
 
+fn is_digit_kind(kind: Kind) -> bool {
+    matches!(kind, Kind::AsciiDigit | Kind::WideDigit)
+}
+
 struct Placed {
     class: u32,
     kind: Kind,
-    full_width: bool,
+    grid: bool,
     x0: i32,
     x1: i32,
+    y0: i32,
+    y1: i32,
 }
 
-fn centre(glyph: &Placed) -> i32 {
-    glyph.x0 + glyph.x1
+impl Placed {
+    fn ink_height(&self) -> i32 {
+        self.y1 - self.y0
+    }
+
+    fn is_digit(&self) -> bool {
+        is_digit_kind(self.kind)
+    }
 }
 
-fn on_grid_kind(kind: Kind) -> bool {
-    matches!(kind, Kind::Ideographic | Kind::WideLetter | Kind::WideDigit)
-}
-
-fn grid_marks(raw: &[Placed], height: i32) -> Vec<bool> {
-    let steps: Vec<Option<bool>> = raw
-        .windows(2)
-        .map(|pair| {
-            let pitch = (centre(&pair[1]) - centre(&pair[0])) * 50;
-            (on_grid_kind(pair[0].kind) && on_grid_kind(pair[1].kind))
-                .then_some(pitch >= height * GRID_MIN_PERCENT && pitch <= height * GRID_MAX_PERCENT)
+fn raw_placed(
+    glyphs: impl Iterator<Item = (u32, Edge)>,
+    kinds: &[Kind],
+    height: i32,
+) -> Vec<Placed> {
+    let mut found: Vec<Placed> = glyphs
+        .map(|(class, edge)| Placed {
+            class,
+            kind: kind_at(kinds, class),
+            grid: false,
+            x0: edge.x0,
+            x1: edge.x1,
+            y0: edge.y0,
+            y1: edge.y1,
         })
         .collect();
-    (0..raw.len())
-        .map(|at| {
-            let before = at.checked_sub(1).and_then(|step| steps[step]);
-            let after = steps.get(at).copied().flatten();
-            before != Some(false)
-                && after != Some(false)
-                && (before == Some(true) || after == Some(true))
+    let inks: Vec<Ink> = found
+        .iter()
+        .map(|glyph| Ink {
+            kind: glyph.kind,
+            x0: glyph.x0,
+            x1: glyph.x1,
         })
-        .collect()
+        .collect();
+    for (glyph, settled) in found.iter_mut().zip(grid::settled(&inks, height)) {
+        glyph.grid = settled;
+    }
+    found
 }
 
 fn placed(scored: &[Scored], path: &[usize], kinds: &[Kind], height: i32) -> Vec<Placed> {
-    let mut found: Vec<Placed> = path
-        .iter()
-        .map(|&index| {
+    raw_placed(
+        path.iter().map(|&index| {
             let class = scored[index]
                 .recognition
                 .as_ref()
                 .map_or(0, |recognition| recognition.shortlist[0].class);
-            Placed {
-                class,
-                kind: kind_at(kinds, class),
-                full_width: matches!(kind_at(kinds, class), Kind::WideLetter | Kind::WideDigit),
-                x0: scored[index].edge.x0,
-                x1: scored[index].edge.x1,
-            }
-        })
-        .collect();
-    let marks = grid_marks(&found, height);
-    for (glyph, on_grid) in found.iter_mut().zip(marks) {
-        glyph.kind = match glyph.kind {
-            Kind::WideLetter | Kind::WideDigit if on_grid => Kind::Ideographic,
-            Kind::WideLetter => Kind::Latin,
-            Kind::WideDigit => Kind::Neutral,
-            kind => kind,
-        };
+            (class, scored[index].edge)
+        }),
+        kinds,
+        height,
+    )
+}
+
+/// Puts each run of letters and digits of a reading into the forms its geometry shows, which
+/// are the full-width forms when the run stands on the full-width grid and the ASCII forms when
+/// it does not, since the decoder cannot tell a form from its twin by shape. A run is put into
+/// one form whole, and `twin_of` names the class of the other form of a class.
+pub(crate) fn settle_grid(
+    reading: &mut Reading,
+    height: i32,
+    kinds: &[Kind],
+    twin_of: &dyn Fn(u32) -> Option<u32>,
+) {
+    let found = raw_placed(reading.chars.iter().copied(), kinds, height);
+    for ((class, _), glyph) in reading.chars.iter_mut().zip(&found) {
+        let wide = matches!(glyph.kind, Kind::WideLetter | Kind::WideDigit);
+        if grid::is_twin(glyph.kind) && glyph.grid != wide {
+            *class = twin_of(*class).unwrap_or(*class);
+        }
     }
-    found
 }
 
 fn syllable_pitch(found: &[Placed]) -> i32 {
@@ -373,10 +413,52 @@ fn letter_gap(gaps: &[i32], pitch: i32, height: i32, floor: i32) -> i32 {
     typical.clamp(least, floor).max(1)
 }
 
+fn joined_digits(found: &[Placed]) -> Vec<bool> {
+    let mut joined = vec![false; found.len().saturating_sub(1)];
+    for at in 1..found.len().saturating_sub(1) {
+        let (before, mark, after) = (&found[at - 1], &found[at], &found[at + 1]);
+        if before.is_digit()
+            && after.is_digit()
+            && mark.ink_height() * 200
+                <= MARK_HEIGHT_PERCENT * (before.ink_height() + after.ink_height())
+        {
+            joined[at - 1] = true;
+            joined[at] = true;
+        }
+    }
+    joined
+}
+
+fn step_between(before_sum: i32, after_sum: i32) -> i32 {
+    (after_sum - before_sum) / 2
+}
+
+fn breaks_pitch(step: i32, pitch: i32) -> bool {
+    step * 100 >= pitch * DIGIT_BREAK_PERCENT
+}
+
+fn digit_pitch(found: &[Placed]) -> i32 {
+    let mut steps: Vec<i32> = found
+        .windows(2)
+        .filter(|pair| pair[0].is_digit() && pair[1].is_digit())
+        .map(|pair| step_between(pair[0].x0 + pair[0].x1, pair[1].x0 + pair[1].x1))
+        .collect();
+    steps.sort_unstable();
+    let pitch = steps
+        .get(steps.len() * DIGIT_PITCH_PERCENTILE / 100)
+        .copied()
+        .unwrap_or(0);
+    let broken = steps.last().is_some_and(|&step| breaks_pitch(step, pitch));
+    if steps.len() >= 2 && broken { pitch } else { 0 }
+}
+
 /// The spacing of a line, from the gaps between the characters of its first reading, with the
 /// word gap `None` when the gaps do not fall into two groups, so that text with no spaces gets
 /// none. A gap between two ideographic characters is no evidence, since only a full-width space
-/// separates them.
+/// separates them, and neither is a gap beside a mark that joins two digits, such as the comma
+/// of 12,500, whose ink is small beside the room around it. Digits stand on a fixed advance, so
+/// a gap between two of them is judged against the height of their ink and not against the
+/// height of the line.
 pub(crate) fn spacing_of(
     scored: &[Scored],
     path: &[usize],
@@ -386,33 +468,58 @@ pub(crate) fn spacing_of(
 ) -> Spacing {
     let found = placed(scored, path, kinds, height);
     let pitch = syllable_pitch(&found);
-    let mut gaps: Vec<i32> = found
+    let joined = joined_digits(&found);
+    let digits = digit_pitch(&found);
+    let evidence: Vec<(i32, bool, bool)> = found
         .windows(2)
-        .filter(|pair| !without_evidence(&pair[0], &pair[1]))
-        .map(|pair| {
+        .enumerate()
+        .filter(|(at, pair)| !joined[*at] && !without_evidence(&pair[0], &pair[1]))
+        .map(|(_, pair)| {
             let before = Tail {
                 class: pair[0].class,
                 x0: pair[0].x0,
                 x1: pair[0].x1,
             };
-            separation(kinds, pitch, before, pair[1].class, pair[1].x0, pair[1].x1)
+            let gap = separation(kinds, pitch, before, pair[1].class, pair[1].x0, pair[1].x1);
+            (gap, pair[0].is_digit(), pair[1].is_digit())
         })
         .collect();
+    let mut gaps: Vec<i32> = evidence.iter().map(|&(gap, _, _)| gap).collect();
     let floor = (height * MIN_WORD_GAP_PERCENT / 100).max(2);
     let ceiling = height * MAX_WORD_GAP_PERCENT / 100;
     let base = letter_gap(&gaps, pitch, height, floor);
     for gap in &mut gaps {
         *gap = (*gap).clamp(base, ceiling);
     }
-    let word_gap = if gaps.len() < MIN_GAPS_FOR_CLUSTERS {
-        (!gaps.is_empty()).then_some(fallback_gap(height).max(floor))
+    let wide = fallback_gap(height).max(floor);
+    let only_a_digit_pair = evidence.iter().all(|&(_, first, second)| first && second);
+    let two_glyphs =
+        evidence.len() == 1 && evidence.iter().any(|&(_, first, second)| first || second);
+    let digits_only = digits == 0 && (only_a_digit_pair || two_glyphs);
+    let word_gap = if digits_only {
+        None
+    } else if gaps.len() < MIN_GAPS_FOR_CLUSTERS {
+        (!gaps.is_empty()).then_some(wide)
     } else {
-        otsu(&mut gaps).and_then(|(threshold, low, high)| {
-            let separated = high >= 2 * low + 2 && high >= floor;
-            separated.then_some(threshold.max(floor))
-        })
+        let all_wide = gaps.iter().all(|&gap| gap >= wide);
+        match otsu(&mut gaps) {
+            Some((threshold, low, high)) if high >= 2 * low + 2 && high >= floor => {
+                Some(threshold.max(floor))
+            }
+            _ => all_wide.then_some(wide),
+        }
     };
     let mut spacing = Spacing::new(word_gap, pitch, height);
+    spacing.digit_pitch = digits;
+    spacing.digit_gap = word_gap.map_or(0, |threshold| {
+        let words: Vec<i32> = evidence
+            .iter()
+            .filter(|&&(gap, first, second)| !(first && second) && gap >= threshold)
+            .map(|&(gap, _, _)| gap)
+            .collect();
+        let total: i32 = words.iter().sum();
+        total * DIGIT_WORD_PERCENT / 100 / (words.len() as i32).max(1)
+    });
     spacing.script = script_costs(&found, prior);
     spacing
 }
@@ -512,7 +619,17 @@ impl Linker<'_> {
 
     /// How far a character stands from the one before it, for `link`.
     pub(crate) fn gap(&self, before: Tail, class: u32, x0: i32, x1: i32) -> i32 {
-        separation(self.kinds, self.spacing.pitch, before, class, x0, x1)
+        let gap = separation(self.kinds, self.spacing.pitch, before, class, x0, x1);
+        let digits = is_digit_kind(kind_at(self.kinds, before.class))
+            && is_digit_kind(kind_at(self.kinds, class));
+        let step = step_between(before.x0 + before.x1, x0 + x1);
+        let on_pitch =
+            self.spacing.digit_pitch > 0 && !breaks_pitch(step, self.spacing.digit_pitch);
+        if digits && (gap < self.spacing.digit_gap || on_pitch) {
+            0
+        } else {
+            gap
+        }
     }
 
     /// The cost and the spacing of putting a character after another across a gap. Two

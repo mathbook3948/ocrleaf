@@ -286,7 +286,7 @@ fn text_has_a_space_where_the_gap_calls_for_one() {
     assert_eq!(text, "ab c");
 }
 
-const KINDS: [Kind; 8] = [
+const KINDS: [Kind; 10] = [
     Kind::Hangul,
     Kind::Hangul,
     Kind::Ideographic,
@@ -295,6 +295,8 @@ const KINDS: [Kind; 8] = [
     Kind::Neutral,
     Kind::WideLetter,
     Kind::WideDigit,
+    Kind::AsciiLetter,
+    Kind::AsciiDigit,
 ];
 
 fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
@@ -447,6 +449,8 @@ fn a_line_with_no_small_gap_counts_its_letters_at_a_share_of_the_height() {
 
 const WIDE_LETTER: u32 = 6;
 const WIDE_DIGIT: u32 = 7;
+const ASCII_LETTER: u32 = 8;
+const ASCII_DIGIT: u32 = 9;
 
 const LATIN_BOXES: [(i32, i32); 12] = [
     (0, 14),
@@ -472,40 +476,473 @@ const GRID_BOXES: [(i32, i32); 6] = [
     (164, 188),
 ];
 
+const NARROW_BOXES: [(i32, i32); 6] = [
+    (10, 22),
+    (42, 54),
+    (74, 86),
+    (106, 118),
+    (138, 150),
+    (170, 182),
+];
+
+fn twin_of(class: u32) -> Option<u32> {
+    match class {
+        ASCII_LETTER => Some(WIDE_LETTER),
+        WIDE_LETTER => Some(ASCII_LETTER),
+        ASCII_DIGIT => Some(WIDE_DIGIT),
+        WIDE_DIGIT => Some(ASCII_DIGIT),
+        _ => None,
+    }
+}
+
+fn reading_of(classes: &[u32], boxes: &[(i32, i32)]) -> Reading {
+    let chars = classes
+        .iter()
+        .zip(boxes)
+        .map(|(&class, &(x0, x1))| {
+            let edge = Edge {
+                from: 0,
+                to: 1,
+                x0,
+                x1,
+                y0: 0,
+                y1: HEIGHT,
+                gap_squared: 0,
+            };
+            (class, edge)
+        })
+        .collect();
+    Reading {
+        chars,
+        distances: vec![0; classes.len()],
+    }
+}
+
+const IDEOGRAPH: u32 = 2;
+
+fn after_an_ideograph(classes: &[u32], boxes: &[(i32, i32)]) -> (Vec<u32>, Vec<(i32, i32)>) {
+    let mut all_classes = vec![IDEOGRAPH];
+    all_classes.extend_from_slice(classes);
+    let mut all_boxes = vec![(-28, -4)];
+    all_boxes.extend_from_slice(boxes);
+    (all_classes, all_boxes)
+}
+
+fn path_of_classes(classes: &[u32], boxes: &[(i32, i32)]) -> (Vec<Scored>, Vec<usize>) {
+    let items: Vec<Scored> = classes
+        .iter()
+        .zip(boxes)
+        .enumerate()
+        .map(|(at, (&class, &(x0, x1)))| scored(at as u32, at as u32 + 1, x0, x1, &[(class, GOOD)]))
+        .collect();
+    let path = (0..items.len()).collect();
+    (items, path)
+}
+
+fn reading_after_an_ideograph(classes: &[u32], boxes: &[(i32, i32)]) -> Reading {
+    let (classes, boxes) = after_an_ideograph(classes, boxes);
+    reading_of(&classes, &boxes)
+}
+
+fn classes_of(reading: &Reading) -> Vec<u32> {
+    reading.chars.iter().map(|&(class, _)| class).collect()
+}
+
+fn script_of(class: u32, boxes: &[(i32, i32)], prior: [u32; crate::script::KINDS]) -> Spacing {
+    let (items, path) = path_of_class(class, boxes);
+    spacing_of(&items, &path, HEIGHT, &KINDS, prior)
+}
+
 #[test]
 fn full_width_letters_off_the_grid_are_latin_letters_with_spaces_between_words() {
-    let (items, path) = path_of_class(WIDE_LETTER, &LATIN_BOXES);
-    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    let spacing = script_of(WIDE_LETTER, &LATIN_BOXES, [0; crate::script::KINDS]);
     assert!(spacing.word_gap.is_some());
     assert!(spacing.script[Kind::Latin.index()] < spacing.script[Kind::Ideographic.index()]);
 }
 
 #[test]
-fn full_width_letters_on_the_grid_are_ideographic_and_make_no_word_gap() {
-    let (items, path) = path_of_class(WIDE_LETTER, &GRID_BOXES);
-    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
-    assert_eq!(spacing.word_gap, None);
-    assert!(spacing.script[Kind::Ideographic.index()] < spacing.script[Kind::Latin.index()]);
+fn letters_of_either_form_on_the_grid_make_no_word_gap() {
+    for class in [WIDE_LETTER, ASCII_LETTER, WIDE_DIGIT, ASCII_DIGIT] {
+        let (classes, boxes) = after_an_ideograph(&[class; 6], &GRID_BOXES);
+        let (items, path) = path_of_classes(&classes, &boxes);
+        let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+        assert_eq!(spacing.word_gap, None, "class {class}");
+    }
 }
 
 #[test]
-fn full_width_digits_off_the_grid_take_no_side_in_the_script_of_a_line() {
-    let (items, path) = path_of_class(WIDE_DIGIT, &LATIN_BOXES);
-    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [8, 0, 0, 0]);
-    assert!(spacing.script[Kind::Hangul.index()] < spacing.script[Kind::Ideographic.index()]);
-    assert_eq!(
-        spacing.script[Kind::Latin.index()],
-        spacing.script[Kind::Ideographic.index()]
-    );
+fn letters_of_either_form_off_the_grid_have_spaces_between_words() {
+    for class in [WIDE_LETTER, ASCII_LETTER] {
+        let spacing = script_of(class, &LATIN_BOXES, [0; crate::script::KINDS]);
+        assert!(spacing.word_gap.is_some(), "class {class}");
+    }
 }
 
 #[test]
-fn a_full_width_letter_beside_a_regular_neighbour_and_an_irregular_one_is_not_on_the_grid() {
+fn letters_on_the_grid_still_count_as_letters_in_the_script_of_the_line() {
+    for class in [WIDE_LETTER, ASCII_LETTER] {
+        let spacing = script_of(class, &GRID_BOXES, [0; crate::script::KINDS]);
+        assert!(
+            spacing.script[Kind::Latin.index()] < spacing.script[Kind::Ideographic.index()],
+            "class {class}"
+        );
+    }
+}
+
+#[test]
+fn digits_of_either_form_take_no_side_in_the_script_of_a_line() {
+    for (class, boxes) in [
+        (WIDE_DIGIT, &LATIN_BOXES[..]),
+        (WIDE_DIGIT, &GRID_BOXES[..]),
+        (ASCII_DIGIT, &GRID_BOXES[..]),
+    ] {
+        let spacing = script_of(class, boxes, [8, 0, 0, 0]);
+        assert!(spacing.script[Kind::Hangul.index()] < spacing.script[Kind::Ideographic.index()]);
+        assert_eq!(
+            spacing.script[Kind::Latin.index()],
+            spacing.script[Kind::Ideographic.index()]
+        );
+    }
+}
+
+#[test]
+fn a_run_with_one_irregular_step_is_on_the_grid_in_none_of_its_glyphs() {
     let (items, path) = path_of_class(WIDE_LETTER, &[(0, 24), (32, 56), (62, 76), (78, 92)]);
     let found = placed(&items, &path, &KINDS, HEIGHT);
-    let kinds: Vec<Kind> = found.iter().map(|glyph| glyph.kind).collect();
-    assert_eq!(
-        kinds,
-        vec![Kind::Ideographic, Kind::Latin, Kind::Latin, Kind::Latin]
+    assert!(found.iter().all(|glyph| !glyph.grid));
+}
+
+#[test]
+fn ascii_letters_on_the_grid_are_found_on_it_and_keep_their_kind() {
+    let (classes, boxes) = after_an_ideograph(&[ASCII_LETTER; 6], &GRID_BOXES);
+    let (items, path) = path_of_classes(&classes, &boxes);
+    let found = placed(&items, &path, &KINDS, HEIGHT);
+    assert!(found[1..].iter().all(|glyph| glyph.grid));
+    assert!(
+        found[1..]
+            .iter()
+            .all(|glyph| glyph.kind == Kind::AsciiLetter)
     );
+}
+
+#[test]
+fn a_lone_ascii_digit_beside_ideographs_stays_ascii() {
+    let mut reading = reading_of(&[2, ASCII_DIGIT, 3], &[(4, 28), (36, 60), (68, 92)]);
+    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    assert_eq!(classes_of(&reading), vec![2, ASCII_DIGIT, 3]);
+}
+
+#[test]
+fn ascii_letters_and_digits_on_the_grid_become_their_full_width_forms() {
+    let mut reading = reading_of(
+        &[2, ASCII_DIGIT, ASCII_DIGIT, 3, ASCII_LETTER, ASCII_LETTER],
+        &GRID_BOXES,
+    );
+    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    assert_eq!(
+        classes_of(&reading),
+        vec![2, WIDE_DIGIT, WIDE_DIGIT, 3, WIDE_LETTER, WIDE_LETTER]
+    );
+}
+
+#[test]
+fn a_run_of_both_forms_on_the_grid_is_put_into_the_full_width_form_whole() {
+    let mut reading = reading_after_an_ideograph(
+        &[
+            ASCII_LETTER,
+            WIDE_LETTER,
+            ASCII_LETTER,
+            ASCII_DIGIT,
+            WIDE_DIGIT,
+        ],
+        &GRID_BOXES[..5],
+    );
+    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    assert_eq!(
+        classes_of(&reading),
+        vec![
+            IDEOGRAPH,
+            WIDE_LETTER,
+            WIDE_LETTER,
+            WIDE_LETTER,
+            WIDE_DIGIT,
+            WIDE_DIGIT
+        ]
+    );
+}
+
+#[test]
+fn a_run_of_both_forms_off_the_grid_is_put_into_the_ascii_form_whole() {
+    let mut reading = reading_of(
+        &[ASCII_LETTER, WIDE_LETTER, ASCII_LETTER, WIDE_DIGIT],
+        &LATIN_BOXES[..4],
+    );
+    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    assert_eq!(
+        classes_of(&reading),
+        vec![ASCII_LETTER, ASCII_LETTER, ASCII_LETTER, ASCII_DIGIT]
+    );
+}
+
+#[test]
+fn a_run_with_a_regular_end_and_an_irregular_start_is_not_converted_in_part() {
+    let boxes = [
+        (0, 14),
+        (20, 34),
+        (46, 70),
+        (78, 102),
+        (110, 134),
+        (142, 166),
+    ];
+    let mut reading = reading_of(&[ASCII_LETTER; 6], &boxes);
+    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    assert_eq!(classes_of(&reading), vec![ASCII_LETTER; 6]);
+}
+
+#[test]
+fn letters_whose_ink_does_not_fill_their_cells_stay_ascii_on_the_same_pitch() {
+    let mut reading = reading_after_an_ideograph(&[ASCII_LETTER; 6], &NARROW_BOXES);
+    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    assert_eq!(classes_of(&reading)[1..], [ASCII_LETTER; 6]);
+    let mut reading = reading_after_an_ideograph(&[ASCII_LETTER; 6], &GRID_BOXES);
+    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    assert_eq!(classes_of(&reading)[1..], [WIDE_LETTER; 6]);
+}
+
+#[test]
+fn letters_on_a_one_em_pitch_with_no_ideograph_on_the_line_stay_ascii() {
+    let mut reading = reading_of(&[ASCII_LETTER, ASCII_DIGIT, ASCII_DIGIT], &GRID_BOXES[..3]);
+    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    assert_eq!(
+        classes_of(&reading),
+        vec![ASCII_LETTER, ASCII_DIGIT, ASCII_DIGIT]
+    );
+}
+
+#[test]
+fn ascii_letters_in_a_latin_line_stay_ascii() {
+    let classes = [ASCII_LETTER; 12];
+    let mut reading = reading_of(&classes, &LATIN_BOXES);
+    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    assert_eq!(classes_of(&reading), classes.to_vec());
+}
+
+#[test]
+fn a_form_with_no_twin_stays_as_it_is() {
+    let mut reading = reading_after_an_ideograph(&[ASCII_LETTER; 6], &GRID_BOXES);
+    settle_grid(&mut reading, HEIGHT, &KINDS, &|_| None);
+    assert_eq!(classes_of(&reading)[1..], [ASCII_LETTER; 6]);
+}
+
+#[test]
+fn a_settled_run_is_not_spaced_across_its_grid() {
+    let mut reading = reading_after_an_ideograph(&[ASCII_LETTER; 6], &GRID_BOXES);
+    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    let linker = kinded(Spacing::new(Some(4), 0, HEIGHT));
+    let text = text_of(&reading, &linker, &|class| char::from(b'a' + class as u8));
+    assert_eq!(text, "cgggggg");
+}
+
+#[test]
+fn a_letter_run_on_the_grid_does_not_lose_its_last_letter_to_a_digit_of_its_shape() {
+    let boxes = [
+        (4, 28),
+        (36, 60),
+        (68, 92),
+        (100, 124),
+        (132, 156),
+        (164, 188),
+        (196, 220),
+        (228, 252),
+    ];
+    let classes = [
+        2,
+        2,
+        2,
+        WIDE_LETTER,
+        WIDE_LETTER,
+        WIDE_LETTER,
+        ASCII_LETTER,
+        ASCII_LETTER,
+    ];
+    let items: Vec<Scored> = classes
+        .iter()
+        .zip(boxes)
+        .enumerate()
+        .map(|(at, (&class, (x0, x1)))| {
+            let candidates: &[(u32, u32)] = if at == 7 {
+                &[(ASCII_LETTER, GOOD), (ASCII_DIGIT, GOOD + 1)]
+            } else {
+                &[(class, GOOD)]
+            };
+            scored(at as u32, at as u32 + 1, x0, x1, candidates)
+        })
+        .collect();
+    let path: Vec<usize> = (0..items.len()).collect();
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    let mut linker = kinded(spacing);
+    linker.script_weight = 16;
+    let reading = beam(&weights(), &linker, &items, items.len());
+    assert_eq!(
+        reading.chars.last().map(|&(class, _)| class),
+        Some(ASCII_LETTER)
+    );
+}
+
+#[test]
+fn a_line_whose_gaps_are_all_as_wide_as_a_space_is_spaced_at_every_gap() {
+    let boxes: Vec<(i32, i32)> = (0..6).map(|at| (at * 24, at * 24 + 12)).collect();
+    let (items, path) = path_of_class(4, &boxes);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    assert_eq!(spacing.word_gap, Some(fallback_gap(HEIGHT)));
+}
+
+#[test]
+fn a_line_whose_gaps_are_all_as_narrow_as_those_between_letters_is_not_spaced() {
+    let boxes: Vec<(i32, i32)> = (0..6).map(|at| (at * 16, at * 16 + 13)).collect();
+    let (items, path) = path_of_class(4, &boxes);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    assert_eq!(spacing.word_gap, None);
+}
+
+const MARK: u32 = 5;
+
+fn glyph(at: u32, class: u32, x0: i32, x1: i32, y0: i32) -> Scored {
+    let mut item = scored(at, at + 1, x0, x1, &[(class, GOOD)]);
+    item.edge.y0 = y0;
+    item
+}
+
+fn number_line(mark_top: i32) -> (Vec<Scored>, Vec<usize>) {
+    let glyphs = [
+        (LATIN, 0, 10, 0),
+        (LATIN, 14, 24, 0),
+        (ASCII_DIGIT, 44, 54, 0),
+        (ASCII_DIGIT, 58, 68, 0),
+        (MARK, 76, 80, mark_top),
+        (ASCII_DIGIT, 90, 100, 0),
+        (ASCII_DIGIT, 104, 114, 0),
+        (ASCII_DIGIT, 118, 128, 0),
+        (LATIN, 148, 158, 0),
+        (LATIN, 162, 172, 0),
+    ];
+    let items: Vec<Scored> = glyphs
+        .iter()
+        .enumerate()
+        .map(|(at, &(class, x0, x1, y0))| glyph(at as u32, class, x0, x1, y0))
+        .collect();
+    let path = (0..items.len()).collect();
+    (items, path)
+}
+
+const LATIN: u32 = 4;
+
+#[test]
+fn a_mark_that_joins_two_digits_gives_no_evidence_for_the_word_gap() {
+    let (items, path) = number_line(20);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    assert_eq!(spacing.word_gap, Some(12));
+}
+
+#[test]
+fn a_glyph_as_tall_as_the_digits_between_them_is_evidence_like_any_other() {
+    let (items, path) = number_line(0);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    assert!(spacing.word_gap.is_some_and(|gap| gap < 12), "{spacing:?}");
+}
+
+fn word_then_digits(steps: &[i32], first: i32) -> (Linker<'static>, Vec<(i32, i32)>) {
+    let mut boxes: Vec<(i32, i32)> = (0..4).map(|at| (at * 15, at * 15 + 12)).collect();
+    let mut classes = vec![ASCII_LETTER; 4];
+    let mut x0 = boxes[3].1 + first;
+    for &step in steps {
+        boxes.push((x0, x0 + 12));
+        classes.push(ASCII_DIGIT);
+        x0 += step;
+    }
+    boxes.push((x0, x0 + 12));
+    classes.push(ASCII_DIGIT);
+    let (items, path) = path_of_classes(&classes, &boxes);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    (kinded(spacing), boxes)
+}
+
+fn spaced_between(linker: &Linker, boxes: &[(i32, i32)], at: usize) -> bool {
+    let before = Tail {
+        class: ASCII_DIGIT,
+        x0: boxes[at - 1].0,
+        x1: boxes[at - 1].1,
+    };
+    let gap = linker.gap(before, ASCII_DIGIT, boxes[at].0, boxes[at].1);
+    linker.link(ASCII_DIGIT, ASCII_DIGIT, gap).1
+}
+
+#[test]
+fn digits_set_apart_by_a_word_gap_of_their_line_are_spaced_though_it_is_under_half_their_height() {
+    let (linker, boxes) = word_then_digits(&[25, 25, 25, 25], 13);
+    assert_eq!(linker.spacing.digit_pitch, 0);
+    for at in 5..9 {
+        assert!(spaced_between(&linker, &boxes, at), "{at}");
+    }
+}
+
+#[test]
+fn a_digit_pair_set_at_the_pitch_of_a_number_is_not_spaced_beside_a_pair_that_breaks_it() {
+    let (linker, boxes) = word_then_digits(&[25, 20], 13);
+    assert_eq!(linker.spacing.digit_pitch, 20);
+    assert!(spaced_between(&linker, &boxes, 5));
+    assert!(!spaced_between(&linker, &boxes, 6));
+}
+
+#[test]
+fn digits_alone_on_a_line_with_one_pitch_are_not_spaced() {
+    let spaced: Vec<(i32, i32)> = (0..5).map(|at| (at * 32, at * 32 + 12)).collect();
+    let close: Vec<(i32, i32)> = (0..5).map(|at| (at * 22, at * 22 + 12)).collect();
+    let single: Vec<(i32, i32)> = vec![(0, 5), (14, 19)];
+    for boxes in [spaced, close, single] {
+        let (items, path) = path_of_class(ASCII_DIGIT, &boxes);
+        let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+        assert_eq!(spacing.word_gap, None);
+    }
+}
+
+#[test]
+fn a_digit_pair_is_not_spaced_across_a_gap_far_under_the_word_gaps_of_its_line() {
+    let boxes = [
+        (0, 12),
+        (15, 27),
+        (30, 42),
+        (45, 57),
+        (79, 85),
+        (94, 100),
+        (122, 134),
+        (137, 149),
+        (171, 183),
+    ];
+    let classes = [
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_DIGIT,
+        ASCII_DIGIT,
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_LETTER,
+    ];
+    let (items, path) = path_of_classes(&classes, &boxes);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    let linker = kinded(spacing);
+    assert_eq!(linker.spacing.digit_pitch, 0);
+    assert!(linker.spacing.digit_gap > 9, "{:?}", linker.spacing);
+    assert!(linker.link(ASCII_LETTER, ASCII_LETTER, 22).1);
+    let before = Tail {
+        class: ASCII_DIGIT,
+        x0: 79,
+        x1: 85,
+    };
+    let gap = linker.gap(before, ASCII_DIGIT, 94, 100);
+    assert!(!linker.link(ASCII_DIGIT, ASCII_DIGIT, gap).1);
+    let apart = linker.gap(before, ASCII_DIGIT, 101, 107);
+    assert!(linker.link(ASCII_DIGIT, ASCII_DIGIT, apart).1);
 }

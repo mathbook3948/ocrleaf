@@ -60,3 +60,27 @@ fn absolute_and_anchor_links_pass() {
 fn each_relative_link_fails() {
     assert_eq!(link_problems("[a](README.ko.md) ![b](docs/b.png)").len(), 2);
 }
+
+#[test]
+fn a_readme_holding_the_current_text_passes() {
+    let readme = "Read:\n\n```text\nfirst line\nsecond line\n```\n";
+    assert!(example_problems("README.md", readme, "first line\nsecond line").is_empty());
+}
+
+#[test]
+fn a_readme_holding_older_text_fails() {
+    let readme = "```text\nfirst line\nsecond lime\n```\n";
+    assert_eq!(
+        example_problems("README.md", readme, "first line\nsecond line").len(),
+        1
+    );
+}
+
+#[test]
+fn a_readme_holding_only_part_of_the_text_fails() {
+    let readme = "```text\nfirst line\n```\n";
+    assert_eq!(
+        example_problems("README.md", readme, "first line\nsecond line").len(),
+        1
+    );
+}

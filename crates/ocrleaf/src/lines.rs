@@ -20,12 +20,22 @@ const RULE_REACH: f32 = 3.0;
 const COMPACT_GAP_PERCENT: f32 = 25.0;
 const COMPACT_SIDE_PERCENT: f32 = 150.0;
 const NEIGHBOUR_REACH_PERCENT: f32 = 700.0;
+const MAX_LINE_PERCENT: f32 = 250.0;
+const TALL_PERCENT: f32 = 150.0;
+const MIN_WORD_LETTERS: u32 = 2;
+const MAX_SIZE_RATIO: f32 = 3.0;
 const MAX_CUT_DEPTH: u32 = 32;
 const RULE_SLACK: f32 = 0.25;
 const GUTTER_PERCENT: f32 = 50.0;
 const MIN_LINE_PIXELS: u32 = 12;
 const MIN_LINE_HEIGHT_PERCENT: f32 = 40.0;
 const MIN_WIDE_LINE_PERCENT: f32 = 300.0;
+const MIN_MEAN_PIECE_PERMILLE: f32 = 20.0;
+const RAGGED_PERCENT: u64 = 190;
+const SOLID_FILL_PERCENT: u64 = 85;
+const SERIES_MIN: usize = 3;
+const SERIES_EDGE_PERCENT: f32 = 10.0;
+const SERIES_SIZE_PERCENT: f32 = 25.0;
 
 /// One text line: its box in the deskewed frame, and the box that holds it in input pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,15 +49,18 @@ pub(crate) struct Line {
 #[derive(Clone, Copy, Debug, Default)]
 struct Mass {
     pixels: u32,
+    edges: u32,
     letters: u32,
     bars: u32,
     marks: u32,
+    solids: u32,
 }
 
 impl Mass {
     fn of(component: &Component) -> Self {
         let mut mass = Self {
             pixels: component.pixels,
+            edges: component.edges,
             ..Self::default()
         };
         match component.ink() {
@@ -55,7 +68,13 @@ impl Mass {
             Ink::Bar => mass.bars = 1,
             Ink::Mark => mass.marks = 1,
         }
+        let area = u64::from(component.width()) * u64::from(component.height());
+        mass.solids = u32::from(100 * u64::from(component.pixels) >= SOLID_FILL_PERCENT * area);
         mass
+    }
+
+    fn is_solid_stroke(&self) -> bool {
+        self.letters == 0 && self.bars == 1 && self.marks == 0 && self.solids == 1
     }
 
     fn reads_as_glyphs(&self) -> bool {
@@ -64,9 +83,11 @@ impl Mass {
 
     fn add(&mut self, other: &Self) {
         self.pixels += other.pixels;
+        self.edges += other.edges;
         self.letters += other.letters;
         self.bars += other.bars;
         self.marks += other.marks;
+        self.solids += other.solids;
     }
 }
 
@@ -202,6 +223,7 @@ fn group(
     typical: f32,
     gap_percent: f32,
     glyph_size: Option<f32>,
+    art_size: Option<f32>,
 ) -> Vec<Fragment> {
     let gap = typical * gap_percent / 100.0;
     let bucket = (typical * 2.0).max(8.0);
@@ -234,7 +256,20 @@ fn group(
                 );
                 let compact =
                     glyph_size.is_some_and(|em| is_compact(&fragment.frame_box, &item, em));
-                if (ratio >= MIN_OVERLAP || compact) && !blocked {
+                let stacked = art_size.is_some_and(|em| {
+                    let small_letters = if fragment.frame_box.height() >= item.height() {
+                        mass.letters
+                    } else {
+                        fragment.mass.letters
+                    };
+                    let larger = fragment.frame_box.height().max(item.height());
+                    fragment.frame_box.union(&item).height() > em * MAX_LINE_PERCENT / 100.0
+                        || (larger > em * TALL_PERCENT / 100.0
+                            && smaller >= em * MIN_LINE_HEIGHT_PERCENT / 100.0
+                            && larger > smaller * MAX_SIZE_RATIO
+                            && small_letters >= MIN_WORD_LETTERS)
+                });
+                if ((ratio >= MIN_OVERLAP && !stacked) || compact) && !blocked {
                     matches.push((id, ratio));
                 }
             }
@@ -508,6 +543,74 @@ pub(crate) fn to_input_bounds(frame_box: &FloatBox, frame: Frame, scale: Scale) 
     })
 }
 
+type Key = fn(&FloatBox) -> (f32, f32);
+
+fn clusters(
+    items: &mut [(usize, f32, f32)],
+    along: impl Fn(&(usize, f32, f32)) -> f32,
+    tolerance: impl Fn(f32) -> f32,
+) -> Vec<std::ops::Range<usize>> {
+    items.sort_by(|a, b| along(a).total_cmp(&along(b)));
+    work::add(items.len() as u64);
+    let mut found = Vec::new();
+    let mut start = 0;
+    for at in 1..=items.len() {
+        if at == items.len()
+            || along(&items[at]) - along(&items[start]) > tolerance(along(&items[start]))
+        {
+            found.push(start..at);
+            start = at;
+        }
+    }
+    found
+}
+
+fn series_members(items: &mut [(usize, f32, f32)], edge_tolerance: f32, found: &mut [bool]) {
+    for edge_cluster in clusters(items, |item| item.1, |_| edge_tolerance) {
+        let group = &mut items[edge_cluster];
+        for size_cluster in clusters(
+            group,
+            |item| item.2,
+            |size| (size * SERIES_SIZE_PERCENT / 100.0).max(1.0),
+        ) {
+            if size_cluster.len() >= SERIES_MIN {
+                for item in &group[size_cluster] {
+                    found[item.0] = true;
+                }
+            }
+        }
+    }
+}
+
+fn bar_series(groups: &[Fragment], typical: f32) -> Vec<bool> {
+    let edge_tolerance = (typical * SERIES_EDGE_PERCENT / 100.0).max(2.0);
+    let strokes: Vec<usize> = (0..groups.len())
+        .filter(|&at| groups[at].mass.is_solid_stroke())
+        .collect();
+    let mut found = vec![false; groups.len()];
+    let keys: [Key; 8] = [
+        |b| (b.y1, b.x1 - b.x0),
+        |b| (b.y0, b.x1 - b.x0),
+        |b| (b.x0, b.height()),
+        |b| (b.x1, b.height()),
+        |b| (b.x0, b.x1 - b.x0),
+        |b| (b.x1, b.x1 - b.x0),
+        |b| (b.y0, b.height()),
+        |b| (b.y1, b.height()),
+    ];
+    for key in keys {
+        let mut items: Vec<(usize, f32, f32)> = strokes
+            .iter()
+            .map(|&at| {
+                let (edge, size) = key(&groups[at].frame_box);
+                (at, edge, size)
+            })
+            .collect();
+        series_members(&mut items, edge_tolerance, &mut found);
+    }
+    found
+}
+
 fn text_groups(groups: Vec<Fragment>, drawing: &[FloatBox], typical: f32) -> Vec<Fragment> {
     let cell_size = typical * NEIGHBOUR_REACH_PERCENT / 100.0;
     let cell = |b: &FloatBox| {
@@ -530,15 +633,17 @@ fn text_groups(groups: Vec<Fragment>, drawing: &[FloatBox], typical: f32) -> Vec
         work::add(1);
         tally.entry(cell(b)).or_default().junk += 1;
     }
+    let series = bar_series(&groups, typical);
     groups
         .into_iter()
-        .filter(|group| {
+        .enumerate()
+        .filter(|(at, group)| {
             work::add(1);
             if group.mass.letters > 0 {
                 return true;
             }
             let tall = group.frame_box.height() >= typical * MIN_LINE_HEIGHT_PERCENT / 100.0;
-            if !group.mass.reads_as_glyphs() || !tall {
+            if !group.mass.reads_as_glyphs() || !tall || series[*at] {
                 return false;
             }
             let (cx, cy) = cell(&group.frame_box);
@@ -553,6 +658,7 @@ fn text_groups(groups: Vec<Fragment>, drawing: &[FloatBox], typical: f32) -> Vec
             }
             around.junk <= around.glyphs + 1
         })
+        .map(|(_, group)| group)
         .collect()
 }
 
@@ -577,7 +683,7 @@ pub(crate) fn build_lines(
     let items = frame_boxes(text, frame);
     let piece = median(text.iter().map(Component::height)).max(scale.pixels(8)) as f32;
     let index = RuleIndex::new(rules);
-    let pieces: Vec<(FloatBox, Mass)> = group(&items, &index, piece, PIECE_GAP_PERCENT, None)
+    let pieces: Vec<(FloatBox, Mass)> = group(&items, &index, piece, PIECE_GAP_PERCENT, None, None)
         .into_iter()
         .map(|f| (f.frame_box, f.mass))
         .collect();
@@ -590,23 +696,41 @@ pub(crate) fn build_lines(
         )
         .max(scale.pixels(8)) as f32
     };
+    let floor = scale.pixels(8) as f32;
+    let measured = |em: f32| (em > floor).then_some(em);
     let first_em = em_of(&pieces);
-    let phrases: Vec<(FloatBox, Mass)> =
-        group(&pieces, &index, first_em, MERGE_GAP_PERCENT, Some(first_em))
-            .into_iter()
-            .map(|f| (f.frame_box, f.mass))
-            .collect();
+    let phrases: Vec<(FloatBox, Mass)> = group(
+        &pieces,
+        &index,
+        first_em,
+        MERGE_GAP_PERCENT,
+        Some(first_em),
+        measured(first_em),
+    )
+    .into_iter()
+    .map(|f| (f.frame_box, f.mass))
+    .collect();
     let typical = em_of(&phrases);
-    let fragments: Vec<Fragment> =
-        group(&pieces, &index, typical, MERGE_GAP_PERCENT, Some(typical))
-            .into_iter()
-            .filter(|f| {
-                let (width, height) = (f.frame_box.x1 - f.frame_box.x0, f.frame_box.height());
-                f.mass.pixels >= min_pixels.max(3)
-                    && (height >= typical * MIN_LINE_HEIGHT_PERCENT / 100.0
-                        || width >= typical * MIN_WIDE_LINE_PERCENT / 100.0)
-            })
-            .collect();
+    let fragments: Vec<Fragment> = group(
+        &pieces,
+        &index,
+        typical,
+        MERGE_GAP_PERCENT,
+        Some(typical),
+        measured(typical),
+    )
+    .into_iter()
+    .filter(|f| {
+        let (width, height) = (f.frame_box.x1 - f.frame_box.x0, f.frame_box.height());
+        let pieces = (f.mass.letters + f.mass.bars + f.mass.marks).max(1);
+        let mean_piece = f.mass.pixels as f32 / pieces as f32;
+        f.mass.pixels >= min_pixels.max(3)
+            && !(mean_piece * 1000.0 < typical * typical * MIN_MEAN_PIECE_PERMILLE
+                && u64::from(f.mass.edges) * 100 >= RAGGED_PERCENT * u64::from(f.mass.pixels))
+            && (height >= typical * MIN_LINE_HEIGHT_PERCENT / 100.0
+                || width >= typical * MIN_WIDE_LINE_PERCENT / 100.0)
+    })
+    .collect();
     let drawing_boxes: Vec<FloatBox> = frame_boxes(drawing, frame)
         .into_iter()
         .map(|(b, _)| b)

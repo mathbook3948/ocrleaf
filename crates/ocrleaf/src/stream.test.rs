@@ -12,6 +12,7 @@ use corpus::pages_dir;
 use super::*;
 use crate::ALLOCATOR;
 use crate::error::ErrorKind;
+use crate::input::PageSpec;
 use crate::options::Limits;
 use crate::reader::Engine;
 use crate::reader::ReadOptions;
@@ -55,7 +56,16 @@ fn one_page_by_hand() {
     let case = find_case(&page, &profile);
     let (image, truth) = image_of(&case);
     let started = std::time::Instant::now();
-    let text = read_image(&image, dpi_of(&case), &Options::default()).unwrap();
+    let minc: f32 = std::env::var("MINC")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.2);
+    let text = read_image(
+        &image,
+        dpi_of(&case),
+        &Options::default().min_confidence(minc),
+    )
+    .unwrap();
     println!(
         "{page}/{profile} cer {:.4} rotation {} skew {:.2} lines {} rules {} in {:?}",
         char_error_rate(&truth, &text.to_plain_string()),
@@ -65,7 +75,12 @@ fn one_page_by_hand() {
         text.rules.len(),
         started.elapsed()
     );
-    for line in text.lines.iter().take(6) {
+    for line in text.lines.iter().take(
+        std::env::var("LINES")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(6),
+    ) {
         println!("{:?}", line.bounds);
         for word in &line.words {
             println!("   {:5.3} {:?} {}", word.confidence, word.bounds, word.text);
@@ -193,6 +208,145 @@ const GATE_CHAR_CEILING: [(&str, f64, f64); 5] = [
     ("rot90", 0.060, 0.040),
 ];
 
+#[test]
+#[ignore = "prints the error rate of every page under the profiles in PROFILES, run by hand"]
+fn every_page_by_profile() {
+    let wanted = std::env::var("PROFILES").unwrap_or("clean,scan,photo".into());
+    let list: Vec<EvalCase> = cases()
+        .into_iter()
+        .filter(|case| wanted.split(',').any(|name| name == case.profile.name))
+        .collect();
+    for read in measure_reads(list, &[true]) {
+        println!(
+            "CER {} {} {:.4} lines {} written {} wanted {} junk {}",
+            read.name,
+            if corpus::HELD_OUT.contains(&read.name.split('/').next().unwrap()) {
+                "held"
+            } else {
+                "tune"
+            },
+            read.cer,
+            read.lines,
+            read.written,
+            read.wanted,
+            read.junk
+        );
+    }
+}
+
+#[test]
+#[ignore = "prints a stage by stage trace of one page and writes its pictures to /tmp, run by hand"]
+fn trace_by_hand() {
+    let page = std::env::var("PAGE").unwrap_or("en-memo".into());
+    let profile = std::env::var("PROFILE").unwrap_or("photo".into());
+    let case = find_case(&page, &profile);
+    let clean = case.load_clean(&pages_dir()).unwrap();
+    let built = case.build(&clean);
+    let image = &built.image;
+    corpus::write_png(
+        std::path::Path::new(&format!("/tmp/trace-{page}-{profile}-gray.png")),
+        image,
+    )
+    .unwrap();
+    let spec = PageSpec {
+        width: image.width,
+        height: image.height,
+        dpi: 300,
+    };
+    let rows = image.pixels.chunks_exact(image.width);
+    let (bits, scale) = crate::pipeline::binarize(spec, rows).unwrap();
+    let mut flat = GrayImage {
+        width: bits.width,
+        height: bits.height,
+        pixels: vec![255; bits.width * bits.height],
+    };
+    let mut ink = 0usize;
+    for y in 0..bits.height {
+        for x in 0..bits.width {
+            if bits.get(x, y) {
+                flat.pixels[y * bits.width + x] = 0;
+                ink += 1;
+            }
+        }
+    }
+    corpus::write_png(
+        std::path::Path::new(&format!("/tmp/trace-{page}-{profile}-bits.png")),
+        &flat,
+    )
+    .unwrap();
+    println!(
+        "ink {ink} of {} ({:.2} percent)",
+        flat.pixels.len(),
+        100.0 * ink as f64 / flat.pixels.len() as f64
+    );
+    let all = crate::components::extract(&bits, crate::rules::speck_pixels(scale), 1 << 20);
+    let split = crate::rules::split(&all, scale);
+    println!(
+        "components {} text {} line_art {} drawing {}",
+        all.len(),
+        split.text.len(),
+        split.line_art.len(),
+        split.drawing.len()
+    );
+    let mut engine = Engine::new().unwrap();
+    let (quarter, layout) = engine.choose_orientation(&bits, &split, scale);
+    println!(
+        "quarter {quarter} skew {:.2} lines {} truth lines {}",
+        layout.skew.degrees(),
+        layout.lines.len(),
+        built.truth.lines.len()
+    );
+    let truth = built.truth.rects();
+    let mut junk = 0;
+    for line in &layout.lines {
+        let b = line.bounds;
+        let (cx, cy) = ((b.x0 + b.x1) / 2.0, (b.y0 + b.y1) / 2.0);
+        let hit = truth
+            .iter()
+            .any(|r| cx >= r.x0 && cx <= r.x1 && cy >= r.y0 && cy <= r.y1);
+        junk += usize::from(!hit);
+    }
+    let mut boxes = flat.clone();
+    for line in &layout.lines {
+        let b = line.bounds;
+        let (x0, x1) = (b.x0.max(0.0) as usize, (b.x1 as usize).min(boxes.width - 1));
+        let (y0, y1) = (
+            b.y0.max(0.0) as usize,
+            (b.y1 as usize).min(boxes.height - 1),
+        );
+        for x in x0..=x1 {
+            for y in [y0, y1] {
+                boxes.pixels[y * boxes.width + x] = 100;
+            }
+        }
+        for y in y0..=y1 {
+            for x in [x0, x1] {
+                boxes.pixels[y * boxes.width + x] = 100;
+            }
+        }
+    }
+    corpus::write_png(
+        std::path::Path::new(&format!("/tmp/trace-{page}-{profile}-boxes.png")),
+        &boxes,
+    )
+    .unwrap();
+    println!("junk lines (center outside every truth box) {junk}");
+    let text = read_image(image, 300, &Options::default()).unwrap();
+    let out = text.to_plain_string();
+    println!(
+        "cer {:.4} output chars {} truth chars {}",
+        char_error_rate(&built.truth.text(), &out),
+        out.chars().filter(|c| !c.is_whitespace()).count(),
+        built
+            .truth
+            .text()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .count()
+    );
+    println!("{}", out.chars().take(600).collect::<String>());
+}
+
 struct Measured {
     name: String,
     profile: &'static str,
@@ -200,6 +354,9 @@ struct Measured {
     cer: f64,
     heap: isize,
     lines: usize,
+    written: usize,
+    wanted: usize,
+    junk: usize,
 }
 
 fn measure_reads(list: Vec<EvalCase>, models: &[bool]) -> Vec<Measured> {
@@ -214,6 +371,10 @@ fn measure_reads(list: Vec<EvalCase>, models: &[bool]) -> Vec<Measured> {
                         break;
                     };
                     let (image, truth) = image_of(&case);
+                    let rects = case
+                        .build(&case.load_clean(&pages_dir()).unwrap())
+                        .truth
+                        .rects();
                     for &with_model in models {
                         let options = Options::default().language_model(with_model);
                         let (outcome, heap) = heap_within(&image, dpi_of(&case), &options);
@@ -225,6 +386,26 @@ fn measure_reads(list: Vec<EvalCase>, models: &[bool]) -> Vec<Measured> {
                             cer: char_error_rate(&truth, &text.to_plain_string()),
                             heap,
                             lines: text.lines.len(),
+                            written: text
+                                .to_plain_string()
+                                .chars()
+                                .filter(|c| !c.is_whitespace())
+                                .count(),
+                            junk: text
+                                .lines
+                                .iter()
+                                .filter(|line| {
+                                    let b = line.bounds;
+                                    let (cx, cy) = ((b.x0 + b.x1) / 2.0, (b.y0 + b.y1) / 2.0);
+                                    !rects.iter().any(|r| {
+                                        cx >= r.x0 && cx <= r.x1 && cy >= r.y0 && cy <= r.y1
+                                    })
+                                })
+                                .map(|line| {
+                                    line.text.chars().filter(|c| !c.is_whitespace()).count()
+                                })
+                                .sum(),
+                            wanted: truth.chars().filter(|c| !c.is_whitespace()).count(),
                         });
                     }
                 }

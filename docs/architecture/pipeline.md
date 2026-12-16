@@ -18,15 +18,19 @@ A page is read in stages that each hold less than the whole page in memory and d
 - A component label lives only while its component touches the previous row and is then reused, so memory follows the page width, specks are dropped when they close, and the extraction keeps only the largest components when a page has more than a cap, and the page reader keeps the largest components that its component limit and the memory left allow and fails a page only when not even that fits the memory limit.
 - Specks are dropped, and long thin or sparse components, such as underlines, borders, boxes around a word, and whole table grids, are split out as line art and never read as text.
 - Each component is judged by scale-free ratios of its pixels, its box, and its count of ink edges, so a letter, a bar, a solid mark, and a thin wire are told apart at any resolution.
+- A group whose pieces are ragged and average under two percent of a glyph's area is texture, such as the edge of a photographed page or paper grain, and is never a line, however many pieces it has.
 - Components whose pixels meet only at corners, as in halftone, are dropped, and long thin wires that are not rules, such as roads and contours, are never grouped or counted as rules and are kept as drawing.
 - A group that holds a letter is text, and a group without one is text when its strokes outnumber its marks, it is as tall as a line, and the marks and drawing within seven line heights of it do not outnumber the letter groups there by more than one.
 - A lone stroke or glyph without a hole is read wherever no drawing crowds it, so a Chinese character, a Hangul syllable, or a word of l and i reads as it does on a plain page.
+- Three or more lone solid strokes that share one edge and one width or height, such as the bars of a chart or the pieces of an axis between them, are never lines, however tall they are.
+- After a page is read, a line of few glyphs that match their templates poorly, or of a single glyph, is texture when the lines within seven line heights are mostly such lines whose heights vary a good deal, and it is dropped whatever the confidence threshold is.
 - Skew is voted by letters alone when the page has enough of them.
 - Rules are found inside line art in the deskewed frame by counting ink along rows and columns without the ink of the text inside, and each candidate is traced on the packed page for its true extent.
 - Skew is the projection profile method: the bottom centers of glyph-sized components are projected for each candidate angle, and the sharpest profile wins, searched within 45 degrees.
 - Sine and cosine come from an integer Taylor series, and never from float functions, so skew is bit-identical across platforms.
 - The page is never rotated, and the skew angle defines a frame that components, lines, and rules are turned into mathematically.
 - Lines are grown in the deskewed frame by vertical overlap, a gap limit relative to the typical glyph height, and rules across the gap, which keeps pieces of one syllable together and cells apart.
+- When the typical glyph height is measured from the page, lines are never grown across a union taller than two and a half glyph heights, and a word of at least two letters never joins a block taller than one and a half glyph heights and more than three times its own height, so that a crest or a logotype beside small text cannot chain its lines into one block.
 - Pieces of one glyph that stack or sit apart, such as a radical, a stop, or the two halves of a lone character, join when the cluster stays within one and a half glyph heights.
 - Lines are ordered by a recursive cut: columns first, then bands from top to bottom, then left to right, and a cut that nests deeper than a fixed depth reads the rest row by row, so that work stays linear on a layout built to peel one block per cut.
 - A column cut needs white gaps that no horizontal rule spans, at least two lines in each column, and gaps no wider than half the narrower column, so that a table of short cells reads row by row and text columns read column by column.
@@ -38,3 +42,10 @@ A page is read in stages that each hold less than the whole page in memory and d
 ## Open
 
 - A quarter turn or a half turn cannot be told from the upright page before recognition, so the orientation is decided later by trying the four orientations with the recognizer.
+- The 2% share of the glyph area below which a group of pieces counts as texture was chosen by a sweep of 1, 2, and 4% on the photo profile of the tuning pages.
+- The ragged edge share of 190% for texture pieces was set so that the short Hangul labels of the turned tuning pages keep the misses they had before, and no eval page bounds it from the other side.
+- The 85% fill of a bar is the top decile of plain strokes on the tuning pages, and the series of three bars comes from the downstream chart repro alone.
+- The heights of 2.5 and 1.5 glyphs, the third of a block, and the 0.4 glyph height that stop text from chaining into art come from one downstream header repro and synthetic headers, checked only for no loss on the tuning pages.
+- The 430 permille of a poorly matched line drops no line of the clean, scan, or rot5 tuning pages, and its other side comes from one downstream photo repro.
+- The 12 glyph cap on a texture line sits above the longest junk line of that photo repro, and the 75% share of poorly matched neighbours comes from the same repro.
+- The 30% spread of line heights sits between the 27% that damaged tuning text reaches and the 37% of the photo repro.

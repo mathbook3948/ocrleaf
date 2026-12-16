@@ -396,6 +396,11 @@ fn syllable_pitch(found: &[Placed]) -> i32 {
     pitches[pitches.len() * PITCH_PERCENTILE / 100].max(0)
 }
 
+fn gap_bounds(height: i32) -> (i32, i32) {
+    let floor = (height * MIN_WORD_GAP_PERCENT / 100).max(2);
+    (floor, (height * MAX_WORD_GAP_PERCENT / 100).max(floor))
+}
+
 fn letter_gap(gaps: &[i32], pitch: i32, height: i32, floor: i32) -> i32 {
     let least = height * MIN_LETTER_GAP_PERCENT / 100;
     let widest = gaps.iter().copied().max().unwrap_or(0);
@@ -485,8 +490,7 @@ pub(crate) fn spacing_of(
         })
         .collect();
     let mut gaps: Vec<i32> = evidence.iter().map(|&(gap, _, _)| gap).collect();
-    let floor = (height * MIN_WORD_GAP_PERCENT / 100).max(2);
-    let ceiling = height * MAX_WORD_GAP_PERCENT / 100;
+    let (floor, ceiling) = gap_bounds(height);
     let base = letter_gap(&gaps, pitch, height, floor);
     for gap in &mut gaps {
         *gap = (*gap).clamp(base, ceiling);

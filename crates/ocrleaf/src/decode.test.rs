@@ -173,6 +173,16 @@ fn one_outlier_gap_does_not_hide_the_word_gaps() {
     assert!((3..=9).contains(&gap), "{gap}");
 }
 
+#[test]
+fn a_line_a_pixel_or_two_tall_still_has_a_word_gap_range() {
+    let boxes = [(0, 3), (5, 8), (10, 13), (20, 23), (25, 28), (30, 33)];
+    for height in [-3, 0, 1, 2, 3, 5] {
+        let (items, path) = path_at(&boxes);
+        let spacing = spacing_of(&items, &path, height, &[], [0; crate::script::KINDS]);
+        assert!(spacing.word_gap.is_none_or(|gap| gap >= 2), "{height}");
+    }
+}
+
 fn word_gap_of(items: &[Scored], path: &[usize]) -> Option<i32> {
     spacing_of(items, path, HEIGHT, &[], [0; crate::script::KINDS]).word_gap
 }

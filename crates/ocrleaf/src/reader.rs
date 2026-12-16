@@ -11,6 +11,7 @@ use crate::decode::Scored;
 use crate::decode::Spacing;
 use crate::decode::Tail;
 use crate::decode::Weights;
+use crate::decode::WordGaps;
 use crate::error::StageError;
 #[cfg(test)]
 use crate::input::PageSpec;
@@ -88,6 +89,7 @@ pub(crate) struct ReadOptions {
     pub(crate) min_permille: u16,
     pub(crate) max_components: usize,
     pub(crate) script_prior: [u32; KINDS],
+    pub(crate) page_gap: i32,
 }
 
 impl Default for ReadOptions {
@@ -98,6 +100,7 @@ impl Default for ReadOptions {
             min_permille: 0,
             max_components: MAX_COMPONENTS,
             script_prior: [0; KINDS],
+            page_gap: 0,
         }
     }
 }
@@ -136,6 +139,13 @@ pub(crate) struct Engine<'a> {
     pub(crate) bigrams: Bigrams<'a>,
     kinds: Vec<Kind>,
     pub(crate) params: crate::bigram_file::DecodeParams,
+    gaps: PageGaps,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct PageGaps {
+    shown: WordGaps,
+    waiting: bool,
 }
 
 /// What one page may still spend on reading with the beam search. Every page starts with a new
@@ -246,6 +256,7 @@ impl<'a> Engine<'a> {
             bigrams,
             kinds,
             recognizer,
+            gaps: PageGaps::default(),
         })
     }
 
@@ -421,6 +432,8 @@ impl<'a> Engine<'a> {
             };
             let (reading, spacing) = self.read_scored(&window, &mut scored, options);
             drop(scored);
+            self.gaps.shown.add(spacing.words);
+            self.gaps.waiting |= spacing.undecided;
             governor.release(window_bytes + edge_bytes);
             governor.spend()?;
             let mut piece = Piece {
@@ -595,6 +608,7 @@ impl<'a> Engine<'a> {
             segmented.height,
             &self.kinds,
             options.script_prior,
+            options.page_gap,
         );
         let linker = self.linker(spacing, options);
         let mut reading = decode::beam(&weights, &linker, scored, nodes);
@@ -797,6 +811,57 @@ fn line_bytes(line: &text::Line) -> usize {
             .sum::<usize>()
 }
 
+fn page_line(
+    governor: &mut Governor,
+    sheet: Sheet,
+    line: &Line,
+    words: Vec<(decode::Word, u16)>,
+    held: usize,
+    min_permille: u16,
+) -> Result<Option<text::Line>, Exceeded> {
+    let words: Vec<text::Word> = words
+        .into_iter()
+        .filter(|(_, permille)| *permille >= min_permille)
+        .map(|(word, permille)| text::Word {
+            text: word.text,
+            bounds: lines::to_input_bounds(
+                &FloatBox {
+                    x0: word.x0 as f32,
+                    y0: word.y0 as f32,
+                    x1: word.x1 as f32,
+                    y1: word.y1 as f32,
+                },
+                sheet.frame,
+                sheet.scale,
+            )
+            .into(),
+            confidence: f32::from(permille) / 1000.0,
+        })
+        .collect();
+    if words.is_empty() {
+        governor.release(held);
+        return Ok(None);
+    }
+    let joined = words.iter().map(|word| word.text.len() + 1).sum::<usize>();
+    let planned =
+        joined.saturating_add(words.len() * (size_of::<&str>() + size_of::<text::Word>()));
+    governor.charge(planned)?;
+    let texts: Vec<&str> = words.iter().map(|word| word.text.as_str()).collect();
+    let built = text::Line {
+        text: texts.join(" "),
+        bounds: line.bounds.into(),
+        words,
+    };
+    let actual = line_bytes(&built);
+    governor.release(held);
+    if actual > planned {
+        governor.charge(actual - planned)?;
+    } else {
+        governor.release(planned - actual);
+    }
+    Ok(Some(built))
+}
+
 /// Reads the packed page and returns its text. `governor` is charged for the stages as they run
 /// and fails the read when a limit is passed. The bytes charged at the start are the ones the
 /// page and the engine already hold.
@@ -855,7 +920,10 @@ pub(crate) fn read_bits_with(
     let mut shown = Tally::default();
     let mut reads: Vec<LineRead> = Vec::with_capacity(layout.lines.len());
     let mut owners: Vec<usize> = Vec::with_capacity(layout.lines.len());
+    let mut waiting: Vec<(usize, &Line)> = Vec::new();
+    engine.gaps = PageGaps::default();
     for line in &layout.lines {
+        engine.gaps.waiting = false;
         let (words, held) = engine.read_line_words(governor, &mut budget, sheet, line, options)?;
         governor.spend()?;
         if let Some(read) = line_read(line, &words) {
@@ -865,48 +933,32 @@ pub(crate) fn read_bits_with(
             shown.add(&word.text, u32::from(*permille));
         }
         options.script_prior = shown.prior(PAGE_SCRIPT_MASS);
-        let words: Vec<text::Word> = words
-            .into_iter()
-            .filter(|(_, permille)| *permille >= options.min_permille)
-            .map(|(word, permille)| text::Word {
-                text: word.text,
-                bounds: lines::to_input_bounds(
-                    &FloatBox {
-                        x0: word.x0 as f32,
-                        y0: word.y0 as f32,
-                        x1: word.x1 as f32,
-                        y1: word.y1 as f32,
-                    },
-                    frame,
-                    scale,
-                )
-                .into(),
-                confidence: f32::from(permille) / 1000.0,
-            })
-            .collect();
-        if words.is_empty() {
-            governor.release(held);
+        options.page_gap = engine.gaps.shown.mean();
+        let undecided = engine.gaps.waiting;
+        let Some(built) = page_line(governor, sheet, line, words, held, options.min_permille)?
+        else {
             continue;
-        }
-        owners.push(reads.len() - 1);
-        let joined = words.iter().map(|word| word.text.len() + 1).sum::<usize>();
-        let planned =
-            joined.saturating_add(words.len() * (size_of::<&str>() + size_of::<text::Word>()));
-        governor.charge(planned)?;
-        let texts: Vec<&str> = words.iter().map(|word| word.text.as_str()).collect();
-        let built = text::Line {
-            text: texts.join(" "),
-            bounds: line.bounds.into(),
-            words,
         };
-        let actual = line_bytes(&built);
-        governor.release(held);
-        if actual > planned {
-            governor.charge(actual - planned)?;
-        } else {
-            governor.release(planned - actual);
+        owners.push(reads.len() - 1);
+        if undecided {
+            waiting.push((lines.len(), line));
         }
         lines.push(built);
+    }
+    if options.page_gap > 0 {
+        for (at, line) in waiting {
+            let (words, held) =
+                engine.read_line_words(governor, &mut budget, sheet, line, options)?;
+            governor.spend()?;
+            if let Some(read) = line_read(line, &words) {
+                reads[owners[at]] = read;
+            }
+            let rebuilt = page_line(governor, sheet, line, words, held, options.min_permille)?;
+            if let Some(built) = rebuilt {
+                governor.release(line_bytes(&lines[at]));
+                lines[at] = built;
+            }
+        }
     }
     let textures = texture::texture_lines(&reads);
     let mut owners = owners.into_iter();

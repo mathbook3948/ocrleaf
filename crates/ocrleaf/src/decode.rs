@@ -247,6 +247,32 @@ pub(crate) struct Spacing {
     /// The cost in sixteenths of a bit of a character of each kind, from how many characters of
     /// the first reading of the line are of it.
     pub(crate) script: [u32; KINDS],
+    /// The word gaps that the line shows between characters that are not both digits, for the
+    /// page to judge a line of digits alone by.
+    pub(crate) words: WordGaps,
+    /// Whether the line has no gap but those between digits, at the pitch of one number, and the
+    /// page had shown no word gap yet to judge them by.
+    pub(crate) undecided: bool,
+}
+
+/// The word gaps of the lines of a page, each as a thousandth of the height of its line, so
+/// that lines of different sizes can be measured against one another.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct WordGaps {
+    sum: i64,
+    count: i64,
+}
+
+impl WordGaps {
+    pub(crate) fn add(&mut self, other: WordGaps) {
+        self.sum += other.sum;
+        self.count += other.count;
+    }
+
+    /// The mean word gap in thousandths of a line height, or zero when none was shown.
+    pub(crate) fn mean(&self) -> i32 {
+        i32::try_from(self.sum / self.count.max(1)).unwrap_or(0)
+    }
 }
 
 impl Spacing {
@@ -258,6 +284,8 @@ impl Spacing {
             digit_gap: 0,
             digit_pitch: 0,
             script: [0; KINDS],
+            words: WordGaps::default(),
+            undecided: false,
         }
     }
 }
@@ -463,13 +491,17 @@ fn digit_pitch(found: &[Placed]) -> i32 {
 /// separates them, and neither is a gap beside a mark that joins two digits, such as the comma
 /// of 12,500, whose ink is small beside the room around it. Digits stand on a fixed advance, so
 /// a gap between two of them is judged against the height of their ink and not against the
-/// height of the line.
+/// height of the line. A line whose only gaps lie between digits has no word gap of its own, so
+/// it is judged against the mean word gap of the page, in thousandths of a line height, by the
+/// same share of it that a digit gap of any other line is judged by, and a page that has shown
+/// none leaves the line marked as undecided.
 pub(crate) fn spacing_of(
     scored: &[Scored],
     path: &[usize],
     height: i32,
     kinds: &[Kind],
     prior: [u32; KINDS],
+    page_gap: i32,
 ) -> Spacing {
     let found = placed(scored, path, kinds, height);
     let pitch = syllable_pitch(&found);
@@ -500,7 +532,12 @@ pub(crate) fn spacing_of(
     let two_glyphs =
         evidence.len() == 1 && evidence.iter().any(|&(_, first, second)| first || second);
     let digits_only = digits == 0 && (only_a_digit_pair || two_glyphs);
-    let word_gap = if digits_only {
+    let among_digits = digits == 0 && evidence.len() >= 2 && found.iter().all(Placed::is_digit);
+    let judged_by_page = among_digits && page_gap > 0;
+    let page_threshold = (page_gap * height * DIGIT_WORD_PERCENT / 100_000).max(floor);
+    let word_gap = if judged_by_page {
+        Some(page_threshold)
+    } else if digits_only {
         None
     } else if gaps.len() < MIN_GAPS_FOR_CLUSTERS {
         (!gaps.is_empty()).then_some(wide)
@@ -515,15 +552,26 @@ pub(crate) fn spacing_of(
     };
     let mut spacing = Spacing::new(word_gap, pitch, height);
     spacing.digit_pitch = digits;
-    spacing.digit_gap = word_gap.map_or(0, |threshold| {
+    spacing.undecided = among_digits && page_gap == 0;
+    if let Some(threshold) = word_gap.filter(|_| !judged_by_page) {
         let words: Vec<i32> = evidence
             .iter()
             .filter(|&&(gap, first, second)| !(first && second) && gap >= threshold)
             .map(|&(gap, _, _)| gap)
             .collect();
         let total: i32 = words.iter().sum();
-        total * DIGIT_WORD_PERCENT / 100 / (words.len() as i32).max(1)
-    });
+        spacing.digit_gap = total * DIGIT_WORD_PERCENT / 100 / (words.len() as i32).max(1);
+        spacing.words = WordGaps {
+            sum: words
+                .iter()
+                .map(|&gap| i64::from(gap.min(ceiling)) * 1000 / i64::from(height.max(1)))
+                .sum(),
+            count: words.len() as i64,
+        };
+    }
+    if judged_by_page {
+        spacing.digit_gap = page_threshold;
+    }
     spacing.script = script_costs(&found, prior);
     spacing
 }

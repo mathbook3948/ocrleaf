@@ -1840,6 +1840,31 @@ fn digits_in_a_table_cell_are_read_whole() {
     }
 }
 
+const SPACED_DIGIT_ROW: &str = "1 7 1 7 1";
+
+fn assert_pages_read(rows: &[&str], dpis: &[u32]) {
+    let (image, truth) = composed_page(&["en-report"], rows);
+    for &dpi in dpis {
+        let found = read_resampled(image.clone(), dpi);
+        assert_eq!(found.trim_end(), truth, "{dpi} dpi");
+    }
+}
+
+#[test]
+fn spaced_digits_alone_on_a_line_are_read_spaced_beside_a_line_of_words() {
+    assert_pages_read(&[SHORT_WORD_LINES[0], SPACED_DIGIT_ROW], &[150, 200, 300]);
+}
+
+#[test]
+fn spaced_digits_alone_on_a_line_are_read_spaced_above_a_line_of_words() {
+    assert_pages_read(&[SPACED_DIGIT_ROW, SHORT_WORD_LINES[0]], &[150, 200, 300]);
+}
+
+#[test]
+fn a_lone_cell_of_two_digits_stays_whole_beside_a_line_of_words() {
+    assert_pages_read(&[SHORT_WORD_LINES[0], "11", "17", "71"], &[150, 200, 300]);
+}
+
 const SHORT_WORD_LINES: [&str; 4] = [
     "a small boat lay at the edge of the old mill pond",
     "an owl in a tall elm saw me and ran to a mat",

@@ -42,3 +42,10 @@ A page is read in stages that each hold less than the whole page in memory and d
 ## Open
 
 - A quarter turn or a half turn cannot be told from the upright page before recognition, so the orientation is decided later by trying the four orientations with the recognizer.
+- The 2% share of the glyph area below which a group of pieces counts as texture was chosen by a sweep of 1, 2, and 4% on the photo profile of the tuning pages.
+- The ragged edge share of 190% for texture pieces was set so that the short Hangul labels of the turned tuning pages keep the misses they had before, and no eval page bounds it from the other side.
+- The 85% fill of a bar is the top decile of plain strokes on the tuning pages, and the series of three bars comes from the downstream chart repro alone.
+- The heights of 2.5 and 1.5 glyphs, the third of a block, and the 0.4 glyph height that stop text from chaining into art come from one downstream header repro and synthetic headers, checked only for no loss on the tuning pages.
+- The 430 permille of a poorly matched line drops no line of the clean, scan, or rot5 tuning pages, and its other side comes from one downstream photo repro.
+- The 12 glyph cap on a texture line sits above the longest junk line of that photo repro, and the 75% share of poorly matched neighbours comes from the same repro.
+- The 30% spread of line heights sits between the 27% that damaged tuning text reaches and the 37% of the photo repro.

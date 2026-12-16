@@ -27,7 +27,9 @@ const MIN_PITCHES: usize = 5;
 const PITCH_PERCENTILE: usize = 30;
 const WIDE_GAP_PERCENT: i32 = 85;
 const MIN_SCRIPT_CHARS: usize = 3;
-const DIGIT_GAP_PERCENT: i32 = 45;
+const DIGIT_WORD_PERCENT: i32 = 70;
+const DIGIT_BREAK_PERCENT: i32 = 120;
+const DIGIT_PITCH_PERCENTILE: usize = 25;
 const MARK_HEIGHT_PERCENT: i32 = 50;
 
 /// An edge with what the recognizer found in it.
@@ -236,8 +238,12 @@ pub(crate) struct Spacing {
     /// The gap from which two ideographic characters are spaced, which only a full-width space
     /// leaves between them.
     pub(crate) wide_gap: i32,
-    /// The gap from which two digits are spaced, or zero when the line shows no digit.
+    /// The gap from which two digits are spaced, which is a share of the mean word gap between
+    /// the characters of the line that are not both digits, or zero when the line has none.
     pub(crate) digit_gap: i32,
+    /// The step from one digit to the next inside a number, or zero when the steps of the line
+    /// show no break of it.
+    pub(crate) digit_pitch: i32,
     /// The cost in sixteenths of a bit of a character of each kind, from how many characters of
     /// the first reading of the line are of it.
     pub(crate) script: [u32; KINDS],
@@ -250,6 +256,7 @@ impl Spacing {
             pitch,
             wide_gap: height * WIDE_GAP_PERCENT / 100,
             digit_gap: 0,
+            digit_pitch: 0,
             script: [0; KINDS],
         }
     }
@@ -422,14 +429,27 @@ fn joined_digits(found: &[Placed]) -> Vec<bool> {
     joined
 }
 
-fn digit_gap(found: &[Placed]) -> i32 {
-    let mut heights: Vec<i32> = found
-        .iter()
-        .filter(|glyph| glyph.is_digit())
-        .map(Placed::ink_height)
+fn step_between(before_sum: i32, after_sum: i32) -> i32 {
+    (after_sum - before_sum) / 2
+}
+
+fn breaks_pitch(step: i32, pitch: i32) -> bool {
+    step * 100 >= pitch * DIGIT_BREAK_PERCENT
+}
+
+fn digit_pitch(found: &[Placed]) -> i32 {
+    let mut steps: Vec<i32> = found
+        .windows(2)
+        .filter(|pair| pair[0].is_digit() && pair[1].is_digit())
+        .map(|pair| step_between(pair[0].x0 + pair[0].x1, pair[1].x0 + pair[1].x1))
         .collect();
-    heights.sort_unstable();
-    heights.get(heights.len() / 2).copied().unwrap_or(0) * DIGIT_GAP_PERCENT / 100
+    steps.sort_unstable();
+    let pitch = steps
+        .get(steps.len() * DIGIT_PITCH_PERCENTILE / 100)
+        .copied()
+        .unwrap_or(0);
+    let broken = steps.last().is_some_and(|&step| breaks_pitch(step, pitch));
+    if steps.len() >= 2 && broken { pitch } else { 0 }
 }
 
 /// The spacing of a line, from the gaps between the characters of its first reading, with the
@@ -449,8 +469,8 @@ pub(crate) fn spacing_of(
     let found = placed(scored, path, kinds, height);
     let pitch = syllable_pitch(&found);
     let joined = joined_digits(&found);
-    let digits = digit_gap(&found);
-    let evidence: Vec<(i32, bool)> = found
+    let digits = digit_pitch(&found);
+    let evidence: Vec<(i32, bool, bool)> = found
         .windows(2)
         .enumerate()
         .filter(|(at, pair)| !joined[*at] && !without_evidence(&pair[0], &pair[1]))
@@ -461,10 +481,10 @@ pub(crate) fn spacing_of(
                 x1: pair[0].x1,
             };
             let gap = separation(kinds, pitch, before, pair[1].class, pair[1].x0, pair[1].x1);
-            (gap, pair[0].is_digit() && pair[1].is_digit())
+            (gap, pair[0].is_digit(), pair[1].is_digit())
         })
         .collect();
-    let mut gaps: Vec<i32> = evidence.iter().map(|&(gap, _)| gap).collect();
+    let mut gaps: Vec<i32> = evidence.iter().map(|&(gap, _, _)| gap).collect();
     let floor = (height * MIN_WORD_GAP_PERCENT / 100).max(2);
     let ceiling = height * MAX_WORD_GAP_PERCENT / 100;
     let base = letter_gap(&gaps, pitch, height, floor);
@@ -472,12 +492,16 @@ pub(crate) fn spacing_of(
         *gap = (*gap).clamp(base, ceiling);
     }
     let wide = fallback_gap(height).max(floor);
-    let word_gap = if gaps.len() < MIN_GAPS_FOR_CLUSTERS {
+    let only_a_digit_pair = evidence.iter().all(|&(_, first, second)| first && second);
+    let two_glyphs =
+        evidence.len() == 1 && evidence.iter().any(|&(_, first, second)| first || second);
+    let digits_only = digits == 0 && (only_a_digit_pair || two_glyphs);
+    let word_gap = if digits_only {
+        None
+    } else if gaps.len() < MIN_GAPS_FOR_CLUSTERS {
         (!gaps.is_empty()).then_some(wide)
     } else {
-        let all_wide = gaps.iter().zip(&evidence).all(|(&gap, &(_, digit_pair))| {
-            gap >= if digit_pair { wide.max(digits) } else { wide }
-        });
+        let all_wide = gaps.iter().all(|&gap| gap >= wide);
         match otsu(&mut gaps) {
             Some((threshold, low, high)) if high >= 2 * low + 2 && high >= floor => {
                 Some(threshold.max(floor))
@@ -486,7 +510,16 @@ pub(crate) fn spacing_of(
         }
     };
     let mut spacing = Spacing::new(word_gap, pitch, height);
-    spacing.digit_gap = digits;
+    spacing.digit_pitch = digits;
+    spacing.digit_gap = word_gap.map_or(0, |threshold| {
+        let words: Vec<i32> = evidence
+            .iter()
+            .filter(|&&(gap, first, second)| !(first && second) && gap >= threshold)
+            .map(|&(gap, _, _)| gap)
+            .collect();
+        let total: i32 = words.iter().sum();
+        total * DIGIT_WORD_PERCENT / 100 / (words.len() as i32).max(1)
+    });
     spacing.script = script_costs(&found, prior);
     spacing
 }
@@ -586,21 +619,24 @@ impl Linker<'_> {
 
     /// How far a character stands from the one before it, for `link`.
     pub(crate) fn gap(&self, before: Tail, class: u32, x0: i32, x1: i32) -> i32 {
-        separation(self.kinds, self.spacing.pitch, before, class, x0, x1)
+        let gap = separation(self.kinds, self.spacing.pitch, before, class, x0, x1);
+        let digits = is_digit_kind(kind_at(self.kinds, before.class))
+            && is_digit_kind(kind_at(self.kinds, class));
+        let step = step_between(before.x0 + before.x1, x0 + x1);
+        let on_pitch =
+            self.spacing.digit_pitch > 0 && !breaks_pitch(step, self.spacing.digit_pitch);
+        if digits && (gap < self.spacing.digit_gap || on_pitch) {
+            0
+        } else {
+            gap
+        }
     }
 
     /// The cost and the spacing of putting a character after another across a gap. Two
     /// ideographic characters are spaced only across a gap as wide as a full-width space, and
     /// then the language model decides, since a character that was dropped leaves such a gap too.
-    /// Two digits are never spaced across a gap narrower than their own ink calls for.
     pub(crate) fn link(&self, previous: u32, class: u32, gap: i32) -> (i64, bool) {
         let ideographic = both_full_width(self.kinds, previous, class);
-        if gap < self.spacing.digit_gap
-            && is_digit_kind(kind_at(self.kinds, previous))
-            && is_digit_kind(kind_at(self.kinds, class))
-        {
-            return (self.lm(previous, class), false);
-        }
         let threshold = if ideographic {
             Some(self.spacing.wide_gap)
         } else {

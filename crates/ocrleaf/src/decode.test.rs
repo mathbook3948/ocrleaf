@@ -851,37 +851,98 @@ fn a_glyph_as_tall_as_the_digits_between_them_is_evidence_like_any_other() {
     assert!(spacing.word_gap.is_some_and(|gap| gap < 12), "{spacing:?}");
 }
 
-fn digit_pair(first: (i32, i32), second: (i32, i32)) -> Linker<'static> {
-    let (items, path) = path_of_class(ASCII_DIGIT, &[first, second]);
-    kinded(spacing_of(
-        &items,
-        &path,
-        HEIGHT,
-        &KINDS,
-        [0; crate::script::KINDS],
-    ))
+fn word_then_digits(steps: &[i32], first: i32) -> (Linker<'static>, Vec<(i32, i32)>) {
+    let mut boxes: Vec<(i32, i32)> = (0..4).map(|at| (at * 15, at * 15 + 12)).collect();
+    let mut classes = vec![ASCII_LETTER; 4];
+    let mut x0 = boxes[3].1 + first;
+    for &step in steps {
+        boxes.push((x0, x0 + 12));
+        classes.push(ASCII_DIGIT);
+        x0 += step;
+    }
+    boxes.push((x0, x0 + 12));
+    classes.push(ASCII_DIGIT);
+    let (items, path) = path_of_classes(&classes, &boxes);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+    (kinded(spacing), boxes)
+}
+
+fn spaced_between(linker: &Linker, boxes: &[(i32, i32)], at: usize) -> bool {
+    let before = Tail {
+        class: ASCII_DIGIT,
+        x0: boxes[at - 1].0,
+        x1: boxes[at - 1].1,
+    };
+    let gap = linker.gap(before, ASCII_DIGIT, boxes[at].0, boxes[at].1);
+    linker.link(ASCII_DIGIT, ASCII_DIGIT, gap).1
 }
 
 #[test]
-fn two_digits_are_spaced_only_across_a_gap_as_wide_as_a_share_of_their_ink_height() {
-    let linker = digit_pair((0, 10), (19, 29));
-    assert_eq!(linker.spacing.digit_gap, 14);
-    assert!(linker.spacing.word_gap.is_some_and(|gap| gap < 9));
-    assert!(!linker.link(ASCII_DIGIT, ASCII_DIGIT, 9).1);
-    assert!(!linker.link(ASCII_DIGIT, ASCII_DIGIT, 13).1);
-    assert!(linker.link(ASCII_DIGIT, ASCII_DIGIT, 14).1);
-    assert!(linker.link(ASCII_LETTER, ASCII_LETTER, 9).1);
+fn digits_set_apart_by_a_word_gap_of_their_line_are_spaced_though_it_is_under_half_their_height() {
+    let (linker, boxes) = word_then_digits(&[25, 25, 25, 25], 13);
+    assert_eq!(linker.spacing.digit_pitch, 0);
+    for at in 5..9 {
+        assert!(spaced_between(&linker, &boxes, at), "{at}");
+    }
 }
 
 #[test]
-fn digits_typed_with_spaces_keep_them_and_digits_set_close_do_not_gain_any() {
+fn a_digit_pair_set_at_the_pitch_of_a_number_is_not_spaced_beside_a_pair_that_breaks_it() {
+    let (linker, boxes) = word_then_digits(&[25, 20], 13);
+    assert_eq!(linker.spacing.digit_pitch, 20);
+    assert!(spaced_between(&linker, &boxes, 5));
+    assert!(!spaced_between(&linker, &boxes, 6));
+}
+
+#[test]
+fn digits_alone_on_a_line_with_one_pitch_are_not_spaced() {
     let spaced: Vec<(i32, i32)> = (0..5).map(|at| (at * 32, at * 32 + 12)).collect();
-    let (items, path) = path_of_class(ASCII_DIGIT, &spaced);
-    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
-    assert_eq!(spacing.word_gap, Some(fallback_gap(HEIGHT)));
-    assert!(kinded(spacing).link(ASCII_DIGIT, ASCII_DIGIT, 20).1);
     let close: Vec<(i32, i32)> = (0..5).map(|at| (at * 22, at * 22 + 12)).collect();
-    let (items, path) = path_of_class(ASCII_DIGIT, &close);
+    let single: Vec<(i32, i32)> = vec![(0, 5), (14, 19)];
+    for boxes in [spaced, close, single] {
+        let (items, path) = path_of_class(ASCII_DIGIT, &boxes);
+        let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
+        assert_eq!(spacing.word_gap, None);
+    }
+}
+
+#[test]
+fn a_digit_pair_is_not_spaced_across_a_gap_far_under_the_word_gaps_of_its_line() {
+    let boxes = [
+        (0, 12),
+        (15, 27),
+        (30, 42),
+        (45, 57),
+        (79, 85),
+        (94, 100),
+        (122, 134),
+        (137, 149),
+        (171, 183),
+    ];
+    let classes = [
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_DIGIT,
+        ASCII_DIGIT,
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_LETTER,
+    ];
+    let (items, path) = path_of_classes(&classes, &boxes);
     let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS]);
-    assert_eq!(spacing.word_gap, None);
+    let linker = kinded(spacing);
+    assert_eq!(linker.spacing.digit_pitch, 0);
+    assert!(linker.spacing.digit_gap > 9, "{:?}", linker.spacing);
+    assert!(linker.link(ASCII_LETTER, ASCII_LETTER, 22).1);
+    let before = Tail {
+        class: ASCII_DIGIT,
+        x0: 79,
+        x1: 85,
+    };
+    let gap = linker.gap(before, ASCII_DIGIT, 94, 100);
+    assert!(!linker.link(ASCII_DIGIT, ASCII_DIGIT, gap).1);
+    let apart = linker.gap(before, ASCII_DIGIT, 101, 107);
+    assert!(linker.link(ASCII_DIGIT, ASCII_DIGIT, apart).1);
 }

@@ -1,7 +1,7 @@
 [package]
 name = "ocrleaf"
 description = "Reads the text of printed document images in pure Rust, with no trained model and a small memory bound"
-version = "0.1.2"
+version = "0.1.3"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true

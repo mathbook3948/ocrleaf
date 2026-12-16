@@ -4,6 +4,8 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ## Unreleased
 
+## 0.1.3
+
 ### Fixed
 
 - A row of digits typed with spaces and alone on its line, such as `1 2 3 4 5` or `4 7 1 1 9` on a form, is no longer read as one number at 150, 200, and 300 dpi, since a line with no gap but those between three or more digits is now judged against the mean word gap of the lines of its page by the same share that the digit gaps of any other line are, and read again after the page when it came before any line of words, while a lone `11` table cell and `12,500` stay whole.

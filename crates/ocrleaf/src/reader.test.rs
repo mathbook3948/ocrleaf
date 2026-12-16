@@ -1666,6 +1666,77 @@ fn composed_page(sources: &[&str], texts: &[&str]) -> (GrayImage, String) {
     (lay_out(&rows), texts.join("\n"))
 }
 
+const GRID_CELL: f32 = 0.95;
+
+fn grid_page(sources: &[&str], texts: &[&str]) -> (GrayImage, String) {
+    let cleans: Vec<corpus::Page> = sources
+        .iter()
+        .map(|source| find_case(source, "clean").load_clean(&pages_dir()).unwrap())
+        .collect();
+    let piece_of = |ch: char| {
+        let ascii = match ch as u32 {
+            0xFF10..=0xFF5A => char::from_u32(ch as u32 - 0xFEE0).unwrap(),
+            _ => ch,
+        };
+        cleans.iter().find_map(|clean| {
+            let glyph = clean.truth.chars.iter().find(|c| {
+                c.ch == ascii && clean.truth.lines[c.line].kind != corpus::BlockKind::Title
+            })?;
+            let line = &clean.truth.lines[glyph.line];
+            Some(Piece {
+                image: &clean.image,
+                rect: glyph.rect,
+                drop: glyph.rect.y0 - line.rect.y0,
+                em: line.rect.y1 - line.rect.y0,
+            })
+        })
+    };
+    let rows: Vec<Vec<Piece>> = texts
+        .iter()
+        .map(|text| text.chars().map(|ch| piece_of(ch).unwrap()).collect())
+        .collect();
+    (lay_out_on_grid(&rows), texts.join("\n"))
+}
+
+fn lay_out_on_grid(rows: &[Vec<Piece>]) -> GrayImage {
+    let em = rows
+        .iter()
+        .flatten()
+        .map(|piece| piece.em)
+        .fold(0.0, f32::max);
+    let cell = (em * GRID_CELL) as usize;
+    let pitch = em as usize + MARGIN / 2;
+    let mut page = GrayImage::filled(2600, MARGIN * 2 + pitch * rows.len(), 255);
+    for (row, pieces) in rows.iter().enumerate() {
+        for (at, piece) in pieces.iter().enumerate() {
+            let (x0, x1) = (piece.rect.x0 as usize, piece.rect.x1.ceil() as usize);
+            let left = MARGIN + at * cell + cell.saturating_sub(x1 - x0) / 2;
+            let top = MARGIN + row * pitch + piece.drop as usize;
+            for dy in 0..(piece.rect.y1.ceil() as usize - piece.rect.y0 as usize) {
+                for dx in 0..x1 - x0 {
+                    let level = piece.image.get(x0 + dx, piece.rect.y0 as usize + dy);
+                    let (px, py) = (left + dx, top + dy);
+                    page.set(px, py, page.get(px, py).min(level));
+                }
+            }
+        }
+    }
+    page
+}
+
+const FULL_WIDTH_RUNS: [&str; 3] = ["午前２０２６年", "今月１２０円", "午後０１９時"];
+
+#[test]
+fn runs_of_full_width_digits_are_read_whole_at_ordinary_scan_resolutions() {
+    let (image, _) = grid_page(&["ja-schedule"], &FULL_WIDTH_RUNS);
+    for dpi in [200, 300] {
+        let found = read_resampled(image.clone(), dpi);
+        for run in ["２０２６", "１２０", "０１９"] {
+            assert!(found.contains(run), "{run} at {dpi} dpi in {found}");
+        }
+    }
+}
+
 fn splits_at(source: &str, dpi: u32) -> usize {
     let (image, truth) = relaid_page(source);
     splits_within_words(&truth, &read_resampled(image, dpi))

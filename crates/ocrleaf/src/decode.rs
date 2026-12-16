@@ -27,6 +27,10 @@ const WIDE_GAP_PERCENT: i32 = 85;
 const MIN_SCRIPT_CHARS: usize = 3;
 const GRID_MIN_PERCENT: i32 = 88;
 const GRID_MAX_PERCENT: i32 = 112;
+const MIN_TWIN_RUN: usize = 3;
+const CELL_MIN_PERCENT: i32 = 90;
+const CELL_MAX_PERCENT: i32 = 110;
+const MIN_CELL_PITCHES: usize = 3;
 
 /// An edge with what the recognizer found in it.
 #[derive(Clone, Copy, Debug)]
@@ -263,7 +267,13 @@ fn without_evidence(first: &Placed, second: &Placed) -> bool {
 }
 
 fn both_full_width(kinds: &[Kind], first: u32, second: u32) -> bool {
-    on_grid_kind(kind_at(kinds, first)) && on_grid_kind(kind_at(kinds, second))
+    let wide = |class| {
+        matches!(
+            kind_at(kinds, class),
+            Kind::Ideographic | Kind::WideLetter | Kind::WideDigit
+        )
+    };
+    wide(first) && wide(second)
 }
 
 fn separation(kinds: &[Kind], pitch: i32, before: Tail, class: u32, x0: i32, x1: i32) -> i32 {
@@ -281,6 +291,7 @@ fn separation(kinds: &[Kind], pitch: i32, before: Tail, class: u32, x0: i32, x1:
 struct Placed {
     class: u32,
     kind: Kind,
+    vote: Kind,
     full_width: bool,
     x0: i32,
     x1: i32,
@@ -291,19 +302,47 @@ fn centre(glyph: &Placed) -> i32 {
 }
 
 fn on_grid_kind(kind: Kind) -> bool {
-    matches!(kind, Kind::Ideographic | Kind::WideLetter | Kind::WideDigit)
+    matches!(
+        kind,
+        Kind::Ideographic
+            | Kind::WideLetter
+            | Kind::WideDigit
+            | Kind::AsciiLetter
+            | Kind::AsciiDigit
+    )
+}
+
+fn twin_kind(kind: Kind) -> bool {
+    matches!(kind, Kind::AsciiLetter | Kind::AsciiDigit)
+}
+
+fn cell_pitch(raw: &[Placed]) -> Option<i32> {
+    let mut pitches: Vec<i32> = raw
+        .windows(2)
+        .filter(|pair| pair[0].kind == Kind::Ideographic && pair[1].kind == Kind::Ideographic)
+        .map(|pair| centre(&pair[1]) - centre(&pair[0]))
+        .collect();
+    if pitches.len() < MIN_CELL_PITCHES {
+        return None;
+    }
+    pitches.sort_unstable();
+    Some(pitches[pitches.len() / 2])
 }
 
 fn grid_marks(raw: &[Placed], height: i32) -> Vec<bool> {
+    let (reference, low, high) = match cell_pitch(raw) {
+        Some(pitch) => (pitch, CELL_MIN_PERCENT, CELL_MAX_PERCENT),
+        None => (2 * height, GRID_MIN_PERCENT, GRID_MAX_PERCENT),
+    };
     let steps: Vec<Option<bool>> = raw
         .windows(2)
         .map(|pair| {
-            let pitch = (centre(&pair[1]) - centre(&pair[0])) * 50;
+            let step = (centre(&pair[1]) - centre(&pair[0])) * 100;
             (on_grid_kind(pair[0].kind) && on_grid_kind(pair[1].kind))
-                .then_some(pitch >= height * GRID_MIN_PERCENT && pitch <= height * GRID_MAX_PERCENT)
+                .then_some(step >= reference * low && step <= reference * high)
         })
         .collect();
-    (0..raw.len())
+    let marks: Vec<bool> = (0..raw.len())
         .map(|at| {
             let before = at.checked_sub(1).and_then(|step| steps[step]);
             let after = steps.get(at).copied().flatten();
@@ -311,36 +350,111 @@ fn grid_marks(raw: &[Placed], height: i32) -> Vec<bool> {
                 && after != Some(false)
                 && (before == Some(true) || after == Some(true))
         })
+        .collect();
+    let lettered = |at: usize| {
+        marks.get(at).copied().unwrap_or(false)
+            && matches!(
+                raw[at].kind,
+                Kind::AsciiLetter | Kind::AsciiDigit | Kind::WideLetter | Kind::WideDigit
+            )
+    };
+    let mut anchored = vec![false; raw.len()];
+    let mut start = 0;
+    while start < raw.len() {
+        let end = (start..raw.len())
+            .find(|&at| !marks[at])
+            .unwrap_or(raw.len());
+        let twins = raw[start..end]
+            .iter()
+            .filter(|glyph| twin_kind(glyph.kind))
+            .count();
+        let held = twins >= MIN_TWIN_RUN || twins < end - start;
+        anchored[start..end].fill(held);
+        start = end + 1;
+    }
+    (0..raw.len())
+        .map(|at| {
+            marks[at]
+                && (!twin_kind(raw[at].kind)
+                    || (anchored[at]
+                        && (at.checked_sub(1).is_some_and(lettered) || lettered(at + 1))))
+        })
+        .collect()
+}
+
+fn raw_placed(glyphs: impl Iterator<Item = (u32, i32, i32)>, kinds: &[Kind]) -> Vec<Placed> {
+    glyphs
+        .map(|(class, x0, x1)| Placed {
+            class,
+            kind: kind_at(kinds, class),
+            vote: kind_at(kinds, class),
+            full_width: matches!(kind_at(kinds, class), Kind::WideLetter | Kind::WideDigit),
+            x0,
+            x1,
+        })
         .collect()
 }
 
 fn placed(scored: &[Scored], path: &[usize], kinds: &[Kind], height: i32) -> Vec<Placed> {
-    let mut found: Vec<Placed> = path
-        .iter()
-        .map(|&index| {
+    let mut found = raw_placed(
+        path.iter().map(|&index| {
             let class = scored[index]
                 .recognition
                 .as_ref()
                 .map_or(0, |recognition| recognition.shortlist[0].class);
-            Placed {
-                class,
-                kind: kind_at(kinds, class),
-                full_width: matches!(kind_at(kinds, class), Kind::WideLetter | Kind::WideDigit),
-                x0: scored[index].edge.x0,
-                x1: scored[index].edge.x1,
-            }
-        })
-        .collect();
+            (class, scored[index].edge.x0, scored[index].edge.x1)
+        }),
+        kinds,
+    );
     let marks = grid_marks(&found, height);
     for (glyph, on_grid) in found.iter_mut().zip(marks) {
+        glyph.vote = match glyph.kind {
+            Kind::WideLetter | Kind::AsciiLetter if !on_grid || twin_kind(glyph.kind) => {
+                Kind::Latin
+            }
+            Kind::WideDigit | Kind::AsciiDigit if !on_grid || twin_kind(glyph.kind) => {
+                Kind::Neutral
+            }
+            kind if on_grid && !twin_kind(kind) => Kind::Ideographic,
+            kind => kind,
+        };
         glyph.kind = match glyph.kind {
-            Kind::WideLetter | Kind::WideDigit if on_grid => Kind::Ideographic,
-            Kind::WideLetter => Kind::Latin,
-            Kind::WideDigit => Kind::Neutral,
+            Kind::WideLetter | Kind::WideDigit | Kind::AsciiLetter | Kind::AsciiDigit
+                if on_grid =>
+            {
+                Kind::Ideographic
+            }
+            Kind::WideLetter | Kind::AsciiLetter => Kind::Latin,
+            Kind::WideDigit | Kind::AsciiDigit => Kind::Neutral,
             kind => kind,
         };
     }
     found
+}
+
+/// Puts the ASCII letters and digits of a reading that stand on the full-width grid of their
+/// neighbours into the full-width forms that `wide_of` names, since the page shows those and the
+/// decoder cannot tell a form from its twin by shape, so that the run is joined like the
+/// ideographic characters beside it.
+pub(crate) fn settle_grid(
+    reading: &mut Reading,
+    height: i32,
+    kinds: &[Kind],
+    wide_of: &dyn Fn(u32) -> Option<u32>,
+) {
+    let found = raw_placed(
+        reading
+            .chars
+            .iter()
+            .map(|&(class, edge)| (class, edge.x0, edge.x1)),
+        kinds,
+    );
+    let marks = grid_marks(&found, height);
+    for ((class, _), (glyph, on_grid)) in reading.chars.iter_mut().zip(found.iter().zip(marks)) {
+        if on_grid && twin_kind(glyph.kind) {
+            *class = wide_of(*class).unwrap_or(*class);
+        }
+    }
 }
 
 fn syllable_pitch(found: &[Placed]) -> i32 {
@@ -433,7 +547,7 @@ fn script_costs(found: &[Placed], prior: [u32; KINDS]) -> [u32; KINDS] {
     }
     if found.len() >= MIN_SCRIPT_CHARS {
         for glyph in found {
-            counts[glyph.kind.index()] += 1;
+            counts[glyph.vote.index()] += 1;
         }
     }
     let neutral = Kind::Neutral.index();

@@ -20,6 +20,10 @@ const RULE_REACH: f32 = 3.0;
 const COMPACT_GAP_PERCENT: f32 = 25.0;
 const COMPACT_SIDE_PERCENT: f32 = 150.0;
 const NEIGHBOUR_REACH_PERCENT: f32 = 700.0;
+const MAX_LINE_PERCENT: f32 = 250.0;
+const TALL_PERCENT: f32 = 150.0;
+const MIN_WORD_LETTERS: u32 = 2;
+const MAX_SIZE_RATIO: f32 = 3.0;
 const MAX_CUT_DEPTH: u32 = 32;
 const RULE_SLACK: f32 = 0.25;
 const GUTTER_PERCENT: f32 = 50.0;
@@ -202,6 +206,7 @@ fn group(
     typical: f32,
     gap_percent: f32,
     glyph_size: Option<f32>,
+    art_size: Option<f32>,
 ) -> Vec<Fragment> {
     let gap = typical * gap_percent / 100.0;
     let bucket = (typical * 2.0).max(8.0);
@@ -234,7 +239,20 @@ fn group(
                 );
                 let compact =
                     glyph_size.is_some_and(|em| is_compact(&fragment.frame_box, &item, em));
-                if (ratio >= MIN_OVERLAP || compact) && !blocked {
+                let stacked = art_size.is_some_and(|em| {
+                    let small_letters = if fragment.frame_box.height() >= item.height() {
+                        mass.letters
+                    } else {
+                        fragment.mass.letters
+                    };
+                    let larger = fragment.frame_box.height().max(item.height());
+                    fragment.frame_box.union(&item).height() > em * MAX_LINE_PERCENT / 100.0
+                        || (larger > em * TALL_PERCENT / 100.0
+                            && smaller >= em * MIN_LINE_HEIGHT_PERCENT / 100.0
+                            && larger > smaller * MAX_SIZE_RATIO
+                            && small_letters >= MIN_WORD_LETTERS)
+                });
+                if ((ratio >= MIN_OVERLAP && !stacked) || compact) && !blocked {
                     matches.push((id, ratio));
                 }
             }
@@ -577,7 +595,7 @@ pub(crate) fn build_lines(
     let items = frame_boxes(text, frame);
     let piece = median(text.iter().map(Component::height)).max(scale.pixels(8)) as f32;
     let index = RuleIndex::new(rules);
-    let pieces: Vec<(FloatBox, Mass)> = group(&items, &index, piece, PIECE_GAP_PERCENT, None)
+    let pieces: Vec<(FloatBox, Mass)> = group(&items, &index, piece, PIECE_GAP_PERCENT, None, None)
         .into_iter()
         .map(|f| (f.frame_box, f.mass))
         .collect();
@@ -590,23 +608,37 @@ pub(crate) fn build_lines(
         )
         .max(scale.pixels(8)) as f32
     };
+    let floor = scale.pixels(8) as f32;
+    let measured = |em: f32| (em > floor).then_some(em);
     let first_em = em_of(&pieces);
-    let phrases: Vec<(FloatBox, Mass)> =
-        group(&pieces, &index, first_em, MERGE_GAP_PERCENT, Some(first_em))
-            .into_iter()
-            .map(|f| (f.frame_box, f.mass))
-            .collect();
+    let phrases: Vec<(FloatBox, Mass)> = group(
+        &pieces,
+        &index,
+        first_em,
+        MERGE_GAP_PERCENT,
+        Some(first_em),
+        measured(first_em),
+    )
+    .into_iter()
+    .map(|f| (f.frame_box, f.mass))
+    .collect();
     let typical = em_of(&phrases);
-    let fragments: Vec<Fragment> =
-        group(&pieces, &index, typical, MERGE_GAP_PERCENT, Some(typical))
-            .into_iter()
-            .filter(|f| {
-                let (width, height) = (f.frame_box.x1 - f.frame_box.x0, f.frame_box.height());
-                f.mass.pixels >= min_pixels.max(3)
-                    && (height >= typical * MIN_LINE_HEIGHT_PERCENT / 100.0
-                        || width >= typical * MIN_WIDE_LINE_PERCENT / 100.0)
-            })
-            .collect();
+    let fragments: Vec<Fragment> = group(
+        &pieces,
+        &index,
+        typical,
+        MERGE_GAP_PERCENT,
+        Some(typical),
+        measured(typical),
+    )
+    .into_iter()
+    .filter(|f| {
+        let (width, height) = (f.frame_box.x1 - f.frame_box.x0, f.frame_box.height());
+        f.mass.pixels >= min_pixels.max(3)
+            && (height >= typical * MIN_LINE_HEIGHT_PERCENT / 100.0
+                || width >= typical * MIN_WIDE_LINE_PERCENT / 100.0)
+    })
+    .collect();
     let drawing_boxes: Vec<FloatBox> = frame_boxes(drawing, frame)
         .into_iter()
         .map(|(b, _)| b)

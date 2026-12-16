@@ -377,3 +377,30 @@ fn a_row_of_small_solid_pieces_is_not_a_line() {
         .collect();
     assert!(build(&specks, &[]).is_empty());
 }
+
+fn speck(x: u32, y: u32) -> Component {
+    Component {
+        x0: x,
+        y0: y,
+        x1: x + 5,
+        y1: y + 8,
+        pixels: 14,
+        edges: 34,
+    }
+}
+
+#[test]
+fn a_strip_of_specks_beside_text_is_not_a_line() {
+    let mut parts = Vec::new();
+    for row in 0..5 {
+        parts.extend(word(240, 400 + row * 70, 12));
+    }
+    for step in 0..40 {
+        for offset in 0..3 {
+            parts.push(speck(50 + offset * 4, 380 + step * 9));
+        }
+    }
+    let lines = build(&parts, &[]);
+    assert_eq!(lines.len(), 5);
+    assert!(lines.iter().all(|line| line.bounds.x0 >= 240.0));
+}

@@ -455,6 +455,45 @@ fn a_dithered_photo_on_a_text_page_costs_no_text_line() {
     }
 }
 
+fn paper_on_a_white_desk(width: usize, height: usize, margin: usize, seed: u64) -> GrayImage {
+    let mut rng = SplitMix64::new(seed);
+    let mut image = GrayImage::filled(width, height, 255);
+    for y in margin..height {
+        for x in margin..width {
+            let noise = (rng.below(25) + rng.below(25)) as i32 - 24;
+            image.set(x, y, (205 + noise / 2) as u8);
+        }
+    }
+    for row in 0..12 {
+        for glyph in 0..30 {
+            let (left, top) = (300 + glyph * 46, 400 + row * 70);
+            for y in top..top + 44 {
+                for x in left..left + 40 {
+                    let ring = x < left + 6 || x >= left + 34 || y < top + 6 || y >= top + 38;
+                    let bar = (left + 17..left + 23).contains(&x);
+                    if ring || bar {
+                        image.set(x, y, 40);
+                    }
+                }
+            }
+        }
+    }
+    image
+}
+
+#[test]
+fn the_ragged_edge_of_a_photographed_page_adds_no_line() {
+    let image = paper_on_a_white_desk(2480, 1800, 60, 11);
+    let layout = analyze(spec_of(&image, 300), rows_of(&image)).unwrap();
+    let outside: Vec<&Line> = layout
+        .lines
+        .iter()
+        .filter(|line| line.bounds.x0 < 250.0 || line.bounds.y0 < 380.0)
+        .collect();
+    assert!(outside.is_empty(), "{} lines on the edge", outside.len());
+    assert_eq!(layout.lines.len(), 12);
+}
+
 #[test]
 fn a_page_one_pixel_wide_is_handled() {
     let image = GrayImage::filled(1, 500, 0);

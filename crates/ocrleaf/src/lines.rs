@@ -30,6 +30,8 @@ const GUTTER_PERCENT: f32 = 50.0;
 const MIN_LINE_PIXELS: u32 = 12;
 const MIN_LINE_HEIGHT_PERCENT: f32 = 40.0;
 const MIN_WIDE_LINE_PERCENT: f32 = 300.0;
+const MIN_MEAN_PIECE_PERMILLE: f32 = 20.0;
+const RAGGED_PERCENT: u64 = 190;
 
 /// One text line: its box in the deskewed frame, and the box that holds it in input pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,6 +45,7 @@ pub(crate) struct Line {
 #[derive(Clone, Copy, Debug, Default)]
 struct Mass {
     pixels: u32,
+    edges: u32,
     letters: u32,
     bars: u32,
     marks: u32,
@@ -52,6 +55,7 @@ impl Mass {
     fn of(component: &Component) -> Self {
         let mut mass = Self {
             pixels: component.pixels,
+            edges: component.edges,
             ..Self::default()
         };
         match component.ink() {
@@ -68,6 +72,7 @@ impl Mass {
 
     fn add(&mut self, other: &Self) {
         self.pixels += other.pixels;
+        self.edges += other.edges;
         self.letters += other.letters;
         self.bars += other.bars;
         self.marks += other.marks;
@@ -634,7 +639,11 @@ pub(crate) fn build_lines(
     .into_iter()
     .filter(|f| {
         let (width, height) = (f.frame_box.x1 - f.frame_box.x0, f.frame_box.height());
+        let pieces = (f.mass.letters + f.mass.bars + f.mass.marks).max(1);
+        let mean_piece = f.mass.pixels as f32 / pieces as f32;
         f.mass.pixels >= min_pixels.max(3)
+            && !(mean_piece * 1000.0 < typical * typical * MIN_MEAN_PIECE_PERMILLE
+                && u64::from(f.mass.edges) * 100 >= RAGGED_PERCENT * u64::from(f.mass.pixels))
             && (height >= typical * MIN_LINE_HEIGHT_PERCENT / 100.0
                 || width >= typical * MIN_WIDE_LINE_PERCENT / 100.0)
     })

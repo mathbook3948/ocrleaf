@@ -22,6 +22,8 @@ A page is read in stages that each hold less than the whole page in memory and d
 - Components whose pixels meet only at corners, as in halftone, are dropped, and long thin wires that are not rules, such as roads and contours, are never grouped or counted as rules and are kept as drawing.
 - A group that holds a letter is text, and a group without one is text when its strokes outnumber its marks, it is as tall as a line, and the marks and drawing within seven line heights of it do not outnumber the letter groups there by more than one.
 - A lone stroke or glyph without a hole is read wherever no drawing crowds it, so a Chinese character, a Hangul syllable, or a word of l and i reads as it does on a plain page.
+- Three or more lone solid strokes that share one edge and one width or height, such as the bars of a chart or the pieces of an axis between them, are never lines, however tall they are.
+- After a page is read, a line of few glyphs that match their templates poorly, or of a single glyph, is texture when the lines within seven line heights are mostly such lines whose heights vary a good deal, and it is dropped whatever the confidence threshold is.
 - Skew is voted by letters alone when the page has enough of them.
 - Rules are found inside line art in the deskewed frame by counting ink along rows and columns without the ink of the text inside, and each candidate is traced on the packed page for its true extent.
 - Skew is the projection profile method: the bottom centers of glyph-sized components are projected for each candidate angle, and the sharpest profile wins, searched within 45 degrees.

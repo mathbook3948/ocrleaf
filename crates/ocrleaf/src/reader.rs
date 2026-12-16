@@ -35,6 +35,8 @@ use crate::shapes::FloatBox;
 use crate::template_file::TemplateError;
 use crate::text;
 use crate::text::Text;
+use crate::texture;
+use crate::texture::LineRead;
 use crate::trig::Frame;
 
 const EMBEDDED: &[u8] = include_bytes!("../data/bigram.bin");
@@ -102,7 +104,7 @@ impl Default for ReadOptions {
 
 /// An upper bound on the bytes one text component costs through the component, skew, line, and
 /// orientation stages together.
-pub(crate) const COMPONENT_BYTES: usize = 352;
+pub(crate) const COMPONENT_BYTES: usize = 384;
 /// An upper bound on the bytes of the component sweep for each column of the page.
 pub(crate) const SWEEP_COLUMN_BYTES: usize = 96;
 /// An upper bound on the bytes one primitive costs while its window is decoded.
@@ -733,6 +735,25 @@ fn longest_lines(lines: &[Line]) -> impl Iterator<Item = &Line> {
     longest.into_iter().flatten()
 }
 
+fn line_read(line: &Line, words: &[(decode::Word, u16)]) -> Option<LineRead> {
+    let glyphs: u32 = words.iter().map(|(word, _)| word.chars).sum();
+    if glyphs == 0 {
+        return None;
+    }
+    let total: u64 = words
+        .iter()
+        .map(|(word, permille)| u64::from(word.chars) * u64::from(*permille))
+        .sum();
+    let frame_box = line.frame_box;
+    Some(LineRead {
+        x: (frame_box.x0 + frame_box.x1) / 2.0,
+        y: (frame_box.y0 + frame_box.y1) / 2.0,
+        height: frame_box.y1 - frame_box.y0,
+        glyphs,
+        permille: (total / u64::from(glyphs)) as u32,
+    })
+}
+
 fn permille_of(weights: &Weights, word: &decode::Word) -> u16 {
     let reject = GLYPH_REJECT;
     let mean = word.distance_sum / u64::from(word.chars.max(1));
@@ -824,6 +845,7 @@ pub(crate) fn read_bits_with(
     let kept = layout.lines.len() * size_of::<Line>()
         + found.len() * size_of::<rules::Rule>()
         + layout.lines.len() * size_of::<text::Line>()
+        + layout.lines.len() * (size_of::<LineRead>() + size_of::<usize>())
         + found.len() * size_of::<text::Rule>();
     governor.charge(kept)?;
     let upright = Frame::new(layout.skew.milli_degrees);
@@ -831,9 +853,14 @@ pub(crate) fn read_bits_with(
     let mut lines: Vec<text::Line> = Vec::with_capacity(layout.lines.len());
     let mut options = options;
     let mut shown = Tally::default();
+    let mut reads: Vec<LineRead> = Vec::with_capacity(layout.lines.len());
+    let mut owners: Vec<usize> = Vec::with_capacity(layout.lines.len());
     for line in &layout.lines {
         let (words, held) = engine.read_line_words(governor, &mut budget, sheet, line, options)?;
         governor.spend()?;
+        if let Some(read) = line_read(line, &words) {
+            reads.push(read);
+        }
         for (word, permille) in &words {
             shown.add(&word.text, u32::from(*permille));
         }
@@ -861,6 +888,7 @@ pub(crate) fn read_bits_with(
             governor.release(held);
             continue;
         }
+        owners.push(reads.len() - 1);
         let joined = words.iter().map(|word| word.text.len() + 1).sum::<usize>();
         let planned =
             joined.saturating_add(words.len() * (size_of::<&str>() + size_of::<text::Word>()));
@@ -880,6 +908,16 @@ pub(crate) fn read_bits_with(
         }
         lines.push(built);
     }
+    let textures = texture::texture_lines(&reads);
+    let mut owners = owners.into_iter();
+    lines.retain(|line| {
+        let owner = owners.next().unwrap_or_default();
+        let keep = !textures.get(owner).copied().unwrap_or(false);
+        if !keep {
+            governor.release(line_bytes(line));
+        }
+        keep
+    });
     let rules = found
         .iter()
         .map(|rule| rule_in_input(rule, upright, scale))

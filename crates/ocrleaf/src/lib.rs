@@ -76,6 +76,7 @@ mod template_file;
 #[cfg(test)]
 mod testkit;
 mod text;
+mod texture;
 mod trig;
 mod work;
 

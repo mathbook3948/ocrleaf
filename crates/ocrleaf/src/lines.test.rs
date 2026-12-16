@@ -315,6 +315,75 @@ fn a_lone_bar_is_a_line() {
     assert_eq!(build(&[bar(100, 100)], &[]).len(), 1);
 }
 
+fn solid(x0: u32, y0: u32, x1: u32, y1: u32) -> Component {
+    Component {
+        pixels: (x1 - x0) * (y1 - y0),
+        edges: 2 * (x1 - x0 + y1 - y0),
+        ..component(x0, y0, x1, y1)
+    }
+}
+
+#[test]
+fn bars_on_a_common_baseline_are_not_lines_and_two_are() {
+    let baseline = 500;
+    let heights = [40, 62, 33, 71];
+    let bars: Vec<Component> = heights
+        .iter()
+        .enumerate()
+        .map(|(at, height)| {
+            let left = 300 + 220 * at as u32;
+            solid(left, baseline - height, left + 7, baseline)
+        })
+        .collect();
+    let mut parts = word(300, 800, 8);
+    parts.extend(bars.iter().copied());
+    assert_eq!(build(&parts, &[]).len(), 1);
+    let mut pair = word(300, 800, 8);
+    pair.extend(bars[..2].iter().copied());
+    assert_eq!(build(&pair, &[]).len(), 3);
+}
+
+#[test]
+fn bars_from_a_common_left_edge_are_not_lines() {
+    let bars: Vec<Component> = [120, 260, 90, 190]
+        .iter()
+        .enumerate()
+        .map(|(at, length)| {
+            let top = 300 + 90 * at as u32;
+            solid(400, top, 400 + length, top + 30)
+        })
+        .collect();
+    let mut parts = word(300, 800, 8);
+    parts.extend(bars.iter().copied());
+    assert_eq!(build(&parts, &[]).len(), 1);
+}
+
+#[test]
+fn pieces_of_one_axis_stacked_between_bars_are_not_lines() {
+    let pieces: Vec<Component> = [(100, 140), (190, 215), (260, 310), (360, 380)]
+        .iter()
+        .map(|&(top, bottom)| solid(400, top, 403, bottom))
+        .collect();
+    let mut parts = word(300, 800, 8);
+    parts.extend(pieces.iter().copied());
+    assert_eq!(build(&parts, &[]).len(), 1);
+    let mut two = word(300, 800, 8);
+    two.extend(pieces[..2].iter().copied());
+    assert_eq!(build(&two, &[]).len(), 3);
+}
+
+#[test]
+fn solid_strokes_of_unlike_widths_and_baselines_stay_lines() {
+    let strokes = [
+        solid(300, 460, 307, 500),
+        solid(560, 440, 580, 485),
+        solid(900, 470, 903, 520),
+    ];
+    let mut parts = word(300, 800, 8);
+    parts.extend(strokes);
+    assert_eq!(build(&parts, &[]).len(), 4);
+}
+
 #[test]
 fn a_bar_among_wires_and_no_letters_is_not_a_line() {
     let wires: Vec<Component> = (0..4).map(|k| wire(140 + 40 * k, 100)).collect();

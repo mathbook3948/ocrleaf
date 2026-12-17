@@ -9,39 +9,104 @@ English | [한국어](https://github.com/mathbook3948/ocrleaf/blob/main/README.k
 
 An OCR engine in pure Rust for printed documents, with no trained model.
 
-ocrleaf reads the text of page images, such as office documents exported to PDF and their scans, and gives back the lines in reading order with a box and a confidence for every word. It is built for Korean, Chinese, Japanese, and English first. Characters are recognized by comparing them with templates made from open fonts, so there is no neural network to download or run. The crate has no dependencies, and it reads a page within 20 MiB of memory. [pdfleaf](https://crates.io/crates/pdfleaf) uses it to read scanned PDF pages.
-
-Part of a published paper, rendered at 300 dpi, and the text ocrleaf reads from that picture, unedited:
-
-<img src="https://raw.githubusercontent.com/mathbook3948/ocrleaf/main/.github/assets/tidyverse-summary.png" alt="Three paragraphs from the Summary of the paper Welcome to the Tidyverse, set in a serif font" width="720">
-
-```text
-At a high level, the tidyverse is a language for solving data science challenges with R code. lts
-primary goal is to facilitate a conversation between a human and a computer about data. Less
-abstractly, the tidyverse is a collection of R packages that share a high-level design philosophy
-and low-level grammar and data structures, so that learning one package makes it easier to
-learn the next.
-The tidyverse encompasses the repeated tasks at the heart of every data science project:
-data import, tidying, manipulation, visualisation, and programming. We expect that almost
-every project will use multiple domain-specific packages outside of the tidyverse: our goal
-is to provide tooling for the most common challenges; not to solve every possible problem.
-Notably, the tidyverse doesn’t include tools for statistical modelling or communication. These
-toolkits are critical for data science, but are so large that they merit separate treatment. The
-tidyverse package allows users to install all tidyverse packages with a single command.
-There are a number of projects that are similar in scope to the tidyverse. The closest is perhaps
-Bioconductor (Gentleman et al., 2004; Huber et al., 2015), which provides an ecosystem of
-packages that support the analysis of high-throughput genomic data. The tidyverse has similar
-goals to R itself, but any comparison to the R Project (R Core Team, 2019) is fundamentally
-challenging as the tidyverse is written in R, and relies on R for its infrastructure; there is no
-tidyverse without Rl That said, the biggest difference is in priorities: base R is highly focussed
-on stability, whereas the tidyverse will make breaking changes in the search for better interfaces.
-Another closely related project is data.table (Dowle & Srinivasan, 2019), which provides tools
-roughly equivalent to the combination of dplyr, tidyr, tibble, and readr. data.table prioritises
-```
-
-The paper is "Welcome to the Tidyverse" by Wickham et al., Journal of Open Source Software, 2019 ([doi:10.21105/joss.01686](https://doi.org/10.21105/joss.01686)), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The file and the script that remakes this example are in [.github/assets](https://github.com/mathbook3948/ocrleaf/tree/main/.github/assets).
+ocrleaf reads the text of page images, such as office documents exported to PDF and their scans, and gives back the lines in reading order with a box and a confidence for every word. It is built for Korean, Chinese, Japanese, and English first. Characters are recognized by comparing them with templates made from open fonts, so there is no neural network to download or run. The crate has no dependencies, and it reads a page within 20 MiB of memory.
 
 ocrleaf is young, and its accuracy and API will still change before 1.0.
+
+## Examples
+
+Each picture below and the text ocrleaf reads from it, unedited, mistakes included.
+
+### A Korean document
+
+The first articles of the Constitution of the Republic of Korea, typeset in Nanum Myeongjo and rendered at 300 dpi. Nanum Myeongjo is not one of the fonts ocrleaf's templates are made from.
+
+<img src="https://raw.githubusercontent.com/mathbook3948/ocrleaf/main/.github/assets/korean.png" alt="Chapter 1, Articles 1 to 6, of the Constitution of the Republic of Korea in a Korean serif font" width="560">
+
+```text
+대한민국헌법
+제 1장 총강
+제1조
+대한민국은 민주 화국이다.
+대한민국의 주권은 국민에게 있고, 모든 권력은 국민으로부터 나온다.
+제2조
+대한민국의 국민이 되는 요건은 법률로 정한다.
+국가는 법률이 정하는 바에의하여 재외국민을 보호할 의 를 친다.
+제3조
+대한민국의 영토는 한반도와 그 부속도서로 한다.
+제4조
+대한민국은 동일을 지향하며, 자유민주적 기본질서에 입각한 평화적 동일정책을 수립하고 이를 추
+진한다.
+제5조
+대한민국은 국제평화의 유지에 노력하고 침략적 전쟁을 부인한다.
+국군은 국가의 안전보장과 국토방위의 신성한 의 를 수행함을 사명으로 하며, 그 정지적 중립
+정은 준수된다.
+제6조
+헌법에 의하여 체결 · 공포된 조약과 일반적으로 승인된 국제법규는 국내법과 같은 효력을 가
+친다.
+외국인은 국제법과 조약이 정하는 바에 의하여 그 지위가 보장된다.
+```
+
+Most lines come out right, but some syllables are misread or lost: 공화국 loses 공, 통일 reads as 동일, 의무 loses 무, 진다 reads as 친다, and 정치 reads as 정지. The circled paragraph numbers ① and ② are dropped.
+
+### A table
+
+A table from a published paper, rendered at 300 dpi.
+
+<img src="https://raw.githubusercontent.com/mathbook3948/ocrleaf/main/.github/assets/table.png" alt="A table with two columns, CSV file name and Description, between horizontal rules" width="600">
+
+```text
+BCA/VT returns CSV files containing the CUB indices output (Table 1).
+Table 1: Explanation of the CSV output files from BCAWT. (Abbreviations)
+CSV file name
+Description
+A「CG
+contains ; gene id, GC, GCI, GC2, GC3,
+GC12, AT, AT3 A3, T3, C3, G3, GR /Y,
+AROMO and, Gene Length
+CA RSCU
+contains ; each RSCU result for each
+codon in each genes
+CA RSCUcodons
+contains ; correspondence analysis first 4
+axis for each codon
+CARSCUgenes
+contains ; correspondence analysis first 4
+axis for each gene
+CAl
+contains ; gene id and CAl index
+ENc
+contains ; gene id and ENc index.
+P2-index
+contains ; gene id and P2 index
+optimal codons
+contains; putative optimal codons
+detected
+```
+
+ocrleaf reads a table one cell to a line, from left to right and top to bottom, and does not rebuild its grid. The rules of the table come back separately in `Text::rules`, and every word has its box, so a caller can put the cells back in place. Here a few letters are misread, such as BCAWT as `BCA/VT`, CAI as `CAl`, and GRAVY as `GR /Y`, and the underscores in names like `CA_RSCU` are lost.
+
+### A skewed scan
+
+Two paragraphs of a published paper rendered at 200 dpi, then turned 2.5 degrees, blurred, and given noise, the way a page fed crooked through a scanner looks.
+
+<img src="https://raw.githubusercontent.com/mathbook3948/ocrleaf/main/.github/assets/scan.png" alt="Two paragraphs of English text, tilted slightly and grainy like a scan" width="720">
+
+```text
+At a high level, the tidyverse is a language for solving data science challenges with R code lts
+primary goal is to facilitate a conversation between a human and a computer about da■ Less
+abstractly, the tidyverse is a collection of R packages that share a high-level design philosophy
+and low-level grammar and data structures, so that leaming one package makes it easier to
+leam the next
+The tidyverse encompasses the repeated tasks at the heart of every data science project:
+data import, tidying, manipulation visualisation, and programming. We expect that almost
+every project will use multiple domain-specific packages outside of the tidyverse: our goal
+is to provide toolin for the most common challen es; not to solve evew oossible problem
+```
+
+ocrleaf measures the tilt as 2.5 degrees and reads each line straight across, but the blur and noise cost letters and periods: `lts` for Its, `leaming` for learning, `toolin` and `challen es` with a lost g, `evew oossible` for every possible, and a `■` for the end of data.
+
+The Korean text is a public work, free to use under Article 7 of the Korean Copyright Act, taken from [legalize-kr](https://github.com/legalize-kr/legalize-kr). The table is from "BCAWT: Automated tool for codon usage bias analysis for molecular evolution" by Anwar, Journal of Open Source Software, 2019 ([doi:10.21105/joss.01500](https://doi.org/10.21105/joss.01500)), and the paragraphs are from "Welcome to the Tidyverse" by Wickham et al., Journal of Open Source Software, 2019 ([doi:10.21105/joss.01686](https://doi.org/10.21105/joss.01686)), both under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files and the script that remakes these examples are in [.github/assets](https://github.com/mathbook3948/ocrleaf/tree/main/.github/assets).
 
 ## Install
 

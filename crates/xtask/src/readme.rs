@@ -5,8 +5,11 @@ use std::path::Path;
 const ROOT_README: &str = "README.md";
 const CRATE_README: &str = "crates/ocrleaf/README.md";
 const KOREAN_README: &str = "README.ko.md";
-const EXAMPLE_IMAGE: &str = ".github/assets/tidyverse-summary.png";
-const EXAMPLE_DPI: u32 = 300;
+const EXAMPLES: [(&str, u32); 3] = [
+    (".github/assets/korean.png", 300),
+    (".github/assets/table.png", 300),
+    (".github/assets/scan.png", 200),
+];
 
 pub fn copy_problems(root: &[u8], copy: &[u8], copy_is_symlink: bool) -> Vec<String> {
     if copy_is_symlink {
@@ -51,25 +54,24 @@ pub fn translation_problems(root: &str, korean: Option<&str>) -> Vec<String> {
     problems
 }
 
-/// The example block of a README must hold the text that ocrleaf reads from
-/// the example image now, so the example is never edited by hand and never
-/// goes stale.
-pub fn example_problems(readme_name: &str, readme: &str, text: &str) -> Vec<String> {
+/// A README must hold, in a text block, the text that ocrleaf reads from each
+/// example image now, so no example is edited by hand or goes stale.
+pub fn example_problems(readme_name: &str, readme: &str, image: &str, text: &str) -> Vec<String> {
     let block = format!("```text\n{}\n```", text.trim_end());
     if readme.contains(&block) {
         return Vec::new();
     }
     vec![format!(
-        "{readme_name} does not hold the current text of {EXAMPLE_IMAGE}, run python3 .github/assets/showcase.py and paste what it prints into the example block"
+        "{readme_name} does not hold the current text of {image}, run python3 .github/assets/showcase.py and paste what it prints into the example block"
     )]
 }
 
-fn example_text(workspace_root: &Path) -> Result<String, Box<dyn Error>> {
-    let image = corpus::read_png(&workspace_root.join(EXAMPLE_IMAGE))?;
+fn example_text(workspace_root: &Path, path: &str, dpi: u32) -> Result<String, Box<dyn Error>> {
+    let image = corpus::read_png(&workspace_root.join(path))?;
     let text = ocrleaf::read_gray(
         image.width,
         image.height,
-        Some(EXAMPLE_DPI),
+        Some(dpi),
         &image.pixels,
         &ocrleaf::Options::default(),
     )?;
@@ -88,10 +90,12 @@ pub fn check(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
         Err(error) => return Err(error.into()),
     };
     problems.extend(translation_problems(&root, korean.as_deref()));
-    let text = example_text(workspace_root)?;
-    problems.extend(example_problems(ROOT_README, &root, &text));
-    if let Some(korean) = &korean {
-        problems.extend(example_problems(KOREAN_README, korean, &text));
+    for (image, dpi) in EXAMPLES {
+        let text = example_text(workspace_root, image, dpi)?;
+        problems.extend(example_problems(ROOT_README, &root, image, &text));
+        if let Some(korean) = &korean {
+            problems.extend(example_problems(KOREAN_README, korean, image, &text));
+        }
     }
     Ok(problems)
 }

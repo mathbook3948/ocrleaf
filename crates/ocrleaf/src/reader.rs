@@ -308,7 +308,9 @@ impl<'a> Engine<'a> {
                 recognition: self
                     .recognizer
                     .recognize(bits, frame, edge.region())
-                    .filter(|recognition| !rich || covers_ends(segmented, &edge, recognition.ink)),
+                    .filter(|recognition| {
+                        edge.to - edge.from == 1 || covers_ends(segmented, &edge, recognition.ink)
+                    }),
                 ranked: empty_ranked(),
             })
             .collect();

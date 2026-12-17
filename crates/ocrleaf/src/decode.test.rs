@@ -1072,3 +1072,30 @@ fn an_oversize_mark_at_the_start_of_a_line_keeps_its_word_spaces() {
         .collect();
     assert_eq!(found, expected);
 }
+
+fn placed_at(y0: i32, y1: i32) -> Placed {
+    Placed {
+        class: 0,
+        kind: Kind::Latin,
+        grid: false,
+        x0: 0,
+        x1: 1,
+        y0,
+        y1,
+    }
+}
+
+#[test]
+fn ascenders_and_descenders_beside_x_height_letters_keep_the_band_of_the_line() {
+    let mut found: Vec<Placed> = (0..10).map(|_| placed_at(14, 34)).collect();
+    found.push(placed_at(14, 44));
+    found.push(placed_at(4, 34));
+    assert_eq!(text_height(&found, 40), 40);
+}
+
+#[test]
+fn a_mark_that_reaches_past_the_text_above_and_below_is_left_out_of_the_band() {
+    let mut found = vec![placed_at(0, 63)];
+    found.extend((0..8).map(|_| placed_at(12, 53)));
+    assert_eq!(text_height(&found, 63), 41);
+}

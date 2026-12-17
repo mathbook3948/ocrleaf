@@ -1109,3 +1109,31 @@ fn a_mark_that_reaches_past_the_text_above_and_below_is_left_out_of_the_band() {
     found.extend((0..8).map(|_| placed_at(12, 53)));
     assert_eq!(text_height(&found, 63), 41);
 }
+
+fn letters_a_column_apart(wide_class: u32) -> Vec<usize> {
+    let mut joined = scored(0, 2, 0, 22, &[(wide_class, GOOD)]);
+    joined.edge.gap_squared = 4;
+    let items = vec![
+        scored(0, 1, 0, 10, &[(8, GOOD + 50)]),
+        scored(1, 2, 12, 22, &[(8, GOOD + 50)]),
+        joined,
+    ];
+    let reading = beam(&weights(), &kinded(Spacing::default()), &items, 2);
+    reading
+        .chars
+        .iter()
+        .map(|&(_, edge)| (edge.to - edge.from) as usize)
+        .collect()
+}
+
+#[test]
+fn two_letters_a_column_apart_are_never_one_ascii_letter() {
+    assert_eq!(letters_a_column_apart(8), vec![1, 1]);
+    assert_eq!(letters_a_column_apart(9), vec![1, 1]);
+}
+
+#[test]
+fn pieces_a_column_apart_still_make_one_character_of_another_script() {
+    assert_eq!(letters_a_column_apart(0), vec![2]);
+    assert_eq!(letters_a_column_apart(2), vec![2]);
+}

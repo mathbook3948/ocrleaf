@@ -541,6 +541,7 @@ impl<'a> Recognizer<'a> {
         baselines.push(bottoms[bottoms.len() / 2] * EM_SCALE as i32);
         let mut best: Option<(u64, LineContext)> = None;
         for step in 0..CALIBRATION_EMS {
+            work::add((glyphs.len() * baselines.len()) as u64);
             let percent = i64::from(self.params.em_start_percent)
                 + i64::from(self.params.em_step_percent) * step as i64;
             let em = (typical * EM_SCALE * percent / 100) as i32;

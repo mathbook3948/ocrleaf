@@ -204,6 +204,7 @@ struct Labeler {
     previous: Vec<(i32, i32, u32)>,
     current: Vec<(i32, i32, u32)>,
     tall: Vec<(i32, i32)>,
+    cuts: Vec<usize>,
 }
 
 impl Labeler {
@@ -219,6 +220,7 @@ impl Labeler {
             previous: Vec::with_capacity(row),
             current: Vec::with_capacity(row),
             tall: Vec::with_capacity(LABEL_SEGMENTS),
+            cuts: Vec::with_capacity(LABEL_SEGMENTS),
         }
     }
 
@@ -246,8 +248,8 @@ fn kerned_cuts(
     run: (usize, usize),
     height: i32,
     labeler: &mut Labeler,
-    out: &mut Vec<usize>,
 ) {
+    labeler.cuts.clear();
     let (from, to) = run;
     let rows = (bounds.3 - bounds.1).max(1) as usize;
     let step = rows.div_ceil(LABEL_ROWS);
@@ -334,7 +336,7 @@ fn kerned_cuts(
         }
         let overlap = end - x0;
         if overlap * 100 <= width.min(x1 - x0) * MAX_KERN_PERCENT {
-            out.push(from + ((x0 + end) * step / 2) as usize);
+            labeler.cuts.push(from + ((x0 + end) * step / 2) as usize);
         }
         reach = Some((x1, x1 - x0));
     }
@@ -404,7 +406,6 @@ pub(crate) fn segment(bits: &BitPage, frame: Frame, line: &FloatBox, scale: Scal
     let width = columns.ink.len();
     let mut parts: Vec<Part> = Vec::with_capacity(max_parts(width));
     let mut labeler: Option<Labeler> = None;
-    let mut cuts: Vec<usize> = Vec::with_capacity(LABEL_SEGMENTS);
     let mut at = 0;
     while at < width {
         if columns.ink[at] == 0 {
@@ -423,9 +424,8 @@ pub(crate) fn segment(bits: &BitPage, frame: Frame, line: &FloatBox, scale: Scal
             split_run(&columns.ink, start, at, &limits, &mut parts);
             if at - start > limits.narrow {
                 let labeler = labeler.get_or_insert_with(Labeler::new);
-                cuts.clear();
-                kerned_cuts(bits, frame, bounds, (start, at), height, labeler, &mut cuts);
-                for &cut in &cuts {
+                kerned_cuts(bits, frame, bounds, (start, at), height, labeler);
+                for &cut in &labeler.cuts {
                     split_part(&mut parts, first, cut, limits.min_part);
                 }
             }

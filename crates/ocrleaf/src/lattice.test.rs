@@ -258,6 +258,32 @@ fn pieces_that_share_more_columns_than_a_kerned_pair_stay_one_run() {
 }
 
 #[test]
-fn the_charge_of_a_line_covers_the_labeling_of_its_runs() {
+fn labeling_the_widest_run_of_specks_keeps_every_work_area_within_its_charge() {
+    let width = LABEL_WIDTH;
+    let rows = LABEL_ROWS;
+    let page = bits_from(width, rows, |x, y| (x + y) % 2 == 0);
+    let mut labeler = Labeler::new();
+    let capacities = |labeler: &Labeler| {
+        [
+            labeler.parent.capacity(),
+            labeler.boxes.capacity(),
+            labeler.previous.capacity(),
+            labeler.current.capacity(),
+            labeler.tall.capacity(),
+            labeler.cuts.capacity(),
+        ]
+    };
+    let before = capacities(&labeler);
+    let bounds = (0, 0, width as i32, rows as i32);
+    kerned_cuts(
+        &page,
+        Frame::new(0),
+        bounds,
+        (0, width),
+        rows as i32,
+        &mut labeler,
+    );
+    assert_eq!(capacities(&labeler), before);
+    assert!(!labeler.parent.is_empty());
     assert!(segment_bytes(0) >= Labeler::BYTES);
 }

@@ -1,0 +1,490 @@
+use crate::decode::Reading;
+use crate::decode::Scored;
+use crate::decode::kind_at;
+use crate::grid;
+use crate::grid::Ink;
+use crate::lattice::Edge;
+use crate::script::KINDS;
+use crate::script::Kind;
+
+const MIN_GLYPHS_FOR_BAND: usize = 4;
+const OVERSIZE_PERCENT: i32 = 125;
+const MIN_WORD_GAP_PERCENT: i32 = 18;
+const MAX_WORD_GAP_PERCENT: i32 = 90;
+const MIN_LETTER_GAP_PERCENT: i32 = 9;
+const LETTER_GAP_PERCENTILE: usize = 65;
+const FALLBACK_GAP_PERCENT: i32 = 28;
+const MIN_GAPS_FOR_CLUSTERS: usize = 4;
+const MIN_PITCHES: usize = 5;
+const PITCH_PERCENTILE: usize = 30;
+const WIDE_GAP_PERCENT: i32 = 85;
+const MIN_SCRIPT_CHARS: usize = 3;
+const DIGIT_WORD_PERCENT: i32 = 70;
+const DIGIT_BREAK_PERCENT: i32 = 120;
+const DIGIT_PITCH_PERCENTILE: usize = 25;
+const MARK_HEIGHT_PERCENT: i32 = 50;
+
+fn log_scale(gap: i32) -> u64 {
+    let value = (gap.max(0) + 1) as u32;
+    let exponent = value.ilog2();
+    u64::from(exponent) * 16 + u64::from(((value - (1 << exponent)) << 4) >> exponent)
+}
+
+fn otsu(gaps: &mut [i32]) -> Option<(i32, i32, i32)> {
+    gaps.sort_unstable();
+    let scaled: Vec<u64> = gaps.iter().map(|&gap| log_scale(gap)).collect();
+    let total: u64 = scaled.iter().sum();
+    let count = scaled.len() as u64;
+    let mut best: Option<(u128, usize)> = None;
+    let mut below = 0u64;
+    for split in 1..scaled.len() {
+        below += scaled[split - 1];
+        if gaps[split - 1] == gaps[split] {
+            continue;
+        }
+        let (n0, n1) = (split as u64, count - split as u64);
+        let difference =
+            i128::from(below) * i128::from(n1) - i128::from(total - below) * i128::from(n0);
+        let score = (difference * difference) as u128 / (u128::from(n0) * u128::from(n1));
+        if best.is_none_or(|(top, _)| score > top) {
+            best = Some((score, split));
+        }
+    }
+    let (_, split) = best?;
+    let low_mean = gaps[..split].iter().map(|&g| i64::from(g)).sum::<i64>() / split as i64;
+    let high_mean =
+        gaps[split..].iter().map(|&g| i64::from(g)).sum::<i64>() / (gaps.len() - split) as i64;
+    Some((
+        (gaps[split - 1] + gaps[split] + 1) / 2,
+        low_mean as i32,
+        high_mean as i32,
+    ))
+}
+
+/// The gap that separates words from letters when a line has too few gaps to tell them apart.
+pub(crate) fn fallback_gap(height: i32) -> i32 {
+    height * FALLBACK_GAP_PERCENT / 100
+}
+
+/// The last character of a reading, as its class and the columns its box spans.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Tail {
+    pub(crate) class: u32,
+    pub(crate) x0: i32,
+    pub(crate) x1: i32,
+}
+
+/// What the gaps of a line say about its spaces.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Spacing {
+    /// The separation from which a gap is a word gap, or `None` for a line with no spaces.
+    pub(crate) word_gap: Option<i32>,
+    /// The distance between the centers of two neighbouring syllables of one word, or zero when
+    /// the line has too few syllables to tell.
+    pub(crate) pitch: i32,
+    /// The gap from which two ideographic characters are spaced, which only a full-width space
+    /// leaves between them.
+    pub(crate) wide_gap: i32,
+    /// The gap from which two digits are spaced, which is a share of the mean word gap between
+    /// the characters of the line that are not both digits, or zero when the line has none.
+    pub(crate) digit_gap: i32,
+    /// The step from one digit to the next inside a number, or zero when the steps of the line
+    /// show no break of it.
+    pub(crate) digit_pitch: i32,
+    /// The cost in sixteenths of a bit of a character of each kind, from how many characters of
+    /// the first reading of the line are of it.
+    pub(crate) script: [u32; KINDS],
+    /// The word gaps that the line shows between characters that are not both digits, for the
+    /// page to judge a line of digits alone by.
+    pub(crate) words: WordGaps,
+    /// Whether the line has no gap but those between digits, at the pitch of one number, and the
+    /// page had shown no word gap yet to judge them by.
+    pub(crate) undecided: bool,
+}
+
+/// The word gaps of the lines of a page, each as a thousandth of the height of its line, so
+/// that lines of different sizes can be measured against one another.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct WordGaps {
+    sum: i64,
+    count: i64,
+}
+
+impl WordGaps {
+    pub(crate) fn add(&mut self, other: WordGaps) {
+        self.sum += other.sum;
+        self.count += other.count;
+    }
+
+    /// The mean word gap in thousandths of a line height, or zero when none was shown.
+    pub(crate) fn mean(&self) -> i32 {
+        i32::try_from(self.sum / self.count.max(1)).unwrap_or(0)
+    }
+}
+
+impl Spacing {
+    pub(crate) fn new(word_gap: Option<i32>, pitch: i32, height: i32) -> Self {
+        Self {
+            word_gap,
+            pitch,
+            wide_gap: height * WIDE_GAP_PERCENT / 100,
+            digit_gap: 0,
+            digit_pitch: 0,
+            script: [0; KINDS],
+            words: WordGaps::default(),
+            undecided: false,
+        }
+    }
+}
+
+fn standing(glyph: &Placed) -> bool {
+    glyph.kind == Kind::Ideographic || glyph.grid
+}
+
+fn without_evidence(first: &Placed, second: &Placed) -> bool {
+    standing(first) && standing(second)
+}
+
+pub(super) fn both_full_width(kinds: &[Kind], first: u32, second: u32) -> bool {
+    let wide = |class| {
+        matches!(
+            kind_at(kinds, class),
+            Kind::Ideographic | Kind::WideLetter | Kind::WideDigit
+        )
+    };
+    wide(first) && wide(second)
+}
+
+pub(super) fn separation(
+    kinds: &[Kind],
+    pitch: i32,
+    before: Tail,
+    class: u32,
+    x0: i32,
+    x1: i32,
+) -> i32 {
+    if pitch > 0
+        && kind_at(kinds, before.class) == Kind::Hangul
+        && kind_at(kinds, class) == Kind::Hangul
+    {
+        ((x0 + x1) - (before.x0 + before.x1)) / 2 - pitch
+    } else {
+        x0 - before.x1
+    }
+    .max(0)
+}
+
+pub(super) fn is_digit_kind(kind: Kind) -> bool {
+    matches!(kind, Kind::AsciiDigit | Kind::WideDigit)
+}
+
+pub(super) struct Placed {
+    pub(super) class: u32,
+    pub(super) kind: Kind,
+    pub(super) grid: bool,
+    pub(super) x0: i32,
+    pub(super) x1: i32,
+    pub(super) y0: i32,
+    pub(super) y1: i32,
+}
+
+impl Placed {
+    fn ink_height(&self) -> i32 {
+        self.y1 - self.y0
+    }
+
+    fn is_digit(&self) -> bool {
+        is_digit_kind(self.kind)
+    }
+}
+
+fn raw_placed(
+    glyphs: impl Iterator<Item = (u32, Edge)>,
+    kinds: &[Kind],
+    height: i32,
+) -> Vec<Placed> {
+    let mut found: Vec<Placed> = glyphs
+        .map(|(class, edge)| Placed {
+            class,
+            kind: kind_at(kinds, class),
+            grid: false,
+            x0: edge.x0,
+            x1: edge.x1,
+            y0: edge.y0,
+            y1: edge.y1,
+        })
+        .collect();
+    let inks: Vec<Ink> = found
+        .iter()
+        .map(|glyph| Ink {
+            kind: glyph.kind,
+            x0: glyph.x0,
+            x1: glyph.x1,
+        })
+        .collect();
+    for (glyph, settled) in found.iter_mut().zip(grid::settled(&inks, height)) {
+        glyph.grid = settled;
+    }
+    found
+}
+
+pub(super) fn placed(
+    scored: &[Scored],
+    path: &[usize],
+    kinds: &[Kind],
+    height: i32,
+) -> Vec<Placed> {
+    raw_placed(
+        path.iter().map(|&index| {
+            let class = scored[index]
+                .recognition
+                .as_ref()
+                .map_or(0, |recognition| recognition.shortlist[0].class);
+            (class, scored[index].edge)
+        }),
+        kinds,
+        height,
+    )
+}
+
+/// Puts each run of letters and digits of a reading into the forms its geometry shows, which
+/// are the full-width forms when the run stands on the full-width grid and the ASCII forms when
+/// it does not, since the decoder cannot tell a form from its twin by shape. A run is put into
+/// one form whole, and `twin_of` names the class of the other form of a class.
+pub(crate) fn settle_grid(
+    reading: &mut Reading,
+    height: i32,
+    kinds: &[Kind],
+    twin_of: &dyn Fn(u32) -> Option<u32>,
+) {
+    let found = raw_placed(reading.chars.iter().copied(), kinds, height);
+    for ((class, _), glyph) in reading.chars.iter_mut().zip(&found) {
+        let wide = matches!(glyph.kind, Kind::WideLetter | Kind::WideDigit);
+        if grid::is_twin(glyph.kind) && glyph.grid != wide {
+            *class = twin_of(*class).unwrap_or(*class);
+        }
+    }
+}
+
+fn syllable_pitch(found: &[Placed]) -> i32 {
+    let mut pitches: Vec<i32> = found
+        .windows(2)
+        .filter(|pair| pair[0].kind == Kind::Hangul && pair[1].kind == Kind::Hangul)
+        .map(|pair| ((pair[1].x0 + pair[1].x1) - (pair[0].x0 + pair[0].x1)) / 2)
+        .collect();
+    if pitches.len() < MIN_PITCHES {
+        return 0;
+    }
+    pitches.sort_unstable();
+    pitches[pitches.len() * PITCH_PERCENTILE / 100].max(0)
+}
+
+pub(super) fn text_height(found: &[Placed], height: i32) -> i32 {
+    if found.len() < MIN_GLYPHS_FOR_BAND {
+        return height;
+    }
+    let mut heights: Vec<i32> = found.iter().map(Placed::ink_height).collect();
+    heights.sort_unstable();
+    let usual = heights[heights.len() * 3 / 4];
+    let mut tops: Vec<i32> = found.iter().map(|glyph| glyph.y0).collect();
+    tops.sort_unstable();
+    let top = tops[tops.len() / 2];
+    let mut bottoms: Vec<i32> = found.iter().map(|glyph| glyph.y1).collect();
+    bottoms.sort_unstable();
+    let bottom = bottoms[bottoms.len() / 2];
+    let oversize = |glyph: &&Placed| {
+        glyph.ink_height() * 100 > usual * OVERSIZE_PERCENT && glyph.y0 < top && glyph.y1 > bottom
+    };
+    let kept = found.iter().filter(|glyph| !oversize(glyph));
+    let (top, bottom) = kept.fold((i32::MAX, i32::MIN), |(top, bottom), glyph| {
+        (top.min(glyph.y0), bottom.max(glyph.y1))
+    });
+    if top >= bottom {
+        return height;
+    }
+    (bottom - top).min(height)
+}
+
+fn gap_bounds(height: i32) -> (i32, i32) {
+    let floor = (height * MIN_WORD_GAP_PERCENT / 100).max(2);
+    (floor, (height * MAX_WORD_GAP_PERCENT / 100).max(floor))
+}
+
+pub(super) fn letter_gap(gaps: &[i32], pitch: i32, height: i32, floor: i32) -> i32 {
+    let least = height * MIN_LETTER_GAP_PERCENT / 100;
+    let widest = gaps.iter().copied().max().unwrap_or(0);
+    let bound = floor.max(widest / 2);
+    let mut letters: Vec<i32> = gaps.iter().copied().filter(|&gap| gap < bound).collect();
+    letters.sort_unstable();
+    let typical = if pitch > 0 {
+        0
+    } else {
+        letters
+            .get(letters.len() * LETTER_GAP_PERCENTILE / 100)
+            .copied()
+            .unwrap_or(0)
+    };
+    typical.clamp(least, floor).max(1)
+}
+
+fn joined_digits(found: &[Placed]) -> Vec<bool> {
+    let mut joined = vec![false; found.len().saturating_sub(1)];
+    for at in 1..found.len().saturating_sub(1) {
+        let (before, mark, after) = (&found[at - 1], &found[at], &found[at + 1]);
+        if before.is_digit()
+            && after.is_digit()
+            && mark.ink_height() * 200
+                <= MARK_HEIGHT_PERCENT * (before.ink_height() + after.ink_height())
+        {
+            joined[at - 1] = true;
+            joined[at] = true;
+        }
+    }
+    joined
+}
+
+pub(super) fn step_between(before_sum: i32, after_sum: i32) -> i32 {
+    (after_sum - before_sum) / 2
+}
+
+pub(super) fn breaks_pitch(step: i32, pitch: i32) -> bool {
+    step * 100 >= pitch * DIGIT_BREAK_PERCENT
+}
+
+fn digit_pitch(found: &[Placed]) -> i32 {
+    let mut steps: Vec<i32> = found
+        .windows(2)
+        .filter(|pair| pair[0].is_digit() && pair[1].is_digit())
+        .map(|pair| step_between(pair[0].x0 + pair[0].x1, pair[1].x0 + pair[1].x1))
+        .collect();
+    steps.sort_unstable();
+    let pitch = steps
+        .get(steps.len() * DIGIT_PITCH_PERCENTILE / 100)
+        .copied()
+        .unwrap_or(0);
+    let broken = steps.last().is_some_and(|&step| breaks_pitch(step, pitch));
+    if steps.len() >= 2 && broken { pitch } else { 0 }
+}
+
+/// The spacing of a line, from the gaps between the characters of its first reading, with the
+/// word gap `None` when the gaps do not fall into two groups, so that text with no spaces gets
+/// none. A gap between two ideographic characters is no evidence, since only a full-width space
+/// separates them, and neither is a gap beside a mark that joins two digits, such as the comma
+/// of 12,500, whose ink is small beside the room around it. Digits stand on a fixed advance, so
+/// a gap between two of them is judged against the height of their ink and not against the
+/// height of the line. A line whose only gaps lie between digits has no word gap of its own, so
+/// it is judged against the mean word gap of the page, in thousandths of a line height, by the
+/// same share of it that a digit gap of any other line is judged by, and a page that has shown
+/// none leaves the line marked as undecided.
+pub(crate) fn spacing_of(
+    scored: &[Scored],
+    path: &[usize],
+    height: i32,
+    kinds: &[Kind],
+    prior: [u32; KINDS],
+    page_gap: i32,
+) -> Spacing {
+    let found = placed(scored, path, kinds, height);
+    let height = text_height(&found, height);
+    let pitch = syllable_pitch(&found);
+    let joined = joined_digits(&found);
+    let digits = digit_pitch(&found);
+    let evidence: Vec<(i32, bool, bool)> = found
+        .windows(2)
+        .enumerate()
+        .filter(|(at, pair)| !joined[*at] && !without_evidence(&pair[0], &pair[1]))
+        .map(|(_, pair)| {
+            let before = Tail {
+                class: pair[0].class,
+                x0: pair[0].x0,
+                x1: pair[0].x1,
+            };
+            let gap = separation(kinds, pitch, before, pair[1].class, pair[1].x0, pair[1].x1);
+            (gap, pair[0].is_digit(), pair[1].is_digit())
+        })
+        .collect();
+    let mut gaps: Vec<i32> = evidence.iter().map(|&(gap, _, _)| gap).collect();
+    let (floor, ceiling) = gap_bounds(height);
+    let base = letter_gap(&gaps, pitch, height, floor);
+    for gap in &mut gaps {
+        *gap = (*gap).clamp(base, ceiling);
+    }
+    let wide = fallback_gap(height).max(floor);
+    let only_a_digit_pair = evidence.iter().all(|&(_, first, second)| first && second);
+    let two_glyphs =
+        evidence.len() == 1 && evidence.iter().any(|&(_, first, second)| first || second);
+    let digits_only = digits == 0 && (only_a_digit_pair || two_glyphs);
+    let among_digits = digits == 0 && evidence.len() >= 2 && found.iter().all(Placed::is_digit);
+    let judged_by_page = among_digits && page_gap > 0;
+    let page_threshold = (page_gap * height * DIGIT_WORD_PERCENT / 100_000).max(floor);
+    let word_gap = if judged_by_page {
+        Some(page_threshold)
+    } else if digits_only {
+        None
+    } else if gaps.len() < MIN_GAPS_FOR_CLUSTERS {
+        (!gaps.is_empty()).then_some(wide)
+    } else {
+        let all_wide = gaps.iter().all(|&gap| gap >= wide);
+        match otsu(&mut gaps) {
+            Some((threshold, low, high)) if high >= 2 * low + 2 && high >= floor => {
+                Some(threshold.max(floor))
+            }
+            _ => all_wide.then_some(wide),
+        }
+    };
+    let mut spacing = Spacing::new(word_gap, pitch, height);
+    spacing.digit_pitch = digits;
+    spacing.undecided = among_digits && page_gap == 0;
+    if let Some(threshold) = word_gap.filter(|_| !judged_by_page) {
+        let words: Vec<i32> = evidence
+            .iter()
+            .filter(|&&(gap, first, second)| !(first && second) && gap >= threshold)
+            .map(|&(gap, _, _)| gap)
+            .collect();
+        let total: i32 = words.iter().sum();
+        spacing.digit_gap = total * DIGIT_WORD_PERCENT / 100 / (words.len() as i32).max(1);
+        spacing.words = WordGaps {
+            sum: words
+                .iter()
+                .map(|&gap| i64::from(gap.min(ceiling)) * 1000 / i64::from(height.max(1)))
+                .sum(),
+            count: words.len() as i64,
+        };
+    }
+    if judged_by_page {
+        spacing.digit_gap = page_threshold;
+    }
+    spacing.script = script_costs(&found, prior);
+    spacing
+}
+
+fn bits16(value: u32) -> u32 {
+    let exponent = value.ilog2();
+    exponent * 16 + (((value - (1 << exponent)) << 4) >> exponent)
+}
+
+fn script_costs(found: &[Placed], prior: [u32; KINDS]) -> [u32; KINDS] {
+    let held = prior.iter().any(|&count| count > 0);
+    if found.len() < MIN_SCRIPT_CHARS && !held {
+        return [0; KINDS];
+    }
+    let mut counts = [1u32; KINDS];
+    for (count, share) in counts.iter_mut().zip(prior) {
+        *count += share;
+    }
+    if found.len() >= MIN_SCRIPT_CHARS {
+        for glyph in found {
+            counts[glyph.kind.index()] += 1;
+        }
+    }
+    let neutral = Kind::Neutral.index();
+    let total = counts
+        .iter()
+        .enumerate()
+        .filter(|&(kind, _)| kind != neutral)
+        .map(|(_, count)| count)
+        .sum::<u32>();
+    let mut costs = counts.map(|count| bits16(total) - bits16(count.min(total)));
+    costs[neutral] = 0;
+    costs
+}

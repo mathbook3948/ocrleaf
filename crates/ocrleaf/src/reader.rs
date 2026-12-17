@@ -8,18 +8,19 @@ use crate::decode;
 use crate::decode::Linker;
 use crate::decode::Reading;
 use crate::decode::Scored;
-use crate::decode::Spacing;
-use crate::decode::Tail;
 use crate::decode::Weights;
-use crate::decode::WordGaps;
+use crate::decode::spacing::Spacing;
+use crate::decode::spacing::Tail;
+use crate::decode::spacing::WordGaps;
+use crate::decode::spacing::fallback_gap;
+use crate::decode::spacing::settle_grid;
+use crate::decode::spacing::spacing_of;
 use crate::error::StageError;
 #[cfg(test)]
 use crate::input::PageSpec;
 use crate::input::Scale;
 use crate::lattice;
-use crate::lines;
 use crate::lines::Line;
-use crate::pipeline;
 use crate::pipeline::Layout;
 use crate::recognizer::Candidate;
 use crate::recognizer::InkBox;
@@ -27,19 +28,14 @@ use crate::recognizer::OUTPUT;
 use crate::recognizer::Ranked;
 use crate::recognizer::Recognition;
 use crate::recognizer::Recognizer;
-use crate::rules;
-use crate::rules::Split;
 use crate::script;
 use crate::script::KINDS;
 use crate::script::Kind;
-use crate::script::Tally;
-use crate::shapes::FloatBox;
 use crate::template_file::TemplateError;
-use crate::text;
-use crate::text::Text;
-use crate::texture;
-use crate::texture::LineRead;
 use crate::trig::Frame;
+
+mod orientation;
+pub(crate) mod page;
 
 const EMBEDDED: &[u8] = include_bytes!("../data/bigram.bin");
 pub(crate) const MAX_PAGE_EDGES: usize = 40_000;
@@ -47,16 +43,7 @@ const MAX_PAGE_PRIMITIVES: usize = 4 * MAX_PAGE_EDGES;
 const LINE_EDGES_PER_PRIMITIVE: usize = 4;
 pub(crate) const WINDOW: usize = 512;
 const OVERLAP: usize = 64;
-const PAGE_SCRIPT_MASS: u32 = 16;
 const GLYPH_REJECT: i64 = 7000;
-const ORIENTATION_LINES: usize = 6;
-const ORIENTATION_GLYPHS: usize = 5;
-const ORIENTATION_KEEP_PERCENT: u64 = 90;
-const ORIENTATION_TURNED_PERCENT: u64 = 80;
-const ORIENTATION_DECISIVE_PERCENT: u64 = 75;
-const ORIENTATION_CONFIDENT_COST: i64 = 2500;
-const ORIENTATION_SURE_PERCENT: u64 = 50;
-
 /// Why a page could not be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ReadError {
@@ -494,7 +481,7 @@ impl<'a> Engine<'a> {
             bigrams: None,
             kinds: &self.kinds,
             spacing: Spacing::new(
-                Some(decode::fallback_gap(segmented.height).max(2)),
+                Some(fallback_gap(segmented.height).max(2)),
                 0,
                 segmented.height,
             ),
@@ -614,7 +601,7 @@ impl<'a> Engine<'a> {
                     self.recognizer.rank(recognition, context.as_ref())
                 });
         }
-        let spacing = decode::spacing_of(
+        let spacing = spacing_of(
             scored,
             &path,
             segmented.height,
@@ -625,159 +612,13 @@ impl<'a> Engine<'a> {
         let linker = self.linker(spacing, options);
         let mut reading = decode::beam(&weights, &linker, scored, nodes);
         let templates = self.recognizer.templates();
-        decode::settle_grid(&mut reading, segmented.height, &self.kinds, &|class| {
+        settle_grid(&mut reading, segmented.height, &self.kinds, &|class| {
             let twin = script::twin_of(templates.char_of(class as usize))?;
             let class = templates.lower_bound(twin);
             (class < templates.classes && templates.char_of(class) == twin).then_some(class as u32)
         });
         (reading, spacing)
     }
-
-    fn orientation_score(&mut self, bits: &BitPage, layout: &Layout) -> OrientationScore {
-        let frame = layout_frame(layout);
-        let lines = &layout.lines;
-        if lines.is_empty() {
-            return OrientationScore::NONE;
-        }
-        let reject = GLYPH_REJECT;
-        let (mut total, mut count, mut confident) = (0i64, 0i64, 0u32);
-        for line in longest_lines(lines) {
-            let segmented = lattice::segment(bits, frame, &line.frame_box, layout.scale);
-            let weights = self.weights(segmented.height);
-            let mut taken = 0;
-            for edge in lattice::edges(&segmented, false) {
-                if taken == ORIENTATION_GLYPHS {
-                    break;
-                }
-                if edge.width() < (segmented.height / 6).max(2) {
-                    continue;
-                }
-                if let Some(recognition) = self.recognizer.recognize(bits, frame, edge.region()) {
-                    let cost = weights.distance(recognition.shortlist[0].distance);
-                    total += cost.min(2 * reject);
-                    confident += u32::from(cost <= ORIENTATION_CONFIDENT_COST);
-                    count += 1;
-                    taken += 1;
-                }
-            }
-        }
-        OrientationScore {
-            total,
-            count,
-            confident,
-        }
-    }
-
-    /// Decides how many quarter turns the page needs to read upright, by recognizing a few
-    /// glyphs of the longest lines in each of the four orientations and keeping the one whose
-    /// glyphs match their templates best, where a glyph that an orientation cannot supply, counted
-    /// against the orientation that supplies the most on this page, costs as much as noise, so
-    /// that sideways lines of single glyphs cannot win on the few they read well, while a short
-    /// page is not diluted by slots that no orientation can fill. A page leaves upright only for an orientation that matches better on average, by a margin
-    /// per glyph as well as in total, and also has more glyphs that match their templates closely or matches by a wide margin, and
-    /// only if its glyphs match clearly better than noise, because a page whose strokes were
-    /// broken before it got here matches every orientation about as badly, and an average alone
-    /// lets noise win by a small margin. The page is never turned, only the way it is looked up.
-    pub(crate) fn choose_orientation(
-        &mut self,
-        bits: &BitPage,
-        split: &Split,
-        scale: Scale,
-    ) -> (u8, Layout) {
-        let upright = pipeline::layout_of(bits, split, scale, 0);
-        let upright_score = self.orientation_score(bits, &upright);
-        let reject = GLYPH_REJECT as u64;
-        if upright_score.cost(upright_score.count) <= reject / 100 * ORIENTATION_SURE_PERCENT {
-            return (0, upright);
-        }
-        let mut turned = Vec::with_capacity(3);
-        for quarter in 1..4u8 {
-            let layout = pipeline::layout_of(bits, split, scale, quarter);
-            let score = self.orientation_score(bits, &layout);
-            turned.push((quarter, layout, score));
-        }
-        let slots = turned
-            .iter()
-            .map(|held| held.2.count)
-            .fold(upright_score.count, i64::max);
-        let upright_cost = upright_score.cost(slots);
-        let best = turned.into_iter().min_by_key(|held| held.2.cost(slots));
-        match best {
-            Some((quarter, layout, score))
-                if score.cost(slots) < upright_cost / 100 * ORIENTATION_KEEP_PERCENT
-                    && score.cost(slots) <= reject / 100 * ORIENTATION_TURNED_PERCENT
-                    && (upright_score.count == 0
-                        || score.total * upright_score.count * 100
-                            < upright_score.total
-                                * score.count
-                                * ORIENTATION_KEEP_PERCENT as i64)
-                    && (score.confident > upright_score.confident
-                        || score.cost(slots)
-                            < upright_cost / 100 * ORIENTATION_DECISIVE_PERCENT) =>
-            {
-                (quarter, layout)
-            }
-            _ => (0, upright),
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-struct OrientationScore {
-    total: i64,
-    count: i64,
-    confident: u32,
-}
-
-impl OrientationScore {
-    const NONE: Self = Self {
-        total: 0,
-        count: 0,
-        confident: 0,
-    };
-
-    fn cost(self, slots: i64) -> u64 {
-        if self.count == 0 {
-            return u64::MAX;
-        }
-        let slots = slots.clamp(1, (ORIENTATION_LINES * ORIENTATION_GLYPHS) as i64);
-        let missing = (slots - self.count).max(0);
-        ((self.total + missing * 2 * GLYPH_REJECT) / slots.max(self.count)) as u64
-    }
-}
-
-fn longest_lines(lines: &[Line]) -> impl Iterator<Item = &Line> {
-    let width = |line: &Line| line.frame_box.x1 - line.frame_box.x0;
-    let mut longest: [Option<&Line>; ORIENTATION_LINES] = [None; ORIENTATION_LINES];
-    for line in lines {
-        let found = longest
-            .iter()
-            .position(|slot| slot.is_none_or(|held| width(held) < width(line)));
-        if let Some(at) = found {
-            longest[at..].rotate_right(1);
-            longest[at] = Some(line);
-        }
-    }
-    longest.into_iter().flatten()
-}
-
-fn line_read(line: &Line, words: &[(decode::Word, u16)]) -> Option<LineRead> {
-    let glyphs: u32 = words.iter().map(|(word, _)| word.chars).sum();
-    if glyphs == 0 {
-        return None;
-    }
-    let total: u64 = words
-        .iter()
-        .map(|(word, permille)| u64::from(word.chars) * u64::from(*permille))
-        .sum();
-    let frame_box = line.frame_box;
-    Some(LineRead {
-        x: (frame_box.x0 + frame_box.x1) / 2.0,
-        y: (frame_box.y0 + frame_box.y1) / 2.0,
-        height: frame_box.y1 - frame_box.y0,
-        glyphs,
-        permille: (total / u64::from(glyphs)) as u32,
-    })
 }
 
 fn permille_of(weights: &Weights, word: &decode::Word) -> u16 {
@@ -791,232 +632,6 @@ fn permille_of(weights: &Weights, word: &decode::Word) -> u16 {
 
 fn layout_frame(layout: &Layout) -> Frame {
     Frame::with_quarter(layout.skew.milli_degrees, layout.quarter)
-}
-
-fn rule_in_input(rule: &rules::Rule, frame: Frame, scale: Scale) -> text::Rule {
-    let (start, end) = (rule.start as f32, rule.end as f32 + 1.0);
-    let across = rule.position as f32 + 0.5;
-    let ((ax, ay), (bx, by)) = if rule.horizontal {
-        ((start, across), (end, across))
-    } else {
-        ((across, start), (across, end))
-    };
-    let (ax, ay) = frame.to_image(ax, ay);
-    let (bx, by) = frame.to_image(bx, by);
-    let (ax, ay) = scale.to_input(ax, ay);
-    let (bx, by) = scale.to_input(bx, by);
-    text::Rule {
-        x0: ax,
-        y0: ay,
-        x1: bx,
-        y1: by,
-    }
-}
-
-fn line_bytes(line: &text::Line) -> usize {
-    line.text.capacity()
-        + line.words.capacity() * size_of::<text::Word>()
-        + line
-            .words
-            .iter()
-            .map(|word| word.text.capacity())
-            .sum::<usize>()
-}
-
-fn page_line(
-    governor: &mut Governor,
-    sheet: Sheet,
-    line: &Line,
-    words: Vec<(decode::Word, u16)>,
-    held: usize,
-    min_permille: u16,
-) -> Result<Option<text::Line>, Exceeded> {
-    let words: Vec<text::Word> = words
-        .into_iter()
-        .filter(|(_, permille)| *permille >= min_permille)
-        .map(|(word, permille)| text::Word {
-            text: word.text,
-            bounds: lines::to_input_bounds(
-                &FloatBox {
-                    x0: word.x0 as f32,
-                    y0: word.y0 as f32,
-                    x1: word.x1 as f32,
-                    y1: word.y1 as f32,
-                },
-                sheet.frame,
-                sheet.scale,
-            )
-            .into(),
-            confidence: f32::from(permille) / 1000.0,
-        })
-        .collect();
-    if words.is_empty() {
-        governor.release(held);
-        return Ok(None);
-    }
-    let joined = words.iter().map(|word| word.text.len() + 1).sum::<usize>();
-    let planned =
-        joined.saturating_add(words.len() * (size_of::<&str>() + size_of::<text::Word>()));
-    governor.charge(planned)?;
-    let texts: Vec<&str> = words.iter().map(|word| word.text.as_str()).collect();
-    let built = text::Line {
-        text: texts.join(" "),
-        bounds: line.bounds.into(),
-        words,
-    };
-    let actual = line_bytes(&built);
-    governor.release(held);
-    if actual > planned {
-        governor.charge(actual - planned)?;
-    } else {
-        governor.release(planned - actual);
-    }
-    Ok(Some(built))
-}
-
-/// Reads the packed page and returns its text. `governor` is charged for the stages as they run
-/// and fails the read when a limit is passed. The bytes charged at the start are the ones the
-/// page and the engine already hold.
-pub(crate) fn read_bits_with(
-    engine: &mut Engine,
-    bits: &BitPage,
-    scale: Scale,
-    options: ReadOptions,
-    governor: &mut Governor,
-) -> Result<Text, ReadError> {
-    let mut budget = PageBudget::new();
-    governor.spend()?;
-    let sweep = scale.width.saturating_mul(SWEEP_COLUMN_BYTES);
-    governor.charge(sweep)?;
-    let affordable = governor.available() / COMPONENT_BYTES;
-    if affordable == 0 && options.max_components > 0 {
-        return Err(ReadError::Limit(Exceeded::Memory));
-    }
-    let limit = options.max_components.min(affordable);
-    let phase = limit * COMPONENT_BYTES;
-    governor.charge(phase)?;
-    let split = pipeline::find_components_within(bits, scale, limit);
-    governor.release(sweep);
-    governor.spend()?;
-    let layout = if options.orientation {
-        engine.choose_orientation(bits, &split, scale).1
-    } else {
-        pipeline::layout_of(bits, &split, scale, 0)
-    };
-    governor.spend()?;
-    let frame = layout_frame(&layout);
-    let found = if layout.quarter == 0 {
-        layout.rules.clone()
-    } else {
-        rules::find_rules(
-            bits,
-            &split.text,
-            &split.line_art,
-            Frame::new(layout.skew.milli_degrees),
-            scale,
-        )
-    };
-    drop(split);
-    governor.spend()?;
-    governor.release(phase);
-    let kept = layout.lines.len() * size_of::<Line>()
-        + found.len() * size_of::<rules::Rule>()
-        + layout.lines.len() * size_of::<text::Line>()
-        + layout.lines.len() * (size_of::<LineRead>() + size_of::<usize>())
-        + found.len() * size_of::<text::Rule>();
-    governor.charge(kept)?;
-    let upright = Frame::new(layout.skew.milli_degrees);
-    let sheet = Sheet { bits, frame, scale };
-    let mut lines: Vec<text::Line> = Vec::with_capacity(layout.lines.len());
-    let mut options = options;
-    let mut shown = Tally::default();
-    let mut reads: Vec<LineRead> = Vec::with_capacity(layout.lines.len());
-    let mut owners: Vec<usize> = Vec::with_capacity(layout.lines.len());
-    let mut waiting: Vec<(usize, &Line)> = Vec::new();
-    engine.gaps = PageGaps::default();
-    for line in &layout.lines {
-        engine.gaps.waiting = false;
-        let (words, held) = engine.read_line_words(governor, &mut budget, sheet, line, options)?;
-        governor.spend()?;
-        if let Some(read) = line_read(line, &words) {
-            reads.push(read);
-        }
-        for (word, permille) in &words {
-            shown.add(&word.text, u32::from(*permille));
-        }
-        options.script_prior = shown.prior(PAGE_SCRIPT_MASS);
-        options.page_gap = engine.gaps.shown.mean();
-        let undecided = engine.gaps.waiting;
-        let Some(built) = page_line(governor, sheet, line, words, held, options.min_permille)?
-        else {
-            continue;
-        };
-        owners.push(reads.len() - 1);
-        if undecided {
-            waiting.push((lines.len(), line));
-        }
-        lines.push(built);
-    }
-    if options.page_gap > 0 {
-        for (at, line) in waiting {
-            let (words, held) =
-                engine.read_line_words(governor, &mut budget, sheet, line, options)?;
-            governor.spend()?;
-            if let Some(read) = line_read(line, &words) {
-                reads[owners[at]] = read;
-            }
-            let rebuilt = page_line(governor, sheet, line, words, held, options.min_permille)?;
-            if let Some(built) = rebuilt {
-                governor.release(line_bytes(&lines[at]));
-                lines[at] = built;
-            }
-        }
-    }
-    let textures = texture::texture_lines(&reads);
-    let mut owners = owners.into_iter();
-    lines.retain(|line| {
-        let owner = owners.next().unwrap_or_default();
-        let keep = !textures.get(owner).copied().unwrap_or(false);
-        if !keep {
-            governor.release(line_bytes(line));
-        }
-        keep
-    });
-    let rules = found
-        .iter()
-        .map(|rule| rule_in_input(rule, upright, scale))
-        .collect();
-    Ok(Text {
-        lines,
-        rules,
-        rotation: u16::from(layout.quarter) * 90,
-        skew: layout.skew.degrees(),
-    })
-}
-
-#[cfg(test)]
-/// Reads a page whose rows are handed over one at a time and returns its text.
-pub(crate) fn read_page_with<'a>(
-    engine: &mut Engine,
-    spec: PageSpec,
-    rows: impl IntoIterator<Item = &'a [u8]>,
-    options: ReadOptions,
-) -> Result<Text, ReadError> {
-    let (bits, scale) = pipeline::binarize(spec, rows)?;
-    read_bits_with(engine, &bits, scale, options, &mut Governor::unlimited())
-}
-
-#[cfg(test)]
-/// Reads a page whose rows are handed over one at a time and returns its text.
-pub(crate) fn read_page<'a>(
-    rows: impl IntoIterator<Item = &'a [u8]>,
-    width: usize,
-    height: usize,
-    dpi: u32,
-) -> Result<Text, ReadError> {
-    let mut engine = Engine::new()?;
-    let spec = PageSpec { width, height, dpi };
-    read_page_with(&mut engine, spec, rows, ReadOptions::default())
 }
 
 #[cfg(test)]

@@ -1,6 +1,16 @@
 use super::*;
 use crate::bigram_file::BigramData;
 use crate::bigram_file::serialize;
+use crate::decode::spacing::Placed;
+use crate::decode::spacing::Spacing;
+use crate::decode::spacing::Tail;
+use crate::decode::spacing::WordGaps;
+use crate::decode::spacing::fallback_gap;
+use crate::decode::spacing::letter_gap;
+use crate::decode::spacing::placed;
+use crate::decode::spacing::settle_grid;
+use crate::decode::spacing::spacing_of;
+use crate::decode::spacing::text_height;
 use crate::recognizer::Candidate;
 use crate::recognizer::InkBox;
 use crate::recognizer::SHORTLIST;

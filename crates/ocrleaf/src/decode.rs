@@ -15,6 +15,8 @@ use crate::work;
 pub(crate) const BEAM: usize = 6;
 /// How many candidates of an edge the search tries.
 pub(crate) const CANDIDATES: usize = 4;
+const MIN_GLYPHS_FOR_BAND: usize = 4;
+const OVERSIZE_PERCENT: i32 = 125;
 const NO_TRACE: u32 = u32::MAX;
 const JUNK: u32 = u32::MAX;
 const MIN_WORD_GAP_PERCENT: i32 = 18;
@@ -424,6 +426,25 @@ fn syllable_pitch(found: &[Placed]) -> i32 {
     pitches[pitches.len() * PITCH_PERCENTILE / 100].max(0)
 }
 
+fn text_height(found: &[Placed], height: i32) -> i32 {
+    if found.len() < MIN_GLYPHS_FOR_BAND {
+        return height;
+    }
+    let mut heights: Vec<i32> = found.iter().map(Placed::ink_height).collect();
+    heights.sort_unstable();
+    let usual = heights[heights.len() * 3 / 4];
+    let kept = found
+        .iter()
+        .filter(|glyph| glyph.ink_height() * 100 <= usual * OVERSIZE_PERCENT);
+    let (top, bottom) = kept.fold((i32::MAX, i32::MIN), |(top, bottom), glyph| {
+        (top.min(glyph.y0), bottom.max(glyph.y1))
+    });
+    if top >= bottom {
+        return height;
+    }
+    (bottom - top).min(height)
+}
+
 fn gap_bounds(height: i32) -> (i32, i32) {
     let floor = (height * MIN_WORD_GAP_PERCENT / 100).max(2);
     (floor, (height * MAX_WORD_GAP_PERCENT / 100).max(floor))
@@ -504,6 +525,7 @@ pub(crate) fn spacing_of(
     page_gap: i32,
 ) -> Spacing {
     let found = placed(scored, path, kinds, height);
+    let height = text_height(&found, height);
     let pitch = syllable_pitch(&found);
     let joined = joined_digits(&found);
     let digits = digit_pitch(&found);

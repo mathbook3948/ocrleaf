@@ -1979,3 +1979,63 @@ fn a_run_of_letters_whose_end_stands_on_the_grid_is_in_one_form_whole() {
         assert!(wide == 0 || narrow == 0, "{found} at {dpi} dpi");
     }
 }
+
+fn primitives(spans: &[(i32, i32)]) -> lattice::Segmented {
+    lattice::Segmented {
+        height: 42,
+        primitives: spans
+            .iter()
+            .map(|&(x0, x1)| lattice::Primitive {
+                x0,
+                x1,
+                y0: 0,
+                y1: 42,
+                forced: false,
+            })
+            .collect(),
+    }
+}
+
+fn edge_over(from: u32, to: u32, segmented: &lattice::Segmented) -> lattice::Edge {
+    let primitives = &segmented.primitives[from as usize..to as usize];
+    lattice::Edge {
+        from,
+        to,
+        x0: primitives[0].x0,
+        x1: primitives[primitives.len() - 1].x1,
+        y0: 0,
+        y1: 42,
+        gap_squared: 0,
+    }
+}
+
+#[test]
+fn an_edge_whose_crop_sets_aside_an_end_primitive_is_not_a_glyph() {
+    let segmented = primitives(&[(391, 403), (403, 423), (423, 432), (435, 445), (445, 458)]);
+    let ink = |x0, x1| InkBox {
+        x0,
+        y0: 0,
+        x1,
+        y1: 42,
+    };
+    assert!(covers_ends(
+        &segmented,
+        &edge_over(0, 3, &segmented),
+        ink(391, 432)
+    ));
+    assert!(!covers_ends(
+        &segmented,
+        &edge_over(0, 5, &segmented),
+        ink(391, 432)
+    ));
+    assert!(!covers_ends(
+        &segmented,
+        &edge_over(1, 5, &segmented),
+        ink(424, 458)
+    ));
+    assert!(covers_ends(
+        &segmented,
+        &edge_over(3, 5, &segmented),
+        ink(436, 450)
+    ));
+}

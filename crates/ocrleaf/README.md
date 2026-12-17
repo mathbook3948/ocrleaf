@@ -27,11 +27,11 @@ The first articles of the Constitution of the Republic of Korea, typeset in Nanu
 대한민국헌법
 제 1장 총강
 제1조
-대한민국은 민주 화국이다.
+대한민국은 민주공화국이다.
 대한민국의 주권은 국민에게 있고, 모든 권력은 국민으로부터 나온다.
 제2조
 대한민국의 국민이 되는 요건은 법률로 정한다.
-국가는 법률이 정하는 바에의하여 재외국민을 보호할 의 를 친다.
+국가는 법률이 정하는 바에 의하여 재외국민을 보호할 의무를 친다.
 제3조
 대한민국의 영토는 한반도와 그 부속도서로 한다.
 제4조
@@ -39,7 +39,7 @@ The first articles of the Constitution of the Republic of Korea, typeset in Nanu
 진한다.
 제5조
 대한민국은 국제평화의 유지에 노력하고 침략적 전쟁을 부인한다.
-국군은 국가의 안전보장과 국토방위의 신성한 의 를 수행함을 사명으로 하며, 그 정지적 중립
+국군은 국가의 안전보장과 국토방위의 신성한 의무를 수행함을 사명으로 하며, 그 정지적 중립
 정은 준수된다.
 제6조
 헌법에 의하여 체결 · 공포된 조약과 일반적으로 승인된 국제법규는 국내법과 같은 효력을 가
@@ -47,7 +47,7 @@ The first articles of the Constitution of the Republic of Korea, typeset in Nanu
 외국인은 국제법과 조약이 정하는 바에 의하여 그 지위가 보장된다.
 ```
 
-Most lines come out right, but some syllables are misread or lost: 공화국 loses 공, 통일 reads as 동일, 의무 loses 무, 진다 reads as 친다, and 정치 reads as 정지. The circled paragraph numbers ① and ② are dropped.
+Most lines come out right, but a few syllables are misread where they differ from another by one stroke: 통일 reads as 동일, 진다 as 친다, 정치 as 정지, and 중립성 as 중립정. The circled paragraph numbers ① and ② are dropped.
 
 ### A table
 
@@ -70,7 +70,7 @@ codon in each genes
 CA RSCUcodons
 contains ; correspondence analysis first 4
 axis for each codon
-CARSCUgenes
+CA_RSCUgenes
 contains ; correspondence analysis first 4
 axis for each gene
 CAl
@@ -84,7 +84,7 @@ contains; putative optimal codons
 detected
 ```
 
-ocrleaf reads a table one cell to a line, from left to right and top to bottom, and does not rebuild its grid. The rules of the table come back separately in `Text::rules`, and every word has its box, so a caller can put the cells back in place. Here a few letters are misread, such as BCAWT as `BCA/VT`, CAI as `CAl`, and GRAVY as `GR /Y`, and the underscores in names like `CA_RSCU` are lost.
+ocrleaf reads a table one cell to a line, from left to right and top to bottom, and does not rebuild its grid. The rules of the table come back separately in `Text::rules`, and every word has its box, so a caller can put the cells back in place. Here a few letters are misread, such as BCAWT as `BCA/VT`, CAI as `CAl`, and GRAVY as `GR /Y`, and most underscores in names like `CA_RSCU` are lost.
 
 ### A skewed scan
 
@@ -101,10 +101,10 @@ leam the next
 The tidyverse encompasses the repeated tasks at the heart of every data science project:
 data import, tidying, manipulation visualisation, and programming. We expect that almost
 every project will use multiple domain-specific packages outside of the tidyverse: our goal
-is to provide toolin for the most common challen es; not to solve evew oossible problem
+is to provide toolin for the most common challenæs; not to solve evew oossible problem
 ```
 
-ocrleaf measures the tilt as 2.5 degrees and reads each line straight across, but the blur and noise cost letters and periods: `lts` for Its, `leaming` for learning, `toolin` and `challen es` with a lost g, `evew oossible` for every possible, and a `■` for the end of data.
+ocrleaf measures the tilt as 2.5 degrees and reads each line straight across, but the blur and noise cost letters and periods: `lts` for Its, `leaming` for learning, `toolin` and `challenæs` for tooling and challenges, `evew oossible` for every possible, and a `■` for the end of data.
 
 The Korean text is a public work, free to use under Article 7 of the Korean Copyright Act, taken from [legalize-kr](https://github.com/legalize-kr/legalize-kr). The table is from "BCAWT: Automated tool for codon usage bias analysis for molecular evolution" by Anwar, Journal of Open Source Software, 2019 ([doi:10.21105/joss.01500](https://doi.org/10.21105/joss.01500)), and the paragraphs are from "Welcome to the Tidyverse" by Wickham et al., Journal of Open Source Software, 2019 ([doi:10.21105/joss.01686](https://doi.org/10.21105/joss.01686)), both under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files and the script that remakes these examples are in [.github/assets](https://github.com/mathbook3948/ocrleaf/tree/main/.github/assets).
 

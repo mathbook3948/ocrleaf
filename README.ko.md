@@ -27,11 +27,11 @@
 대한민국헌법
 제 1장 총강
 제1조
-대한민국은 민주 화국이다.
+대한민국은 민주공화국이다.
 대한민국의 주권은 국민에게 있고, 모든 권력은 국민으로부터 나온다.
 제2조
 대한민국의 국민이 되는 요건은 법률로 정한다.
-국가는 법률이 정하는 바에의하여 재외국민을 보호할 의 를 친다.
+국가는 법률이 정하는 바에 의하여 재외국민을 보호할 의무를 친다.
 제3조
 대한민국의 영토는 한반도와 그 부속도서로 한다.
 제4조
@@ -39,7 +39,7 @@
 진한다.
 제5조
 대한민국은 국제평화의 유지에 노력하고 침략적 전쟁을 부인한다.
-국군은 국가의 안전보장과 국토방위의 신성한 의 를 수행함을 사명으로 하며, 그 정지적 중립
+국군은 국가의 안전보장과 국토방위의 신성한 의무를 수행함을 사명으로 하며, 그 정지적 중립
 정은 준수된다.
 제6조
 헌법에 의하여 체결 · 공포된 조약과 일반적으로 승인된 국제법규는 국내법과 같은 효력을 가
@@ -47,7 +47,7 @@
 외국인은 국제법과 조약이 정하는 바에 의하여 그 지위가 보장된다.
 ```
 
-대부분의 줄은 맞게 읽지만, 몇몇 글자는 잘못 읽거나 빠뜨립니다. 공화국에서 '공'이 빠지고, 통일은 '동일', 진다는 '친다', 정치는 '정지'로 읽으며, 의무에서는 '무'가 빠집니다. 항 번호 ①, ②도 빠집니다.
+대부분의 줄은 맞게 읽지만, 획 하나 차이인 글자를 몇 개 틀립니다. 통일을 '동일'로, 진다를 '친다'로, 정치를 '정지'로, 중립성을 '중립정'으로 읽습니다. 항 번호 ①, ②는 빠집니다.
 
 ### 표
 
@@ -70,7 +70,7 @@ codon in each genes
 CA RSCUcodons
 contains ; correspondence analysis first 4
 axis for each codon
-CARSCUgenes
+CA_RSCUgenes
 contains ; correspondence analysis first 4
 axis for each gene
 CAl
@@ -84,7 +84,7 @@ contains; putative optimal codons
 detected
 ```
 
-ocrleaf는 표를 왼쪽에서 오른쪽, 위에서 아래 순서로 한 칸씩 한 줄에 읽고, 표 모양은 다시 짜 주지 않습니다. 대신 표의 선은 `Text::rules`에 따로 들어 있고 단어마다 위치가 있으니, 호출하는 쪽에서 칸을 제자리에 돌려놓을 수 있습니다. 이 예시에서는 BCAWT를 `BCA/VT`로, CAI를 `CAl`로, GRAVY를 `GR /Y`로 읽는 등 몇 글자를 틀리고, `CA_RSCU` 같은 이름의 밑줄을 빠뜨립니다.
+ocrleaf는 표를 왼쪽에서 오른쪽, 위에서 아래 순서로 한 칸씩 한 줄에 읽고, 표 모양은 다시 짜 주지 않습니다. 대신 표의 선은 `Text::rules`에 따로 들어 있고 단어마다 위치가 있으니, 호출하는 쪽에서 칸을 제자리에 돌려놓을 수 있습니다. 이 예시에서는 BCAWT를 `BCA/VT`로, CAI를 `CAl`로, GRAVY를 `GR /Y`로 읽는 등 몇 글자를 틀리고, `CA_RSCU` 같은 이름의 밑줄을 대부분 빠뜨립니다.
 
 ### 기울어진 스캔
 
@@ -101,10 +101,10 @@ leam the next
 The tidyverse encompasses the repeated tasks at the heart of every data science project:
 data import, tidying, manipulation visualisation, and programming. We expect that almost
 every project will use multiple domain-specific packages outside of the tidyverse: our goal
-is to provide toolin for the most common challen es; not to solve evew oossible problem
+is to provide toolin for the most common challenæs; not to solve evew oossible problem
 ```
 
-기울기를 2.5도로 재서 줄마다 똑바로 읽지만, 흐림과 노이즈 때문에 글자와 마침표를 꽤 놓칩니다. Its를 `lts`로, learning을 `leaming`으로, every possible을 `evew oossible`로 읽고, `toolin`과 `challen es`에서는 g가 빠지며, data 끝부분은 `■`가 됩니다.
+기울기를 2.5도로 재서 줄마다 똑바로 읽지만, 흐림과 노이즈 때문에 글자와 마침표를 꽤 놓칩니다. Its를 `lts`로, learning을 `leaming`으로, every possible을 `evew oossible`로 읽고, tooling과 challenges를 `toolin`, `challenæs`로 읽으며, data 끝부분은 `■`가 됩니다.
 
 한국어 예시는 저작권법 제7조에 따라 자유롭게 쓸 수 있는 법령으로, [legalize-kr](https://github.com/legalize-kr/legalize-kr)에서 가져왔습니다. 표는 Anwar, "BCAWT: Automated tool for codon usage bias analysis for molecular evolution", Journal of Open Source Software, 2019([doi:10.21105/joss.01500](https://doi.org/10.21105/joss.01500))에서, 두 문단은 Wickham 외, "Welcome to the Tidyverse", Journal of Open Source Software, 2019([doi:10.21105/joss.01686](https://doi.org/10.21105/joss.01686))에서 가져왔고, 두 논문 모두 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 라이선스입니다. 원본 파일과 이 예시들을 다시 만드는 스크립트는 [.github/assets](https://github.com/mathbook3948/ocrleaf/tree/main/.github/assets)에 있습니다.
 

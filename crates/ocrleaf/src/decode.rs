@@ -759,9 +759,15 @@ fn prune(list: &mut Vec<Hypothesis>, keyed: bool) {
     list.truncate(BEAM);
 }
 
+fn splits_a_letter(kinds: &[Kind], class: u32, edge: &Edge) -> bool {
+    edge.gap_squared > 0 && matches!(kind_at(kinds, class), Kind::AsciiLetter | Kind::AsciiDigit)
+}
+
 /// Reads a line by beam search over the lattice. An edge either holds one of its best few
 /// candidates, whose cost is the distance with the context penalty and the geometry of the
 /// edge plus what the language model says about the pair, or it is noise at a fixed cost.
+/// An ASCII letter or digit is never read from an edge that holds an empty column, since such
+/// a character is one piece across its width in every font.
 pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes: usize) -> Reading {
     let keyed = linker.bigrams.is_some();
     let space = linker.bigrams.map_or(u32::MAX, |b| b.space());
@@ -809,7 +815,9 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
                 });
                 for candidate in &item.ranked.items[..item.ranked.len.min(CANDIDATES)] {
                     let own = weights.distance(candidate.distance);
-                    if own > weights.reject() {
+                    if own > weights.reject()
+                        || splits_a_letter(linker.kinds, candidate.class, &item.edge)
+                    {
                         continue;
                     }
                     let link = if hypothesis.last_x1 == i32::MIN {

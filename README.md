@@ -96,15 +96,15 @@ Two paragraphs of a published paper rendered at 200 dpi, then turned 2.5 degrees
 At a high level, the tidyverse is a language for solving data science challenges with R code lts
 primary goal is to facilitate a conversation between a human and a computer about da■ Less
 abstractly, the tidyverse is a collection of R packages that share a high-level design philosophy
-and low-level grammar and data structures, so that leaming one package makes it easier to
-leam the next
+and low-level grammar and data structures, so that learning one package makes it easier to
+learn the next
 The tidyverse encompasses the repeated tasks at the heart of every data science project:
 data import, tidying, manipulation visualisation, and programming. We expect that almost
 every project will use multiple domain-specific packages outside of the tidyverse: our goal
 is to provide toolin for the most common challenæs: not to solve evew oossible nroblem
 ```
 
-ocrleaf measures the tilt as 2.5 degrees and reads each line straight across, but the blur and noise cost letters and periods: `lts` for Its, `leaming` for learning, `toolin` and `challenæs` for tooling and challenges, `evew oossible nroblem` for every possible problem, a colon for a semicolon, and a `■` for the end of data.
+ocrleaf measures the tilt as 2.5 degrees and reads each line straight across, but the blur and noise cost letters and periods: `lts` for Its, `toolin` and `challenæs` for tooling and challenges, `evew oossible nroblem` for every possible problem, a colon for a semicolon, and a `■` for the end of data.
 
 The Korean text is a public work, free to use under Article 7 of the Korean Copyright Act, taken from [legalize-kr](https://github.com/legalize-kr/legalize-kr). The table is from "BCAWT: Automated tool for codon usage bias analysis for molecular evolution" by Anwar, Journal of Open Source Software, 2019 ([doi:10.21105/joss.01500](https://doi.org/10.21105/joss.01500)), and the paragraphs are from "Welcome to the Tidyverse" by Wickham et al., Journal of Open Source Software, 2019 ([doi:10.21105/joss.01686](https://doi.org/10.21105/joss.01686)), both under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files and the script that remakes these examples are in [.github/assets](https://github.com/mathbook3948/ocrleaf/tree/main/.github/assets).
 

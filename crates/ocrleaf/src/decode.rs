@@ -433,14 +433,12 @@ fn text_height(found: &[Placed], height: i32) -> i32 {
     let mut heights: Vec<i32> = found.iter().map(Placed::ink_height).collect();
     heights.sort_unstable();
     let usual = heights[heights.len() * 3 / 4];
-    let mut edges: Vec<i32> = found.iter().map(|glyph| glyph.y0).collect();
-    edges.sort_unstable();
-    let top = edges[edges.len() / 2];
-    for (edge, glyph) in edges.iter_mut().zip(found) {
-        *edge = glyph.y1;
-    }
-    edges.sort_unstable();
-    let bottom = edges[edges.len() / 2];
+    let mut tops: Vec<i32> = found.iter().map(|glyph| glyph.y0).collect();
+    tops.sort_unstable();
+    let top = tops[tops.len() / 2];
+    let mut bottoms: Vec<i32> = found.iter().map(|glyph| glyph.y1).collect();
+    bottoms.sort_unstable();
+    let bottom = bottoms[bottoms.len() / 2];
     let oversize = |glyph: &&Placed| {
         glyph.ink_height() * 100 > usual * OVERSIZE_PERCENT && glyph.y0 < top && glyph.y1 > bottom
     };

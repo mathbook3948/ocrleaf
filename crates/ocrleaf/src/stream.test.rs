@@ -487,7 +487,7 @@ fn streaming_rows_one_by_one_gives_the_text_of_the_whole_image() {
         dpi: 300,
     };
     let mut engine = Engine::new().unwrap();
-    let internal = crate::reader::read_page_with(
+    let internal = crate::reader::page::read_page_with(
         &mut engine,
         spec,
         image.pixels.chunks_exact(image.width),

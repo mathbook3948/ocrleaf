@@ -13,6 +13,11 @@ use corpus::word_accuracy;
 
 use super::*;
 use crate::ALLOCATOR;
+use crate::pipeline;
+use crate::reader::page::PAGE_SCRIPT_MASS;
+use crate::reader::page::read_page;
+use crate::reader::page::read_page_with;
+use crate::text::Text;
 use crate::work;
 
 const HEAP_BOUND: isize = 20 << 20;

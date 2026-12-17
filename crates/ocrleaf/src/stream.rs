@@ -8,7 +8,7 @@ use crate::options::Options;
 use crate::pipeline::Intake;
 use crate::reader::Engine;
 use crate::reader::ReadOptions;
-use crate::reader::read_bits_with;
+use crate::reader::page::read_bits_with;
 use crate::text::Text;
 
 const UNKNOWN_DPI: u32 = 300;

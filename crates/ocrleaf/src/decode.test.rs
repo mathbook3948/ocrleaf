@@ -1027,3 +1027,75 @@ fn digits_alone_do_not_report_word_gaps_for_the_page() {
         WordGaps::default()
     );
 }
+
+#[test]
+fn an_oversize_mark_at_the_start_of_a_line_keeps_its_word_spaces() {
+    let words: [&[(i32, i32)]; 8] = [
+        &[(117, 159), (162, 203), (204, 246)],
+        &[(264, 297), (304, 346), (351, 384)],
+        &[(406, 440), (448, 489), (491, 533)],
+        &[(548, 589), (593, 628)],
+        &[(648, 683), (691, 732), (736, 769)],
+        &[(790, 827), (836, 870), (876, 918), (923, 959), (963, 1005)],
+        &[(1020, 1060), (1064, 1104), (1107, 1149)],
+        &[(1165, 1200), (1207, 1247), (1250, 1292)],
+    ];
+    let mut items = vec![scored(0, 1, 41, 103, &[(5, GOOD)])];
+    items[0].edge.y0 = 0;
+    items[0].edge.y1 = 63;
+    let mut expected = vec![true];
+    for word in words {
+        for (at, &(x0, x1)) in word.iter().enumerate() {
+            let node = items.len() as u32;
+            let mut item = scored(node, node + 1, x0, x1, &[(0, GOOD)]);
+            item.edge.y0 = 12;
+            item.edge.y1 = 53;
+            items.push(item);
+            expected.push(at + 1 == word.len());
+        }
+    }
+    expected.pop();
+    let path: Vec<usize> = (0..items.len()).collect();
+    let spacing = spacing_of(&items, &path, 63, &KINDS, [0; crate::script::KINDS], 0);
+    let linker = kinded(spacing);
+    let found: Vec<bool> = items
+        .windows(2)
+        .map(|pair| {
+            let before = Tail {
+                class: pair[0].ranked.items[0].class,
+                x0: pair[0].edge.x0,
+                x1: pair[0].edge.x1,
+            };
+            let gap = linker.gap(before, 0, pair[1].edge.x0, pair[1].edge.x1);
+            linker.link(before.class, 0, gap).1
+        })
+        .collect();
+    assert_eq!(found, expected);
+}
+
+fn placed_at(y0: i32, y1: i32) -> Placed {
+    Placed {
+        class: 0,
+        kind: Kind::Latin,
+        grid: false,
+        x0: 0,
+        x1: 1,
+        y0,
+        y1,
+    }
+}
+
+#[test]
+fn ascenders_and_descenders_beside_x_height_letters_keep_the_band_of_the_line() {
+    let mut found: Vec<Placed> = (0..10).map(|_| placed_at(14, 34)).collect();
+    found.push(placed_at(14, 44));
+    found.push(placed_at(4, 34));
+    assert_eq!(text_height(&found, 40), 40);
+}
+
+#[test]
+fn a_mark_that_reaches_past_the_text_above_and_below_is_left_out_of_the_band() {
+    let mut found = vec![placed_at(0, 63)];
+    found.extend((0..8).map(|_| placed_at(12, 53)));
+    assert_eq!(text_height(&found, 63), 41);
+}

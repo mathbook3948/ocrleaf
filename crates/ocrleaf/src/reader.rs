@@ -22,6 +22,7 @@ use crate::lines::Line;
 use crate::pipeline;
 use crate::pipeline::Layout;
 use crate::recognizer::Candidate;
+use crate::recognizer::InkBox;
 use crate::recognizer::OUTPUT;
 use crate::recognizer::Ranked;
 use crate::recognizer::Recognition;
@@ -212,6 +213,12 @@ fn cut_between(held: &Piece, next: &Piece, from: u32, to: u32) -> u32 {
         .unwrap_or(middle)
 }
 
+fn covers_ends(segmented: &lattice::Segmented, edge: &lattice::Edge, ink: InkBox) -> bool {
+    let first = &segmented.primitives[edge.from as usize];
+    let last = &segmented.primitives[edge.to as usize - 1];
+    ink.x0 < first.x1 && ink.x1 > last.x0
+}
+
 fn empty_ranked() -> Ranked {
     Ranked {
         items: [Candidate::default(); OUTPUT],
@@ -298,7 +305,12 @@ impl<'a> Engine<'a> {
             .into_iter()
             .map(|edge| Scored {
                 edge,
-                recognition: self.recognizer.recognize(bits, frame, edge.region()),
+                recognition: self
+                    .recognizer
+                    .recognize(bits, frame, edge.region())
+                    .filter(|recognition| {
+                        edge.to - edge.from == 1 || covers_ends(segmented, &edge, recognition.ink)
+                    }),
                 ranked: empty_ranked(),
             })
             .collect();

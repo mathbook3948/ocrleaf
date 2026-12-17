@@ -64,14 +64,14 @@ fn each_relative_link_fails() {
 #[test]
 fn a_readme_holding_the_current_text_passes() {
     let readme = "Read:\n\n```text\nfirst line\nsecond line\n```\n";
-    assert!(example_problems("README.md", readme, "first line\nsecond line").is_empty());
+    assert!(example_problems("README.md", readme, "a.png", "first line\nsecond line").is_empty());
 }
 
 #[test]
 fn a_readme_holding_older_text_fails() {
     let readme = "```text\nfirst line\nsecond lime\n```\n";
     assert_eq!(
-        example_problems("README.md", readme, "first line\nsecond line").len(),
+        example_problems("README.md", readme, "a.png", "first line\nsecond line").len(),
         1
     );
 }
@@ -80,7 +80,7 @@ fn a_readme_holding_older_text_fails() {
 fn a_readme_holding_only_part_of_the_text_fails() {
     let readme = "```text\nfirst line\n```\n";
     assert_eq!(
-        example_problems("README.md", readme, "first line\nsecond line").len(),
+        example_problems("README.md", readme, "a.png", "first line\nsecond line").len(),
         1
     );
 }

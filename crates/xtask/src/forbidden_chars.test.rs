@@ -38,3 +38,20 @@ fn checks_project_files_next_to_vendored_ones() {
     assert!(!is_vendored("crates/ocrleaf/src/lib.rs"));
     assert!(!is_vendored("docs/README.md"));
 }
+
+#[test]
+fn skips_quoted_sources_only() {
+    assert!(is_quoted_source(".github/assets/constitution.html"));
+    assert!(!is_quoted_source(".github/assets/showcase.py"));
+}
+
+#[test]
+fn finds_the_lines_inside_text_blocks() {
+    let text = "prose\n```text\nread\nlines\n```\nprose\n```rust\ncode\n```\n";
+    assert_eq!(text_block_lines(text), vec![3, 4]);
+}
+
+#[test]
+fn an_unclosed_text_block_runs_to_the_end() {
+    assert_eq!(text_block_lines("```text\nread\n"), vec![2]);
+}

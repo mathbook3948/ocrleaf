@@ -20,6 +20,11 @@ const BROAD_PART_PERCENT: i32 = 80;
 const MAX_BROAD_SHARE: usize = 10;
 const LATIN_LIMIT_PERCENT: i32 = 50;
 const FORCED_MIN_PART_PERCENT: i32 = 15;
+const LABEL_ROWS: usize = 64;
+const LABEL_WIDTH: usize = 3 * LABEL_ROWS;
+const LABEL_SEGMENTS: usize = (LABEL_WIDTH.div_ceil(2) + 1) * LABEL_ROWS;
+const GLYPH_HEIGHT_PERCENT: i32 = 40;
+const MAX_KERN_PERCENT: i32 = 25;
 
 /// One run of columns of the line in the deskewed frame, with the rows its ink spans.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,7 +129,7 @@ struct Dip {
     left: u32,
 }
 
-fn split_run(ink: &[u32], from: usize, to: usize, limits: &Limits, out: &mut Vec<(usize, usize)>) {
+fn split_run(ink: &[u32], from: usize, to: usize, limits: &Limits, out: &mut Vec<Part>) {
     let mut start = from;
     let mut peak = 0u32;
     let mut right = 0u32;
@@ -169,14 +174,14 @@ fn split_run(ink: &[u32], from: usize, to: usize, limits: &Limits, out: &mut Vec
             && held.level * 100 <= held.left.min(right) * depth
         {
             let cut = (held.first + held.last) / 2;
-            out.push((start, cut));
+            out.push((start, cut, false));
             start = cut;
             peak = right;
             right = 0;
             dip = None;
         }
     }
-    out.push((start, to));
+    out.push((start, to, false));
 }
 
 /// The most parts a line of `width` columns is cut into, since runs of ink are apart by at least
@@ -189,7 +194,175 @@ pub(crate) fn max_parts(width: usize) -> usize {
 /// runs, the parts after the forced cuts, and the primitives, each allocated once at their most.
 pub(crate) fn segment_bytes(width: usize) -> usize {
     max_parts(width)
-        .saturating_mul(size_of::<(usize, usize)>() + size_of::<Part>() + size_of::<Primitive>())
+        .saturating_mul(2 * size_of::<Part>() + size_of::<Primitive>())
+        .saturating_add(Labeler::BYTES)
+}
+
+struct Labeler {
+    parent: Vec<u32>,
+    boxes: Vec<[i32; 4]>,
+    previous: Vec<(i32, i32, u32)>,
+    current: Vec<(i32, i32, u32)>,
+    tall: Vec<(i32, i32)>,
+}
+
+impl Labeler {
+    const BYTES: usize = LABEL_SEGMENTS
+        * (size_of::<u32>() + size_of::<[i32; 4]>() + size_of::<(i32, i32)>() + size_of::<usize>())
+        + 2 * (LABEL_WIDTH.div_ceil(2) + 1) * size_of::<(i32, i32, u32)>();
+
+    fn new() -> Self {
+        let row = LABEL_WIDTH.div_ceil(2) + 1;
+        Self {
+            parent: Vec::with_capacity(LABEL_SEGMENTS),
+            boxes: Vec::with_capacity(LABEL_SEGMENTS),
+            previous: Vec::with_capacity(row),
+            current: Vec::with_capacity(row),
+            tall: Vec::with_capacity(LABEL_SEGMENTS),
+        }
+    }
+
+    fn root(&mut self, mut at: u32) -> u32 {
+        while self.parent[at as usize] != at {
+            let up = self.parent[self.parent[at as usize] as usize];
+            self.parent[at as usize] = up;
+            at = up;
+        }
+        at
+    }
+
+    fn join(&mut self, a: u32, b: u32) {
+        let (a, b) = (self.root(a), self.root(b));
+        if a != b {
+            self.parent[a.max(b) as usize] = a.min(b);
+        }
+    }
+}
+
+fn kerned_cuts(
+    bits: &BitPage,
+    frame: Frame,
+    bounds: (i32, i32, i32, i32),
+    run: (usize, usize),
+    height: i32,
+    labeler: &mut Labeler,
+    out: &mut Vec<usize>,
+) {
+    let (from, to) = run;
+    let rows = (bounds.3 - bounds.1).max(1) as usize;
+    let step = rows.div_ceil(LABEL_ROWS);
+    let grid_rows = rows.div_ceil(step);
+    let grid_width = (to - from).div_ceil(step);
+    if grid_width > LABEL_WIDTH {
+        return;
+    }
+    labeler.parent.clear();
+    labeler.boxes.clear();
+    labeler.previous.clear();
+    for gy in 0..grid_rows {
+        work::add((grid_width * step * step) as u64);
+        labeler.current.clear();
+        let mut open: Option<i32> = None;
+        for gx in 0..=grid_width {
+            let inked = gx < grid_width
+                && (0..step * step).any(|cell| {
+                    let x = bounds.0 + (from + gx * step + cell % step) as i32;
+                    let y = bounds.1 + (gy * step + cell / step) as i32;
+                    x < bounds.0 + to as i32 && y < bounds.3 && inked(bits, frame, x, y)
+                });
+            match (inked, open) {
+                (true, None) => open = Some(gx as i32),
+                (false, Some(start)) => {
+                    let id = labeler.parent.len() as u32;
+                    labeler.parent.push(id);
+                    labeler
+                        .boxes
+                        .push([start, gx as i32, gy as i32, gy as i32 + 1]);
+                    labeler.current.push((start, gx as i32, id));
+                    open = None;
+                }
+                _ => {}
+            }
+        }
+        let mut above = 0;
+        for index in 0..labeler.current.len() {
+            let (x0, x1, id) = labeler.current[index];
+            while above < labeler.previous.len() && labeler.previous[above].1 < x0 {
+                above += 1;
+            }
+            let mut next = above;
+            while next < labeler.previous.len() && labeler.previous[next].0 <= x1 {
+                let other = labeler.previous[next].2;
+                labeler.join(id, other);
+                next += 1;
+            }
+        }
+        std::mem::swap(&mut labeler.previous, &mut labeler.current);
+    }
+    for id in 0..labeler.parent.len() as u32 {
+        let root = labeler.root(id) as usize;
+        let [x0, x1, y0, y1] = labeler.boxes[id as usize];
+        let held = &mut labeler.boxes[root];
+        *held = [
+            held[0].min(x0),
+            held[1].max(x1),
+            held[2].min(y0),
+            held[3].max(y1),
+        ];
+    }
+    labeler.tall.clear();
+    let step = step as i32;
+    let min_width = (height * MIN_PART_PERCENT / 100).max(2);
+    for id in 0..labeler.parent.len() {
+        let [x0, x1, y0, y1] = labeler.boxes[id];
+        if labeler.parent[id] == id as u32
+            && (y1 - y0) * step * 100 >= height * GLYPH_HEIGHT_PERCENT
+            && (x1 - x0) * step >= min_width
+        {
+            labeler.tall.push((x0, x1));
+        }
+    }
+    labeler.tall.sort_unstable();
+    let mut reach: Option<(i32, i32)> = None;
+    for &(x0, x1) in &labeler.tall {
+        let Some((end, width)) = reach else {
+            reach = Some((x1, x1 - x0));
+            continue;
+        };
+        if x1 <= end {
+            continue;
+        }
+        let overlap = end - x0;
+        if overlap * 100 <= width.min(x1 - x0) * MAX_KERN_PERCENT {
+            out.push(from + ((x0 + end) * step / 2) as usize);
+        }
+        reach = Some((x1, x1 - x0));
+    }
+}
+
+fn inked(bits: &BitPage, frame: Frame, fx: i32, fy: i32) -> bool {
+    let (x, y) = frame.page_pixel(i64::from(fx), i64::from(fy), bits.width, bits.height);
+    x >= 0
+        && y >= 0
+        && (x as usize) < bits.width
+        && (y as usize) < bits.height
+        && bits.get(x as usize, y as usize)
+}
+
+fn split_part(parts: &mut Vec<Part>, first: usize, cut: usize, min_part: usize) {
+    let Some(index) = parts[first..]
+        .iter()
+        .position(|&(start, end, _)| start < cut && cut < end)
+        .map(|index| first + index)
+    else {
+        return;
+    };
+    let (start, end, forced) = parts[index];
+    if cut - start < min_part || end - cut < min_part {
+        return;
+    }
+    parts[index] = (start, cut, forced);
+    parts.push((cut, end, true));
 }
 
 type Part = (usize, usize, bool);
@@ -229,7 +402,9 @@ pub(crate) fn segment(bits: &BitPage, frame: Frame, line: &FloatBox, scale: Scal
         min_part: (height * MIN_PART_PERCENT / 100).max(2) as usize,
     };
     let width = columns.ink.len();
-    let mut parts: Vec<(usize, usize)> = Vec::with_capacity(max_parts(width));
+    let mut parts: Vec<Part> = Vec::with_capacity(max_parts(width));
+    let mut labeler: Option<Labeler> = None;
+    let mut cuts: Vec<usize> = Vec::with_capacity(LABEL_SEGMENTS);
     let mut at = 0;
     while at < width {
         if columns.ink[at] == 0 {
@@ -244,7 +419,16 @@ pub(crate) fn segment(bits: &BitPage, frame: Frame, line: &FloatBox, scale: Scal
         }
         work::add((at - start) as u64);
         if total >= min_ink {
+            let first = parts.len();
             split_run(&columns.ink, start, at, &limits, &mut parts);
+            if at - start > limits.narrow {
+                let labeler = labeler.get_or_insert_with(Labeler::new);
+                cuts.clear();
+                kerned_cuts(bits, frame, bounds, (start, at), height, labeler, &mut cuts);
+                for &cut in &cuts {
+                    split_part(&mut parts, first, cut, limits.min_part);
+                }
+            }
         }
     }
     parts.sort_unstable();
@@ -253,7 +437,7 @@ pub(crate) fn segment(bits: &BitPage, frame: Frame, line: &FloatBox, scale: Scal
         let broad = (height * BROAD_PART_PERCENT / 100).max(2) as usize;
         let broad_parts = parts
             .iter()
-            .filter(|&&(start, end)| end - start > broad)
+            .filter(|&&(start, end, _)| end - start > broad)
             .count();
         if broad_parts * 100 < parts.len() * MAX_BROAD_SHARE {
             limit = limit.min((height * LATIN_LIMIT_PERCENT / 100).max(2) as usize);
@@ -261,8 +445,7 @@ pub(crate) fn segment(bits: &BitPage, frame: Frame, line: &FloatBox, scale: Scal
     }
     let floor = (height * FORCED_MIN_PART_PERCENT / 100).max(2) as usize;
     let mut cut: Vec<Part> = Vec::with_capacity(max_parts(width));
-    for (start, end) in parts {
-        let part = (start, end, false);
+    for part in parts {
         force_split(&columns.ink, part, limit.max(2 * floor), floor, &mut cut);
     }
     let parts = cut;

@@ -20,7 +20,6 @@ pub(crate) const OUTPUT: usize = 8;
 
 const EMBEDDED: &[u8] = include_bytes!("../data/templates.bin");
 const COARSE_CLAMP: i32 = 255;
-const CALIBRATION_SAMPLE: usize = 24;
 const CALIBRATION_BASELINES: usize = 5;
 const CALIBRATION_EMS: usize = 15;
 const EM_SCALE: i64 = 16;
@@ -514,15 +513,13 @@ impl<'a> Recognizer<'a> {
     }
 
     /// Estimates the em and baseline of a line from its glyphs. Every pair from a grid of ems and
-    /// observed baselines is scored by how well the best few shape candidates of a sample of the
-    /// glyphs agree with it, and the best pair wins. Returns `None` for a line without ink.
+    /// observed baselines is scored by how well the best few shape candidates of every glyph
+    /// agree with it, and the best pair wins. Returns `None` for a line without ink.
     pub(crate) fn calibrate(&self, line: &[Recognition]) -> Option<LineContext> {
         let glyphs: Vec<&Recognition> = line.iter().filter(|r| r.len > 0).collect();
         if glyphs.is_empty() {
             return None;
         }
-        let step = glyphs.len().div_ceil(CALIBRATION_SAMPLE);
-        let sample: Vec<&Recognition> = glyphs.iter().step_by(step).copied().collect();
         let mut heights: Vec<i32> = glyphs.iter().map(|r| r.ink.y1 - r.ink.y0).collect();
         heights.sort_unstable();
         let typical = i64::from(heights[heights.len() / 2].max(1));
@@ -550,7 +547,7 @@ impl<'a> Recognizer<'a> {
             for &baseline in &baselines {
                 let context = LineContext { em, baseline };
                 let mut total = 0u64;
-                for recognition in &sample {
+                for recognition in &glyphs {
                     let nearest = recognition.shortlist
                         [..recognition.len.min(self.params.candidates as usize)]
                         .iter()

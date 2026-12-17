@@ -56,13 +56,13 @@
 <img src="https://raw.githubusercontent.com/mathbook3948/ocrleaf/main/.github/assets/table.png" alt="CSV file name과 Description 두 열로 된 표. 위아래에 가로줄이 있습니다" width="600">
 
 ```text
-BCA/VT returns CSV files containing the CUB indices output (Table 1).
+BCAWT returns CSV files containing the CUB indices output (Table 1).
 Table 1: Explanation of the CSV output files from BCAWT. (Abbreviations)
 CSV file name
 Description
-A「CG
+ATCG
 contains ; gene id, GC, GCI, GC2, GC3,
-GC12, AT, AT3 A3, T3, C3, G3, GR /Y,
+GC12, AT, AT3 A3, T3, C3, G3, GRAVY,
 AROMO and, Gene Length
 CA RSCU
 contains ; each RSCU result for each
@@ -84,7 +84,7 @@ contains; putative optimal codons
 detected
 ```
 
-ocrleaf는 표를 왼쪽에서 오른쪽, 위에서 아래 순서로 한 칸씩 한 줄에 읽고, 표 모양은 다시 짜 주지 않습니다. 대신 표의 선은 `Text::rules`에 따로 들어 있고 단어마다 위치가 있으니, 호출하는 쪽에서 칸을 제자리에 돌려놓을 수 있습니다. 이 예시에서는 BCAWT를 `BCA/VT`로, CAI를 `CAl`로, GRAVY를 `GR /Y`로 읽는 등 몇 글자를 틀리고, `CA_RSCU` 같은 이름의 밑줄을 대부분 빠뜨립니다.
+ocrleaf는 표를 왼쪽에서 오른쪽, 위에서 아래 순서로 한 칸씩 한 줄에 읽고, 표 모양은 다시 짜 주지 않습니다. 대신 표의 선은 `Text::rules`에 따로 들어 있고 단어마다 위치가 있으니, 호출하는 쪽에서 칸을 제자리에 돌려놓을 수 있습니다. 이 예시에서는 CAI를 `CAl`로 읽는 등 몇 글자를 틀리고, `CA_RSCU` 같은 이름의 밑줄을 대부분 빠뜨립니다.
 
 ### 기울어진 스캔
 
@@ -101,10 +101,10 @@ leam the next
 The tidyverse encompasses the repeated tasks at the heart of every data science project:
 data import, tidying, manipulation visualisation, and programming. We expect that almost
 every project will use multiple domain-specific packages outside of the tidyverse: our goal
-is to provide toolin for the most common challenæs; not to solve evew oossible problem
+is to provide toolin for the most common challenæs: not to solve evew oossible nroblem
 ```
 
-기울기를 2.5도로 재서 줄마다 똑바로 읽지만, 흐림과 노이즈 때문에 글자와 마침표를 꽤 놓칩니다. Its를 `lts`로, learning을 `leaming`으로, every possible을 `evew oossible`로 읽고, tooling과 challenges를 `toolin`, `challenæs`로 읽으며, data 끝부분은 `■`가 됩니다.
+기울기를 2.5도로 재서 줄마다 똑바로 읽지만, 흐림과 노이즈 때문에 글자와 마침표를 꽤 놓칩니다. Its를 `lts`로, learning을 `leaming`으로, every possible problem을 `evew oossible nroblem`으로, 세미콜론을 콜론으로 읽고, tooling과 challenges를 `toolin`, `challenæs`로 읽으며, data 끝부분은 `■`가 됩니다.
 
 한국어 예시는 저작권법 제7조에 따라 자유롭게 쓸 수 있는 법령으로, [legalize-kr](https://github.com/legalize-kr/legalize-kr)에서 가져왔습니다. 표는 Anwar, "BCAWT: Automated tool for codon usage bias analysis for molecular evolution", Journal of Open Source Software, 2019([doi:10.21105/joss.01500](https://doi.org/10.21105/joss.01500))에서, 두 문단은 Wickham 외, "Welcome to the Tidyverse", Journal of Open Source Software, 2019([doi:10.21105/joss.01686](https://doi.org/10.21105/joss.01686))에서 가져왔고, 두 논문 모두 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 라이선스입니다. 원본 파일과 이 예시들을 다시 만드는 스크립트는 [.github/assets](https://github.com/mathbook3948/ocrleaf/tree/main/.github/assets)에 있습니다.
 

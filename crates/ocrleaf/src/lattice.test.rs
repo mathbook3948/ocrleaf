@@ -220,3 +220,70 @@ fn a_dense_line_stays_within_the_parts_the_charge_allows() {
     assert!(found.primitives.capacity() <= max_parts(width + 2));
     assert!(segment_bytes(width + 2) >= found.primitives.capacity() * size_of::<Primitive>());
 }
+
+fn slanted_pair(gap: usize, left_end: usize) -> Segmented {
+    let width = 70;
+    let page = bits_from(width, 60, |x, y| {
+        if !(12..40).contains(&y) {
+            return false;
+        }
+        let edge = left_end + (y - 12) / 4;
+        (10..edge).contains(&x) || (edge + gap..50).contains(&x)
+    });
+    let line = FloatBox {
+        x0: 0.0,
+        y0: 10.0,
+        x1: width as f32,
+        y1: 42.0,
+    };
+    segment(&page, Frame::new(0), &line, scale_300(width, 60))
+}
+
+#[test]
+fn a_kerned_pair_whose_slants_share_columns_is_cut_between_its_letters() {
+    let found = slanted_pair(2, 24);
+    let spans: Vec<(i32, i32)> = found.primitives.iter().map(|p| (p.x0, p.x1)).collect();
+    assert_eq!(spans.len(), 2, "{spans:?}");
+    assert!((26..=31).contains(&spans[0].1), "{spans:?}");
+    assert_eq!(spans[1].0, spans[0].1);
+    assert!(found.primitives[1].forced);
+    assert_eq!(natural_edges(&found).len(), 1);
+}
+
+#[test]
+fn pieces_that_share_more_columns_than_a_kerned_pair_stay_one_run() {
+    let found = slanted_pair(2, 14);
+    let spans: Vec<(i32, i32)> = found.primitives.iter().map(|p| (p.x0, p.x1)).collect();
+    assert_eq!(spans, vec![(10, 50)]);
+}
+
+#[test]
+fn labeling_the_widest_run_of_specks_keeps_every_work_area_within_its_charge() {
+    let width = LABEL_WIDTH;
+    let rows = LABEL_ROWS;
+    let page = bits_from(width, rows, |x, y| (x + y) % 2 == 0);
+    let mut labeler = Labeler::new();
+    let capacities = |labeler: &Labeler| {
+        [
+            labeler.parent.capacity(),
+            labeler.boxes.capacity(),
+            labeler.previous.capacity(),
+            labeler.current.capacity(),
+            labeler.tall.capacity(),
+            labeler.cuts.capacity(),
+        ]
+    };
+    let before = capacities(&labeler);
+    let bounds = (0, 0, width as i32, rows as i32);
+    kerned_cuts(
+        &page,
+        Frame::new(0),
+        bounds,
+        (0, width),
+        rows as i32,
+        &mut labeler,
+    );
+    assert_eq!(capacities(&labeler), before);
+    assert!(!labeler.parent.is_empty());
+    assert!(segment_bytes(0) >= Labeler::BYTES);
+}

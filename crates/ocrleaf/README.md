@@ -56,13 +56,13 @@ A table from a published paper, rendered at 300 dpi.
 <img src="https://raw.githubusercontent.com/mathbook3948/ocrleaf/main/.github/assets/table.png" alt="A table with two columns, CSV file name and Description, between horizontal rules" width="600">
 
 ```text
-BCA/VT returns CSV files containing the CUB indices output (Table 1).
+BCAWT returns CSV files containing the CUB indices output (Table 1).
 Table 1: Explanation of the CSV output files from BCAWT. (Abbreviations)
 CSV file name
 Description
-A「CG
+ATCG
 contains ; gene id, GC, GCI, GC2, GC3,
-GC12, AT, AT3 A3, T3, C3, G3, GR /Y,
+GC12, AT, AT3 A3, T3, C3, G3, GRAVY,
 AROMO and, Gene Length
 CA RSCU
 contains ; each RSCU result for each
@@ -84,7 +84,7 @@ contains; putative optimal codons
 detected
 ```
 
-ocrleaf reads a table one cell to a line, from left to right and top to bottom, and does not rebuild its grid. The rules of the table come back separately in `Text::rules`, and every word has its box, so a caller can put the cells back in place. Here a few letters are misread, such as BCAWT as `BCA/VT`, CAI as `CAl`, and GRAVY as `GR /Y`, and most underscores in names like `CA_RSCU` are lost.
+ocrleaf reads a table one cell to a line, from left to right and top to bottom, and does not rebuild its grid. The rules of the table come back separately in `Text::rules`, and every word has its box, so a caller can put the cells back in place. Here a few letters are misread, such as CAI as `CAl`, and most underscores in names like `CA_RSCU` are lost.
 
 ### A skewed scan
 
@@ -101,10 +101,10 @@ leam the next
 The tidyverse encompasses the repeated tasks at the heart of every data science project:
 data import, tidying, manipulation visualisation, and programming. We expect that almost
 every project will use multiple domain-specific packages outside of the tidyverse: our goal
-is to provide toolin for the most common challenæs; not to solve evew oossible problem
+is to provide toolin for the most common challenæs: not to solve evew oossible nroblem
 ```
 
-ocrleaf measures the tilt as 2.5 degrees and reads each line straight across, but the blur and noise cost letters and periods: `lts` for Its, `leaming` for learning, `toolin` and `challenæs` for tooling and challenges, `evew oossible` for every possible, and a `■` for the end of data.
+ocrleaf measures the tilt as 2.5 degrees and reads each line straight across, but the blur and noise cost letters and periods: `lts` for Its, `leaming` for learning, `toolin` and `challenæs` for tooling and challenges, `evew oossible nroblem` for every possible problem, a colon for a semicolon, and a `■` for the end of data.
 
 The Korean text is a public work, free to use under Article 7 of the Korean Copyright Act, taken from [legalize-kr](https://github.com/legalize-kr/legalize-kr). The table is from "BCAWT: Automated tool for codon usage bias analysis for molecular evolution" by Anwar, Journal of Open Source Software, 2019 ([doi:10.21105/joss.01500](https://doi.org/10.21105/joss.01500)), and the paragraphs are from "Welcome to the Tidyverse" by Wickham et al., Journal of Open Source Software, 2019 ([doi:10.21105/joss.01686](https://doi.org/10.21105/joss.01686)), both under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files and the script that remakes these examples are in [.github/assets](https://github.com/mathbook3948/ocrleaf/tree/main/.github/assets).
 

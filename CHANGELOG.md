@@ -8,6 +8,8 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 - A syllable that a lattice cut runs through, such as 공 in 민주공화국 or 무 in 의무 set in a serif font, is no longer dropped from its word, since an edge whose crop set aside a whole end piece as its neighbour's ink read as the shorter glyph and swallowed that piece unread, and such an edge is now not a glyph.
 - A line that starts with a circled number or another glyph well taller than its text, such as `② 국가는 법률이 정하는`, no longer loses every space, since its gaps are now measured against the height of its text and not of its tallest glyph.
+- A kerned pair whose slants share columns, such as AW in BCAWT or AV in GRAVY, is no longer read as `/V` or a space, since a run is now also cut between its connected letters where they overlap by no more than a kerned pair does.
+- The em and baseline of a line are estimated from every glyph of its first reading and not from a sample, so one glyph more or less no longer moves the context of the whole line.
 
 ## 0.1.3
 

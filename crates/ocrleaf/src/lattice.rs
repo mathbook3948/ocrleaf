@@ -124,6 +124,7 @@ fn stroke_end(columns: &Columns, dip: &Dip, end: usize) -> usize {
         && columns.one_stroke(cut)
         && smoothed(&columns.ink, cut) * 100 <= dip.level * LOW_PERCENT
     {
+        work::add(1);
         cut += 1;
     }
     cut

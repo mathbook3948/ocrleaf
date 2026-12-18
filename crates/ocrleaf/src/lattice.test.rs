@@ -287,3 +287,12 @@ fn labeling_the_widest_run_of_specks_keeps_every_work_area_within_its_charge() {
     assert!(!labeler.parent.is_empty());
     assert!(segment_bytes(0) >= Labeler::BYTES);
 }
+
+#[test]
+fn a_thin_stroke_that_joins_two_letters_stays_with_the_letter_on_its_left() {
+    let found = read(&[(10, 18, 14, 42), (14, 18, 22, 21), (22, 18, 36, 42)], 60);
+    assert_eq!(found.primitives.len(), 2);
+    assert_eq!(found.primitives[0].x0, 10);
+    assert_eq!(found.primitives[0].x1, 21);
+    assert_eq!(found.primitives[1].x0, 21);
+}

@@ -6,6 +6,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- Japanese で in a font that sets its voicing mark above the top of て, as in までです or ので, is no longer read as 七, since the candidate that the shape alone ranks first now always reaches the language model, however the size penalty ranks it.
 - A scanned r whose arm touches the next letter, such as re in hire or return, is no longer read as m with that letter, since a valley that holds one thin stroke is now cut at the right end of that stroke and no longer leaves part of the arm on the next letter.
 - Two narrow letters a column apart, such as rn in learning or nt in winter, are no longer read as one m, since an ASCII letter or digit is now never read across an empty column.
 - A syllable that a lattice cut runs through, such as 공 in 민주공화국 or 무 in 의무 set in a serif font, is no longer dropped from its word, since an edge whose crop set aside a whole end piece as its neighbour's ink read as the shorter glyph and swallowed that piece unread, and such an edge is now not a glyph.

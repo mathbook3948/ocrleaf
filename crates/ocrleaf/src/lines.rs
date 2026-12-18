@@ -11,31 +11,26 @@ use crate::stats::weighted_median;
 use crate::trig::Frame;
 use crate::work;
 
+mod drawing;
+mod order;
+
 const PIECE_GAP_PERCENT: f32 = 50.0;
 const MERGE_GAP_PERCENT: f32 = 150.0;
-const COLUMN_GAP_PERCENT: f32 = 200.0;
 const MIN_OVERLAP: f32 = 0.3;
-const BAND_TOLERANCE_PERCENT: f32 = 20.0;
 const RULE_REACH: f32 = 3.0;
 const COMPACT_GAP_PERCENT: f32 = 25.0;
 const COMPACT_SIDE_PERCENT: f32 = 150.0;
-const NEIGHBOUR_REACH_PERCENT: f32 = 700.0;
 const MAX_LINE_PERCENT: f32 = 250.0;
 const TALL_PERCENT: f32 = 150.0;
 const MIN_WORD_LETTERS: u32 = 2;
 const MAX_SIZE_RATIO: f32 = 3.0;
-const MAX_CUT_DEPTH: u32 = 32;
 const RULE_SLACK: f32 = 0.25;
-const GUTTER_PERCENT: f32 = 50.0;
 const MIN_LINE_PIXELS: u32 = 12;
 const MIN_LINE_HEIGHT_PERCENT: f32 = 40.0;
 const MIN_WIDE_LINE_PERCENT: f32 = 300.0;
 const MIN_MEAN_PIECE_PERMILLE: f32 = 20.0;
 const RAGGED_PERCENT: u64 = 190;
 const SOLID_FILL_PERCENT: u64 = 85;
-const SERIES_MIN: usize = 3;
-const SERIES_EDGE_PERCENT: f32 = 10.0;
-const SERIES_SIZE_PERCENT: f32 = 25.0;
 
 /// One text line: its box in the deskewed frame, and the box that holds it in input pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,12 +84,6 @@ impl Mass {
         self.marks += other.marks;
         self.solids += other.solids;
     }
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct Neighbours {
-    glyphs: i64,
-    junk: i64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -335,186 +324,6 @@ fn split_runs(
     groups
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Block {
-    x0: f32,
-    x1: f32,
-    count: u32,
-}
-
-impl Block {
-    fn width(&self) -> f32 {
-        self.x1 - self.x0
-    }
-
-    fn absorb(&mut self, other: &Block) {
-        self.x0 = self.x0.min(other.x0);
-        self.x1 = self.x1.max(other.x1);
-        self.count += other.count;
-    }
-}
-
-fn blocks_of(members: &[usize], fragments: &[Fragment], column_gap: f32) -> Vec<Block> {
-    let mut blocks: Vec<Block> = Vec::new();
-    for &index in members {
-        let b = &fragments[index].frame_box;
-        let next = Block {
-            x0: b.x0,
-            x1: b.x1,
-            count: 1,
-        };
-        match blocks.last_mut() {
-            Some(last) if next.x0 - last.x1 < column_gap => last.absorb(&next),
-            _ => blocks.push(next),
-        }
-    }
-    blocks
-}
-
-fn merge_blocks(first: &[Block], second: &[Block], column_gap: f32) -> Vec<Block> {
-    let mut all: Vec<Block> = first.iter().chain(second).copied().collect();
-    all.sort_by(|a, b| a.x0.total_cmp(&b.x0));
-    let mut blocks: Vec<Block> = Vec::with_capacity(all.len());
-    for next in all {
-        match blocks.last_mut() {
-            Some(last) if next.x0 - last.x1 < column_gap => last.absorb(&next),
-            _ => blocks.push(next),
-        }
-    }
-    blocks
-}
-
-fn column_blocks(blocks: &[Block], rules: &RuleIndex, top: f32, bottom: f32) -> Option<Vec<Block>> {
-    let mut columns: Vec<Block> = Vec::with_capacity(blocks.len());
-    for next in blocks {
-        work::add(1);
-        match columns.last_mut() {
-            Some(last) if rules.horizontal_across(last.x1, next.x0, top, bottom) => {
-                last.absorb(next);
-            }
-            _ => columns.push(*next),
-        }
-    }
-    let text_like = columns.iter().all(|block| block.count >= 2)
-        && columns.windows(2).all(|pair| {
-            pair[1].x0 - pair[0].x1 <= pair[0].width().min(pair[1].width()) * GUTTER_PERCENT / 100.0
-        });
-    (columns.len() > 1 && text_like).then_some(columns)
-}
-
-fn sorted_by_x(members: &mut [usize], fragments: &[Fragment]) {
-    members.sort_by(|&a, &b| {
-        let (a, b) = (&fragments[a].frame_box, &fragments[b].frame_box);
-        a.x0.total_cmp(&b.x0).then(a.y0.total_cmp(&b.y0))
-    });
-}
-
-fn sorted_by_y(members: &mut [usize], fragments: &[Fragment]) {
-    members.sort_by(|&a, &b| {
-        let (a, b) = (&fragments[a].frame_box, &fragments[b].frame_box);
-        a.y0.total_cmp(&b.y0).then(a.x0.total_cmp(&b.x0))
-    });
-}
-
-fn extent_of(members: &[usize], fragments: &[Fragment]) -> (f32, f32) {
-    members
-        .iter()
-        .fold((f32::MAX, f32::MIN), |(top, bottom), &i| {
-            let b = &fragments[i].frame_box;
-            (top.min(b.y0), bottom.max(b.y1))
-        })
-}
-
-fn into_columns(members: Vec<usize>, columns: &[Block], fragments: &[Fragment]) -> Vec<Vec<usize>> {
-    let mut parts: Vec<Vec<usize>> = vec![Vec::new(); columns.len()];
-    let mut current = 0;
-    for index in members {
-        while current + 1 < columns.len()
-            && fragments[index].frame_box.x0 >= columns[current + 1].x0
-        {
-            current += 1;
-        }
-        parts[current].push(index);
-    }
-    parts
-}
-
-fn reading_order(fragments: &[Fragment], rules: &RuleIndex, typical: f32) -> Vec<usize> {
-    let column_gap = typical * COLUMN_GAP_PERCENT / 100.0;
-    let band_tolerance = typical * BAND_TOLERANCE_PERCENT / 100.0;
-    let mut result = Vec::with_capacity(fragments.len());
-    let mut stack: Vec<(u32, Vec<usize>)> = vec![(0, (0..fragments.len()).collect())];
-    while let Some((depth, mut members)) = stack.pop() {
-        work::add(members.len() as u64);
-        if members.len() <= 1 {
-            result.extend(members);
-            continue;
-        }
-        if depth >= MAX_CUT_DEPTH {
-            sorted_by_y(&mut members, fragments);
-            result.extend(members);
-            continue;
-        }
-        let (top, bottom) = extent_of(&members, fragments);
-        sorted_by_x(&mut members, fragments);
-        let blocks = blocks_of(&members, fragments, column_gap);
-        if let Some(columns) = column_blocks(&blocks, rules, top, bottom) {
-            let parts = into_columns(members, &columns, fragments);
-            stack.extend(parts.into_iter().rev().map(|part| (depth + 1, part)));
-            continue;
-        }
-        sorted_by_y(&mut members, fragments);
-        let bands = split_runs(
-            &members,
-            fragments,
-            |f| f.frame_box.y0,
-            |f| f.frame_box.y1,
-            |reach, next, _| next >= reach - band_tolerance,
-        );
-        if bands.len() == 1 {
-            sorted_by_x(&mut members, fragments);
-            result.extend(members);
-            continue;
-        }
-        let mut sections: Vec<Vec<usize>> = Vec::new();
-        let mut section: Vec<usize> = Vec::new();
-        let mut section_blocks: Vec<Block> = Vec::new();
-        let (mut section_top, mut section_bottom) = (f32::MAX, f32::MIN);
-        for mut band in bands {
-            work::add(band.len() as u64);
-            let (band_top, band_bottom) = extent_of(&band, fragments);
-            sorted_by_x(&mut band, fragments);
-            let band_blocks = blocks_of(&band, fragments, column_gap);
-            let merged = merge_blocks(&section_blocks, &band_blocks, column_gap);
-            let joins = !section.is_empty()
-                && column_blocks(
-                    &merged,
-                    rules,
-                    section_top.min(band_top),
-                    section_bottom.max(band_bottom),
-                )
-                .is_some();
-            if !joins && !section.is_empty() {
-                sections.push(std::mem::take(&mut section));
-                section_blocks.clear();
-                (section_top, section_bottom) = (f32::MAX, f32::MIN);
-            }
-            section_blocks = if joins { merged } else { band_blocks };
-            section_top = section_top.min(band_top);
-            section_bottom = section_bottom.max(band_bottom);
-            section.extend(band);
-        }
-        sections.push(section);
-        if sections.len() == 1 {
-            sorted_by_y(&mut members, fragments);
-            result.extend(members);
-            continue;
-        }
-        stack.extend(sections.into_iter().rev().map(|part| (depth + 1, part)));
-    }
-    result
-}
-
 pub(crate) fn to_input_bounds(frame_box: &FloatBox, frame: Frame, scale: Scale) -> FloatBox {
     let corners = [
         (frame_box.x0, frame_box.y0),
@@ -541,125 +350,6 @@ pub(crate) fn to_input_bounds(frame_box: &FloatBox, frame: Frame, scale: Scale) 
             y1: y,
         })
     })
-}
-
-type Key = fn(&FloatBox) -> (f32, f32);
-
-fn clusters(
-    items: &mut [(usize, f32, f32)],
-    along: impl Fn(&(usize, f32, f32)) -> f32,
-    tolerance: impl Fn(f32) -> f32,
-) -> Vec<std::ops::Range<usize>> {
-    items.sort_by(|a, b| along(a).total_cmp(&along(b)));
-    work::add(items.len() as u64);
-    let mut found = Vec::new();
-    let mut start = 0;
-    for at in 1..=items.len() {
-        if at == items.len()
-            || along(&items[at]) - along(&items[start]) > tolerance(along(&items[start]))
-        {
-            found.push(start..at);
-            start = at;
-        }
-    }
-    found
-}
-
-fn series_members(items: &mut [(usize, f32, f32)], edge_tolerance: f32, found: &mut [bool]) {
-    for edge_cluster in clusters(items, |item| item.1, |_| edge_tolerance) {
-        let group = &mut items[edge_cluster];
-        for size_cluster in clusters(
-            group,
-            |item| item.2,
-            |size| (size * SERIES_SIZE_PERCENT / 100.0).max(1.0),
-        ) {
-            if size_cluster.len() >= SERIES_MIN {
-                for item in &group[size_cluster] {
-                    found[item.0] = true;
-                }
-            }
-        }
-    }
-}
-
-fn bar_series(groups: &[Fragment], typical: f32) -> Vec<bool> {
-    let edge_tolerance = (typical * SERIES_EDGE_PERCENT / 100.0).max(2.0);
-    let strokes: Vec<usize> = (0..groups.len())
-        .filter(|&at| groups[at].mass.is_solid_stroke())
-        .collect();
-    let mut found = vec![false; groups.len()];
-    let keys: [Key; 8] = [
-        |b| (b.y1, b.x1 - b.x0),
-        |b| (b.y0, b.x1 - b.x0),
-        |b| (b.x0, b.height()),
-        |b| (b.x1, b.height()),
-        |b| (b.x0, b.x1 - b.x0),
-        |b| (b.x1, b.x1 - b.x0),
-        |b| (b.y0, b.height()),
-        |b| (b.y1, b.height()),
-    ];
-    for key in keys {
-        let mut items: Vec<(usize, f32, f32)> = strokes
-            .iter()
-            .map(|&at| {
-                let (edge, size) = key(&groups[at].frame_box);
-                (at, edge, size)
-            })
-            .collect();
-        series_members(&mut items, edge_tolerance, &mut found);
-    }
-    found
-}
-
-fn text_groups(groups: Vec<Fragment>, drawing: &[FloatBox], typical: f32) -> Vec<Fragment> {
-    let cell_size = typical * NEIGHBOUR_REACH_PERCENT / 100.0;
-    let cell = |b: &FloatBox| {
-        (
-            ((b.x0 + b.x1) / 2.0 / cell_size).floor() as i32,
-            ((b.y0 + b.y1) / 2.0 / cell_size).floor() as i32,
-        )
-    };
-    let mut tally: BTreeMap<(i32, i32), Neighbours> = BTreeMap::new();
-    for group in &groups {
-        work::add(1);
-        let entry = tally.entry(cell(&group.frame_box)).or_default();
-        if group.mass.letters > 0 {
-            entry.glyphs += 1;
-        } else if !group.mass.reads_as_glyphs() {
-            entry.junk += 1;
-        }
-    }
-    for b in drawing {
-        work::add(1);
-        tally.entry(cell(b)).or_default().junk += 1;
-    }
-    let series = bar_series(&groups, typical);
-    groups
-        .into_iter()
-        .enumerate()
-        .filter(|(at, group)| {
-            work::add(1);
-            if group.mass.letters > 0 {
-                return true;
-            }
-            let tall = group.frame_box.height() >= typical * MIN_LINE_HEIGHT_PERCENT / 100.0;
-            if !group.mass.reads_as_glyphs() || !tall || series[*at] {
-                return false;
-            }
-            let (cx, cy) = cell(&group.frame_box);
-            let mut around = Neighbours::default();
-            for x in cx - 1..=cx + 1 {
-                for y in cy - 1..=cy + 1 {
-                    if let Some(found) = tally.get(&(x, y)) {
-                        around.glyphs += found.glyphs;
-                        around.junk += found.junk;
-                    }
-                }
-            }
-            around.junk <= around.glyphs + 1
-        })
-        .map(|(_, group)| group)
-        .collect()
 }
 
 /// Groups the text components into lines and orders them for reading.
@@ -735,8 +425,8 @@ pub(crate) fn build_lines(
         .into_iter()
         .map(|(b, _)| b)
         .collect();
-    let fragments = text_groups(fragments, &drawing_boxes, typical);
-    reading_order(&fragments, &index, typical)
+    let fragments = drawing::text_groups(fragments, &drawing_boxes, typical);
+    order::reading_order(&fragments, &index, typical)
         .into_iter()
         .map(|position| {
             let frame_box = fragments[position].frame_box;

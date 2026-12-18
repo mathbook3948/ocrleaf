@@ -603,3 +603,82 @@ fn a_sliver_reaching_in_from_the_neighbour_is_cut_away_but_a_part_of_the_glyph_s
     let (width, _, _) = cutter.cut(&big_stroke, frame, region).unwrap();
     assert_eq!(width, 10);
 }
+
+fn ranked_of(classes: &[u32]) -> Ranked {
+    let mut ranked = Ranked {
+        items: [Candidate::default(); OUTPUT],
+        len: classes.len(),
+    };
+    for (at, &class) in classes.iter().enumerate() {
+        ranked.items[at] = Candidate {
+            class,
+            distance: 100 * (at as u32 + 1),
+        };
+    }
+    ranked
+}
+
+fn classes(ranked: &Ranked) -> Vec<u32> {
+    ranked.items[..ranked.len]
+        .iter()
+        .map(|item| item.class)
+        .collect()
+}
+
+#[test]
+fn the_best_shape_that_the_size_penalty_ranks_low_is_kept_for_the_decoder() {
+    let best = |class: u32| Candidate {
+        class,
+        distance: 9_000,
+    };
+    let mut ranked = ranked_of(&[0, 1, 2, 3, 4, 5, 6, 7]);
+    keep_within(&mut ranked, best(6), 3);
+    assert_eq!(classes(&ranked), vec![0, 1, 2, 6, 3, 4, 5, 7]);
+    let mut ranked = ranked_of(&[0, 1, 2, 3, 4, 5, 6, 7]);
+    keep_within(&mut ranked, best(9), 3);
+    assert_eq!(classes(&ranked), vec![0, 1, 2, 9, 3, 4, 5, 6]);
+    assert_eq!(ranked.items[3].distance, 9_000);
+}
+
+#[test]
+fn the_best_shape_already_among_the_decoder_candidates_keeps_its_place() {
+    let mut ranked = ranked_of(&[0, 1, 2, 3, 4]);
+    let third = ranked.items[2];
+    keep_within(&mut ranked, third, 3);
+    assert_eq!(classes(&ranked), vec![0, 1, 2, 3, 4]);
+}
+
+#[test]
+fn a_glyph_set_taller_than_its_templates_stays_a_candidate_of_the_decoder() {
+    let recognizer = Recognizer::new().unwrap();
+    let templates = recognizer.templates();
+    let others = "ゼぜぞ七てざずぎぐげ";
+    let mut recognition = Recognition {
+        shortlist: [Candidate::default(); SHORTLIST],
+        len: 0,
+        ink: InkBox {
+            x0: 1659,
+            y0: 634,
+            x1: 1702,
+            y1: 674,
+        },
+    };
+    for (at, c) in "で".chars().chain(others.chars()).enumerate() {
+        recognition.shortlist[at] = Candidate {
+            class: templates.class_of(c).unwrap() as u32,
+            distance: 28_000 + 400 * at as u32,
+        };
+        recognition.len += 1;
+    }
+    let context = LineContext {
+        em: 44 * EM_SCALE as i32,
+        baseline: 676 * EM_SCALE as i32,
+    };
+    let ranked = recognizer.rank(&recognition, Some(&context));
+    let read: Vec<char> = ranked.items[..CANDIDATES]
+        .iter()
+        .map(|item| templates.char_of(item.class as usize))
+        .collect();
+    assert!(read.contains(&'で'), "{read:?}");
+    assert_ne!(read[0], 'で');
+}

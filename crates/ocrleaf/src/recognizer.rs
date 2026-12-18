@@ -1,4 +1,5 @@
 use crate::bitmap::BitPage;
+use crate::decode::CANDIDATES;
 use crate::features::FEATURE_DIM;
 use crate::features::Feature;
 use crate::features::RASTER_SIDE;
@@ -138,6 +139,23 @@ fn insert_sorted(list: &mut [Candidate], len: &mut usize, candidate: Candidate) 
         at -= 1;
     }
     list[at] = candidate;
+}
+
+fn keep_within(ranked: &mut Ranked, best: Candidate, slot: usize) {
+    let found = ranked.items[..ranked.len]
+        .iter()
+        .position(|item| item.class == best.class);
+    if found.is_some_and(|at| at <= slot) || ranked.len <= slot {
+        return;
+    }
+    let at = match found {
+        Some(at) => at,
+        None => {
+            ranked.items[ranked.len - 1] = best;
+            ranked.len - 1
+        }
+    };
+    ranked.items[slot..=at].rotate_right(1);
 }
 
 impl Cutter {
@@ -480,12 +498,16 @@ impl<'a> Recognizer<'a> {
     }
 
     /// The best candidates of a recognition, ordered by distance plus, when a context is given,
-    /// the penalty for disagreeing with the size and position the line expects.
+    /// the penalty for disagreeing with the size and position the line expects. The candidate the
+    /// shape alone likes best is kept among the ones the decoder reads, in the last of their
+    /// places when the penalty ranks it lower, so that the language model can still choose a
+    /// glyph that the page sets taller or wider than the template fonts do.
     pub(crate) fn rank(&self, recognition: &Recognition, context: Option<&LineContext>) -> Ranked {
         let mut ranked = Ranked {
             items: [Candidate::default(); OUTPUT],
             len: 0,
         };
+        let mut shape_best = None;
         for candidate in &recognition.shortlist[..recognition.len] {
             let class = candidate.class as usize;
             let rare = self
@@ -500,14 +522,17 @@ impl<'a> Recognizer<'a> {
             };
             let extra =
                 prior + context.map_or(0, |context| self.penalty(class, recognition.ink, context));
-            insert_sorted(
-                &mut ranked.items,
-                &mut ranked.len,
-                Candidate {
-                    class: candidate.class,
-                    distance: candidate.distance.saturating_add(extra),
-                },
-            );
+            let scored = Candidate {
+                class: candidate.class,
+                distance: candidate.distance.saturating_add(extra),
+            };
+            insert_sorted(&mut ranked.items, &mut ranked.len, scored);
+            if shape_best.is_none() {
+                shape_best = Some(scored);
+            }
+        }
+        if let Some(best) = shape_best {
+            keep_within(&mut ranked, best, CANDIDATES - 1);
         }
         ranked
     }

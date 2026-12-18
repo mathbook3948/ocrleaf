@@ -65,7 +65,8 @@ pub(crate) struct Recognition {
     pub(crate) ink: InkBox,
 }
 
-/// The ranked candidates handed out for one glyph.
+/// The ranked candidates handed out for one glyph, by distance, except that the candidate the
+/// shape alone likes best may stand in the last place the decoder reads ahead of nearer ones.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Ranked {
     pub(crate) items: [Candidate; OUTPUT],

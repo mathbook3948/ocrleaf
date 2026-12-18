@@ -25,6 +25,7 @@ const LABEL_WIDTH: usize = 3 * LABEL_ROWS;
 const LABEL_SEGMENTS: usize = (LABEL_WIDTH.div_ceil(2) + 1) * LABEL_ROWS;
 const GLYPH_HEIGHT_PERCENT: i32 = 40;
 const MAX_KERN_PERCENT: i32 = 25;
+const LOW_PERCENT: u32 = 150;
 
 /// One run of columns of the line in the deskewed frame, with the rows its ink spans.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,6 +111,25 @@ fn project(bits: &BitPage, frame: Frame, bounds: (i32, i32, i32, i32)) -> Column
     columns
 }
 
+impl Columns {
+    fn one_stroke(&self, at: usize) -> bool {
+        let span = (self.bottom[at] - self.top[at]).max(0) as u32;
+        span <= 2 * self.ink[at]
+    }
+}
+
+fn stroke_end(columns: &Columns, dip: &Dip, end: usize) -> usize {
+    let mut cut = dip.last + 1;
+    while cut < end
+        && columns.one_stroke(cut)
+        && smoothed(&columns.ink, cut) * 100 <= dip.level * LOW_PERCENT
+    {
+        work::add(1);
+        cut += 1;
+    }
+    cut
+}
+
 fn smoothed(ink: &[u32], at: usize) -> u32 {
     let before = if at > 0 { ink[at - 1] } else { 0 };
     let after = ink.get(at + 1).copied().unwrap_or(0);
@@ -129,7 +149,8 @@ struct Dip {
     left: u32,
 }
 
-fn split_run(ink: &[u32], from: usize, to: usize, limits: &Limits, out: &mut Vec<Part>) {
+fn split_run(columns: &Columns, from: usize, to: usize, limits: &Limits, out: &mut Vec<Part>) {
+    let ink = &columns.ink;
     let mut start = from;
     let mut peak = 0u32;
     let mut right = 0u32;
@@ -173,7 +194,11 @@ fn split_run(ink: &[u32], from: usize, to: usize, limits: &Limits, out: &mut Vec
         if let Some(held) = &dip
             && held.level * 100 <= held.left.min(right) * depth
         {
-            let cut = (held.first + held.last) / 2;
+            let cut = if (held.first..=held.last).all(|at| columns.one_stroke(at)) {
+                stroke_end(columns, held, to - limits.min_part)
+            } else {
+                (held.first + held.last) / 2
+            };
             out.push((start, cut, false));
             start = cut;
             peak = right;
@@ -421,7 +446,7 @@ pub(crate) fn segment(bits: &BitPage, frame: Frame, line: &FloatBox, scale: Scal
         work::add((at - start) as u64);
         if total >= min_ink {
             let first = parts.len();
-            split_run(&columns.ink, start, at, &limits, &mut parts);
+            split_run(&columns, start, at, &limits, &mut parts);
             if at - start > limits.narrow {
                 let labeler = labeler.get_or_insert_with(Labeler::new);
                 kerned_cuts(bits, frame, bounds, (start, at), height, labeler);

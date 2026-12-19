@@ -515,9 +515,13 @@ impl<'a> Engine<'a> {
                 };
                 let ranked = self.recognizer.rank(recognition, context.as_ref());
                 let best = ranked.items[0];
-                if ranked.len > 0 && weights.distance(best.distance) <= GLYPH_REJECT {
+                let judged = self
+                    .recognizer
+                    .confidence_distance(recognition, best.class, context.as_ref())
+                    .unwrap_or(best.distance);
+                if ranked.len > 0 && weights.distance(judged) <= GLYPH_REJECT {
                     reading.chars.push((best.class, *edge));
-                    reading.distances.push(best.distance);
+                    reading.distances.push(judged);
                 }
             }
             let templates = self.recognizer.templates();
@@ -617,6 +621,19 @@ impl<'a> Engine<'a> {
             let class = templates.lower_bound(twin);
             (class < templates.classes && templates.char_of(class) == twin).then_some(class as u32)
         });
+        for (&(class, edge), distance) in reading.chars.iter().zip(&mut reading.distances) {
+            let judged = scored
+                .iter()
+                .find(|item| item.edge.from == edge.from && item.edge.to == edge.to)
+                .and_then(|item| item.recognition.as_ref())
+                .and_then(|recognition| {
+                    self.recognizer
+                        .confidence_distance(recognition, class, context.as_ref())
+                });
+            if let Some(judged) = judged {
+                *distance = judged;
+            }
+        }
         (reading, spacing)
     }
 }

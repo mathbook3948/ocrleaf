@@ -160,17 +160,18 @@ pub(crate) fn first_pass(
     path
 }
 
-/// The context of a line estimated from the edges of its first reading.
-pub(crate) fn context_of(
+/// The two most likely contexts of a line, with different baselines, estimated from the edges of
+/// its first reading.
+pub(crate) fn contexts_of(
     recognizer: &Recognizer,
     scored: &[Scored],
     path: &[usize],
-) -> Option<LineContext> {
+) -> Vec<LineContext> {
     let glyphs: Vec<Recognition> = path
         .iter()
         .filter_map(|&index| scored[index].recognition)
         .collect();
-    recognizer.calibrate(&glyphs)
+    recognizer.calibrations(&glyphs)
 }
 
 fn kind_at(kinds: &[Kind], class: u32) -> Kind {
@@ -329,12 +330,24 @@ fn splits_a_letter(kinds: &[Kind], class: u32, edge: &Edge) -> bool {
     edge.gap_squared > 0 && matches!(kind_at(kinds, class), Kind::AsciiLetter | Kind::AsciiDigit)
 }
 
+/// Reads a line by beam search over the lattice, as [`beam_with_cost`] does, without its cost.
+#[cfg(test)]
+pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes: usize) -> Reading {
+    beam_with_cost(weights, linker, scored, nodes).0
+}
+
 /// Reads a line by beam search over the lattice. An edge either holds one of its best few
 /// candidates, whose cost is the distance with the context penalty and the geometry of the
 /// edge plus what the language model says about the pair, or it is noise at a fixed cost.
 /// An ASCII letter or digit is never read from an edge that holds an empty column, since such
-/// a character is one piece across its width in every font.
-pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes: usize) -> Reading {
+/// a character is one piece across its width in every font. Returns the reading with its total
+/// cost, which readings of one line under other contexts are compared by.
+pub(crate) fn beam_with_cost(
+    weights: &Weights,
+    linker: &Linker,
+    scored: &[Scored],
+    nodes: usize,
+) -> (Reading, i64) {
     let keyed = linker.bigrams.is_some();
     let space = linker.bigrams.map_or(u32::MAX, |b| b.space());
     let mut outgoing: Vec<Vec<usize>> = vec![Vec::new(); nodes + 1];
@@ -442,8 +455,9 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
         .iter()
         .min_by_key(|h| (finish(h), h.last, h.trace))
     else {
-        return Reading::default();
+        return (Reading::default(), 0);
     };
+    let total = finish(winner);
     let mut chars = Vec::new();
     let mut distances = Vec::new();
     let mut scored_at = Vec::new();
@@ -460,11 +474,14 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
     chars.reverse();
     distances.reverse();
     scored_at.reverse();
-    Reading {
-        chars,
-        distances,
-        scored_at,
-    }
+    (
+        Reading {
+            chars,
+            distances,
+            scored_at,
+        },
+        total,
+    )
 }
 
 /// One word of a reading: its text, the box of its characters in the line's deskewed frame, and

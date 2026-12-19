@@ -10,6 +10,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A short Korean line that starts with 이, such as 이름, 이영희, or 케이블 in a table cell, is no longer read as 0| with the rest, since a line is now read under its two best estimates of its size and baseline and keeps the reading that costs less.
 - A number of narrow digits beside one wide digit, such as 110 in 세종대로 110, is no longer read as 1 1 0, since digits at one pitch are now also joined when the widest of them leaves less than the digit gap of that pitch unfilled.
 - A Korean counter after a number, such as 일 in 12일 or 년 in 2026년, is no longer split from the number by a space, since a digit that follows another digit at the pitch of its number is now measured from the edge of its advance to the character after it and not from its ink.
 - A number with a narrow digit, such as 12 in 2월 12일, is no longer read with a space after the 1, since a digit pair at the pitch of the other numbers of its line is now joined when most digit pairs of the line sit closer than the digit gap, even when no step breaks that pitch.

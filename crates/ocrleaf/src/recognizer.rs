@@ -33,6 +33,7 @@ const COARSE_CLAMP: i32 = 255;
 const CALIBRATION_BASELINES: usize = 5;
 const CALIBRATION_EMS: usize = 15;
 const EM_SCALE: i64 = 16;
+const CALIBRATION_KEPT: usize = 2;
 const SMALL_MARK_MILLI: i16 = 400;
 const SMALL_MARK_OFFSET_RELIEF: u32 = 8;
 const RARE_RANGES: [(char, char); 5] = [
@@ -647,9 +648,16 @@ impl<'a> Recognizer<'a> {
     /// observed baselines is scored by how well the best few shape candidates of every glyph
     /// agree with it, and the best pair wins. Returns `None` for a line without ink.
     pub(crate) fn calibrate(&self, line: &[Recognition]) -> Option<LineContext> {
+        self.calibrations(line).into_iter().next()
+    }
+
+    /// The best contexts of a line in the manner of [`Recognizer::calibrate`], best first, at
+    /// most two and each with its own baseline, since a short line whose first reading holds a
+    /// glyph cut in pieces can fit those pieces better than its true glyphs.
+    pub(crate) fn calibrations(&self, line: &[Recognition]) -> Vec<LineContext> {
         let glyphs: Vec<&Recognition> = line.iter().filter(|r| r.len > 0).collect();
         if glyphs.is_empty() {
-            return None;
+            return Vec::new();
         }
         let mut heights: Vec<i32> = glyphs.iter().map(|r| r.ink.y1 - r.ink.y0).collect();
         heights.sort_unstable();
@@ -670,7 +678,7 @@ impl<'a> Recognizer<'a> {
             .map(|&(_, bottom)| bottom * EM_SCALE as i32)
             .collect();
         baselines.push(bottoms[bottoms.len() / 2] * EM_SCALE as i32);
-        let mut best: Option<(u64, LineContext)> = None;
+        let mut all: Vec<(u64, LineContext)> = Vec::new();
         for step in 0..CALIBRATION_EMS {
             work::add((glyphs.len() * baselines.len()) as u64);
             let percent = i64::from(self.params.em_start_percent)
@@ -695,12 +703,20 @@ impl<'a> Recognizer<'a> {
                         .unwrap_or(0);
                     total += nearest;
                 }
-                if best.is_none_or(|(score, _)| total < score) {
-                    best = Some((total, context));
-                }
+                all.push((total, context));
             }
         }
-        best.map(|(_, context)| context)
+        all.sort_by_key(|&(total, _)| total);
+        let mut kept: Vec<LineContext> = Vec::new();
+        for (_, context) in all {
+            if kept.len() == CALIBRATION_KEPT {
+                break;
+            }
+            if kept.iter().all(|held| held.baseline != context.baseline) {
+                kept.push(context);
+            }
+        }
+        kept
     }
 }
 

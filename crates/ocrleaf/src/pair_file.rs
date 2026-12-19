@@ -19,6 +19,7 @@ pub struct Pairs<'a> {
 }
 
 /// One look-alike pair as the pair builder hands it to `serialize`.
+#[cfg(any(test, feature = "build"))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pair {
     /// The class that a score above the threshold chooses, the lower of the two.
@@ -158,6 +159,7 @@ pub fn projection_hash(templates: &Templates) -> u32 {
         })
 }
 
+#[cfg(any(test, feature = "build"))]
 /// Writes a pair file for the given templates. The pairs must come sorted by their classes, and
 /// each must hold one weight for each projected dimension of the templates.
 pub fn serialize(pairs: &[Pair], templates: &Templates) -> Vec<u8> {

@@ -239,7 +239,9 @@ impl Linker<'_> {
         miss.max(0) * i64::from(self.space_gain) / threshold
     }
 
-    /// How far a character stands from the one before it, for `link`.
+    /// How far a character stands from the one before it, for `link`. A digit beside a character
+    /// of another kind is measured from the edge of its advance, the digit pitch of the line,
+    /// and not from its ink, since a narrow digit such as 1 sits in the middle of its advance.
     pub(crate) fn gap(&self, before: Tail, class: u32, x0: i32, x1: i32) -> i32 {
         let gap = separation(self.kinds, self.spacing.pitch, before, class, x0, x1);
         let digits = is_digit_kind(kind_at(self.kinds, before.class))
@@ -249,8 +251,17 @@ impl Linker<'_> {
             self.spacing.digit_pitch > 0 && !breaks_pitch(step, self.spacing.digit_pitch);
         if digits && (gap < self.spacing.digit_gap || on_pitch) {
             0
-        } else {
+        } else if digits {
             gap
+        } else {
+            let room = |class: u32, x0: i32, x1: i32| {
+                if self.spacing.digit_pitch > 0 && is_digit_kind(kind_at(self.kinds, class)) {
+                    (self.spacing.digit_pitch - (x1 - x0)).max(0) / 2
+                } else {
+                    0
+                }
+            };
+            (gap - room(before.class, before.x0, before.x1) - room(class, x0, x1)).max(0)
         }
     }
 

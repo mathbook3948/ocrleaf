@@ -1163,3 +1163,21 @@ fn pieces_a_column_apart_still_make_one_character_of_another_script() {
     assert_eq!(letters_a_column_apart(0), vec![2]);
     assert_eq!(letters_a_column_apart(2), vec![2]);
 }
+
+#[test]
+fn a_syllable_after_a_digit_is_measured_from_the_advance_of_the_digit() {
+    let mut spacing = Spacing::new(Some(8), 0, HEIGHT);
+    let digit = Tail {
+        class: ASCII_DIGIT,
+        x0: 0,
+        x1: 12,
+    };
+    let unpitched = kinded(spacing);
+    let gap = unpitched.gap(digit, 0, 21, 45);
+    assert!(unpitched.link(ASCII_DIGIT, 0, gap).1);
+    spacing.digit_pitch = 20;
+    let pitched = kinded(spacing);
+    let gap = pitched.gap(digit, 0, 21, 45);
+    assert_eq!(gap, 5);
+    assert!(!pitched.link(ASCII_DIGIT, 0, gap).1);
+}

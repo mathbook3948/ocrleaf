@@ -20,6 +20,9 @@ const MIN_OVERLAP: f32 = 0.3;
 const RULE_REACH: f32 = 3.0;
 const COMPACT_GAP_PERCENT: f32 = 25.0;
 const COMPACT_SIDE_PERCENT: f32 = 150.0;
+const SPLIT_PART_PERCENT: f32 = 80.0;
+const SPLIT_BAND_PERCENT: f32 = 125.0;
+const SPLIT_PART_MIN_PERCENT: f32 = 25.0;
 const MAX_LINE_PERCENT: f32 = 250.0;
 const TALL_PERCENT: f32 = 150.0;
 const MIN_WORD_LETTERS: u32 = 2;
@@ -197,13 +200,38 @@ fn sorted_by_left(items: &[(FloatBox, Mass)]) -> Vec<usize> {
     order
 }
 
-fn is_compact(a: &FloatBox, b: &FloatBox, em: f32) -> bool {
+/// Whether a line may take a stacked band that holds the lower or upper half of its glyphs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Bands {
+    /// Halves are joined, for lines that are read.
+    Join,
+    /// Halves stay apart, for lines that only judge an orientation, since joining stacked
+    /// halves rebuilds sideways glyphs out of their strokes as readily as it rebuilds a line.
+    Apart,
+}
+
+fn is_compact(a: &FloatBox, b: &FloatBox, em: f32, bands: Bands) -> bool {
     let gap_x = (a.x0.max(b.x0) - a.x1.min(b.x1)).max(0.0);
     let gap_y = (a.y0.max(b.y0) - a.y1.min(b.y1)).max(0.0);
     let union = a.union(b);
     let limit = em * COMPACT_GAP_PERCENT / 100.0;
     let side = em * COMPACT_SIDE_PERCENT / 100.0;
-    gap_x <= limit && gap_y <= limit && union.x1 - union.x0 <= side && union.height() <= side
+    let glyph =
+        gap_x <= limit && gap_y <= limit && union.x1 - union.x0 <= side && union.height() <= side;
+    glyph || (bands == Bands::Join && is_split_band(a, b, em))
+}
+
+fn is_split_band(a: &FloatBox, b: &FloatBox, em: f32) -> bool {
+    let gap_y = (a.y0.max(b.y0) - a.y1.min(b.y1)).max(0.0);
+    let shared_x = a.x1.min(b.x1) - a.x0.max(b.x0);
+    let narrower = (a.x1 - a.x0).min(b.x1 - b.x0);
+    let part = em * SPLIT_PART_PERCENT / 100.0;
+    let least = em * SPLIT_PART_MIN_PERCENT / 100.0;
+    gap_y <= em * COMPACT_GAP_PERCENT / 100.0
+        && shared_x * 2.0 >= narrower
+        && (least..part).contains(&a.height())
+        && (least..part).contains(&b.height())
+        && a.union(b).height() <= em * SPLIT_BAND_PERCENT / 100.0
 }
 
 fn group(
@@ -213,6 +241,7 @@ fn group(
     gap_percent: f32,
     glyph_size: Option<f32>,
     art_size: Option<f32>,
+    bands: Bands,
 ) -> Vec<Fragment> {
     let gap = typical * gap_percent / 100.0;
     let bucket = (typical * 2.0).max(8.0);
@@ -244,7 +273,7 @@ fn group(
                     fragment.frame_box.y1.min(item.y1),
                 );
                 let compact =
-                    glyph_size.is_some_and(|em| is_compact(&fragment.frame_box, &item, em));
+                    glyph_size.is_some_and(|em| is_compact(&fragment.frame_box, &item, em, bands));
                 let stacked = art_size.is_some_and(|em| {
                     let small_letters = if fragment.frame_box.height() >= item.height() {
                         mass.letters
@@ -357,7 +386,10 @@ pub(crate) fn to_input_bounds(frame_box: &FloatBox, frame: Frame, scale: Scale) 
 /// Component boxes are turned into the deskewed frame mathematically, never as pixels. Left to
 /// right, a component joins the open line it overlaps vertically by half unless a gap wider than
 /// about a character, or a rule across the gap, separates them, which also keeps syllables that
-/// broke into several components in one line. The lines are ordered by a recursive cut in the
+/// broke into several components in one line. With `bands` joined, a line also takes a group
+/// stacked over or under it with a small gap, when both are shorter than a glyph and together
+/// about one glyph tall, as the upper parts and the finals of a short line of Hangul syllables
+/// that all carry a final are. The lines are ordered by a recursive cut in the
 /// manner of Nagy and Seth: columns first, where a white gap crosses no horizontal rule, then
 /// bands from top to bottom.
 pub(crate) fn build_lines(
@@ -366,6 +398,7 @@ pub(crate) fn build_lines(
     rules: &[Rule],
     frame: Frame,
     scale: Scale,
+    bands: Bands,
 ) -> Vec<Line> {
     if text.is_empty() {
         return Vec::new();
@@ -373,10 +406,11 @@ pub(crate) fn build_lines(
     let items = frame_boxes(text, frame);
     let piece = median(text.iter().map(Component::height)).max(scale.pixels(8)) as f32;
     let index = RuleIndex::new(rules);
-    let pieces: Vec<(FloatBox, Mass)> = group(&items, &index, piece, PIECE_GAP_PERCENT, None, None)
-        .into_iter()
-        .map(|f| (f.frame_box, f.mass))
-        .collect();
+    let pieces: Vec<(FloatBox, Mass)> =
+        group(&items, &index, piece, PIECE_GAP_PERCENT, None, None, bands)
+            .into_iter()
+            .map(|f| (f.frame_box, f.mass))
+            .collect();
     let min_pixels = MIN_LINE_PIXELS * scale.dpi * scale.dpi / 90_000;
     let em_of = |parts: &[(FloatBox, Mass)]| {
         weighted_median(
@@ -396,6 +430,7 @@ pub(crate) fn build_lines(
         MERGE_GAP_PERCENT,
         Some(first_em),
         measured(first_em),
+        bands,
     )
     .into_iter()
     .map(|f| (f.frame_box, f.mass))
@@ -408,6 +443,7 @@ pub(crate) fn build_lines(
         MERGE_GAP_PERCENT,
         Some(typical),
         measured(typical),
+        bands,
     )
     .into_iter()
     .filter(|f| {

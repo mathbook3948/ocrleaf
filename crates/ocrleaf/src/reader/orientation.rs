@@ -1,6 +1,7 @@
 use crate::bitmap::BitPage;
 use crate::input::Scale;
 use crate::lattice;
+use crate::lines::Bands;
 use crate::lines::Line;
 use crate::pipeline;
 use crate::pipeline::Layout;
@@ -62,33 +63,41 @@ impl Engine<'_> {
     /// per glyph as well as in total, and also has more glyphs that match their templates closely or matches by a wide margin, and
     /// only if its glyphs match clearly better than noise, because a page whose strokes were
     /// broken before it got here matches every orientation about as badly, and an average alone
-    /// lets noise win by a small margin. The page is never turned, only the way it is looked up.
+    /// lets noise win by a small margin. The orientation is judged on lines that keep stacked half
+    /// bands apart, and the lines of the chosen one are then grouped again with them joined. The
+    /// page is never turned, only the way it is looked up.
     pub(crate) fn choose_orientation(
         &mut self,
         bits: &BitPage,
         split: &Split,
         scale: Scale,
     ) -> (u8, Layout) {
-        let upright = pipeline::layout_of(bits, split, scale, 0);
+        let quarter = self.judge_orientation(bits, split, scale);
+        let layout = pipeline::layout_of(bits, split, scale, quarter, Bands::Join);
+        (quarter, layout)
+    }
+
+    fn judge_orientation(&mut self, bits: &BitPage, split: &Split, scale: Scale) -> u8 {
+        let upright = pipeline::layout_of(bits, split, scale, 0, Bands::Apart);
         let upright_score = self.orientation_score(bits, &upright);
+        drop(upright);
         let reject = GLYPH_REJECT as u64;
         if upright_score.cost(upright_score.count) <= reject / 100 * ORIENTATION_SURE_PERCENT {
-            return (0, upright);
+            return 0;
         }
         let mut turned = Vec::with_capacity(3);
         for quarter in 1..4u8 {
-            let layout = pipeline::layout_of(bits, split, scale, quarter);
-            let score = self.orientation_score(bits, &layout);
-            turned.push((quarter, layout, score));
+            let layout = pipeline::layout_of(bits, split, scale, quarter, Bands::Apart);
+            turned.push((quarter, self.orientation_score(bits, &layout)));
         }
         let slots = turned
             .iter()
-            .map(|held| held.2.count)
+            .map(|held| held.1.count)
             .fold(upright_score.count, i64::max);
         let upright_cost = upright_score.cost(slots);
-        let best = turned.into_iter().min_by_key(|held| held.2.cost(slots));
+        let best = turned.into_iter().min_by_key(|held| held.1.cost(slots));
         match best {
-            Some((quarter, layout, score))
+            Some((quarter, score))
                 if score.cost(slots) < upright_cost / 100 * ORIENTATION_KEEP_PERCENT
                     && score.cost(slots) <= reject / 100 * ORIENTATION_TURNED_PERCENT
                     && (upright_score.count == 0
@@ -100,9 +109,9 @@ impl Engine<'_> {
                         || score.cost(slots)
                             < upright_cost / 100 * ORIENTATION_DECISIVE_PERCENT) =>
             {
-                (quarter, layout)
+                quarter
             }
-            _ => (0, upright),
+            _ => 0,
         }
     }
 }

@@ -237,7 +237,7 @@ pub(crate) fn read_bits_with(
     let layout = if options.orientation {
         engine.choose_orientation(bits, &split, scale).1
     } else {
-        pipeline::layout_of(bits, &split, scale, 0)
+        pipeline::layout_of(bits, &split, scale, 0, lines::Bands::Join)
     };
     governor.spend()?;
     let frame = layout_frame(&layout);

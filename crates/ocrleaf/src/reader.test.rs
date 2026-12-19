@@ -628,7 +628,7 @@ fn prepared(page: &str) -> Lines {
     };
     let (bits, scale) = pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
     let split = pipeline::find_components(&bits, scale);
-    let layout = pipeline::layout_of(&bits, &split, scale, 0);
+    let layout = pipeline::layout_of(&bits, &split, scale, 0, crate::lines::Bands::Join);
     Lines {
         frame: layout_frame(&layout),
         lines: layout.lines,

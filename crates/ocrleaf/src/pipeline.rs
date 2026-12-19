@@ -1,7 +1,7 @@
 use crate::binarize::Binarizer;
 use crate::bitmap::BitPage;
 use crate::components;
-#[cfg(any(test, feature = "build"))]
+#[cfg(test)]
 use crate::components::MAX_COMPONENTS;
 use crate::error::StageError;
 use crate::input;
@@ -192,7 +192,7 @@ pub(crate) fn binarize<'a>(
 }
 
 /// Finds the text components and the line art of a packed page.
-#[cfg(any(test, feature = "build"))]
+#[cfg(test)]
 pub(crate) fn find_components(bits: &BitPage, scale: Scale) -> rules::Split {
     let all = components::extract(bits, rules::speck_pixels(scale), MAX_COMPONENTS);
     rules::split(&all, scale)

@@ -304,7 +304,7 @@ impl<'a> Engine<'a> {
         Ok((scored, bytes))
     }
 
-    #[cfg(any(test, feature = "build"))]
+    #[cfg(test)]
     /// Recognizes every edge of a whole line at once, or returns nothing for a line with no
     /// primitives or one the page budget cannot cover.
     pub(crate) fn score_line(
@@ -567,7 +567,7 @@ impl<'a> Engine<'a> {
         texts.join(" ")
     }
 
-    #[cfg(any(test, feature = "build"))]
+    #[cfg(test)]
     /// Decodes the scored edges of a line.
     pub(crate) fn decode_line(
         &self,

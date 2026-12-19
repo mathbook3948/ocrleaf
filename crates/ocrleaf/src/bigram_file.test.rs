@@ -162,3 +162,18 @@ fn a_class_at_the_largest_cost_is_unseen() {
     assert!(!parsed.is_unseen(0));
     assert!(!parsed.is_unseen(4));
 }
+
+#[test]
+fn replacing_the_weights_keeps_everything_else() {
+    let params = DecodeParams {
+        lambda: 96,
+        unseen: 2000,
+        ..DecodeParams::default()
+    };
+    let replaced = with_params(&serialize(&sample()), CHARS, params).unwrap();
+    assert_eq!(replaced, serialize(&BigramData { params, ..sample() }));
+    assert_eq!(
+        with_params(&serialize(&sample()), "!a", params).unwrap_err(),
+        BigramError::Classes
+    );
+}

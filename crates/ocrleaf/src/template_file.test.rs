@@ -271,3 +271,22 @@ fn unsorted_or_repeated_characters_are_refused() {
         TemplateError::Layout
     );
 }
+
+#[test]
+fn replacing_the_weights_keeps_everything_else_and_refuses_a_zero_divisor() {
+    let params = Params {
+        height_weight: 20,
+        candidates: 8,
+        ..Params::default()
+    };
+    let replaced = with_params(&serialize(&sample()), &params).unwrap();
+    assert_eq!(replaced, serialize(&TemplateData { params, ..sample() }));
+    let zero = Params {
+        tolerance_milli: 0,
+        ..params
+    };
+    assert_eq!(
+        with_params(&serialize(&sample()), &zero).unwrap_err(),
+        TemplateError::Range
+    );
+}

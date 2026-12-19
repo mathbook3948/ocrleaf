@@ -44,8 +44,10 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - The table is built from public statutes and court texts in Korean, Chinese, and Japanese and from public domain books in English, each language weighted to the same mass so that no language drowns the others.
 - Traditional Chinese has no corpus of its own, so every Chinese line that holds a character with a traditional variant is counted a second time with its characters replaced by the first traditional variant of a pinned conversion table, and the two copies share the mass of the language.
 - The corpus is read from pinned files with pinned hashes, only counts are kept, and the raw text is never committed.
-- The tuning pages are made from text written fresh for the purpose, in the style of office notices, and no line of any evaluation page is in the language model corpus or the tuning text.
-- The weights of the decoder are chosen on pages of the held-out template fonts laid out from that fresh text, first without the language model for the shape weights and then with it for the model weights, and they live in the bigram file.
+- No line of any evaluation page is in the language model corpus.
+- The weights of the decoder and of the recognizer are chosen together by one deterministic coordinate search over fixed grids, which reads the tuning pages of the clean, scan, and 150 dpi profiles the way the public reader does, once with the language model and once without, and lowers the mean over both readings of four fifths character error rate and one fifth word error, and ties keep the earlier value.
+- Both readings count, since a weight that only the language model makes up for leaves worse a caller who turns the model off.
+- The decoding weights live in the bigram file, and rebuilding the language model keeps them.
 - Word gaps are found from the gaps between the characters of the first path by a two-class threshold on the logarithm of the gaps, with every gap capped near a character height, so that a dropped character cannot pull the threshold up.
 - Gaps are measured against the height of the line without its oversize glyphs, so that a circled number or a tall bracket beside smaller text does not make every gap of its line look narrow.
 - An oversize glyph is more than a quarter taller than the usual glyph of the line and reaches past the middle top and the middle bottom of the line's glyphs both, so that a circled number, about half again as tall as the text, is left out, while a Latin ascender or descender, which reaches out on one side only, keeps the band of its line even where few letters have one.
@@ -80,5 +82,7 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A page that is truly turned but whose strokes are too broken to match any glyph closely is read upright, since noise must never turn an upright page.
 - A page turned a quarter turn loses the cell separation of its table rules, since rules are traced only on the upright page.
 - Fullwidth digits and punctuation cannot be told from their ASCII forms by shape, and the language model only helps when the neighbours settle it.
-- The decoding weights are chosen on fonts that are also in the final templates, so the distances they see are a little closer than those of an unseen font.
+- The weights are chosen on tuning pages set in the evaluation fonts, so only new text and new layouts keep the held-out pages, set in the same fonts, apart from them.
+- The committed weights still come from the earlier searches, which scored single glyphs and pages of the held-out template fonts; a search over the clean, scan, and 150 dpi tuning pages lowers their error but lets noise on blank paper through as lines of text and loosens what a line read by shape alone rejects, so new weights wait for a search whose pages also hold noise, texture, and the other profiles.
+- A line read by shape alone, when the page budget runs out, drops a broken piece of a letter only when the size weights of the templates push its distance past the rejection bound, so lighter size weights let such pieces through as stray marks.
 - The conversion takes the first variant of a character, so a character with several traditional forms, such as one that stands for two words, counts for one of them only.

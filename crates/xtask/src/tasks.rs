@@ -9,7 +9,7 @@ const WORKFLOWS: &str = ".github/workflows";
 /// Tasks that rewrite files in the repository or measure the engine, so a person runs them and
 /// commits or reads what they produce. Every other task checks the code and must run from a
 /// workflow.
-pub const ON_DEMAND: &[&str] = &["docs", "lm", "pages", "templates"];
+pub const ON_DEMAND: &[&str] = &["docs", "lm", "pages", "templates", "tune"];
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Task<'a> {

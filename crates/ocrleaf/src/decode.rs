@@ -475,7 +475,7 @@ pub(crate) fn append_words(
     }
 }
 
-#[cfg(any(test, feature = "build"))]
+#[cfg(test)]
 /// The characters of a reading as text, with a space where the gap and the language model call
 /// for one.
 pub(crate) fn text_of(reading: &Reading, linker: &Linker, char_of: &dyn Fn(u32) -> char) -> String {

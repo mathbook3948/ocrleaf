@@ -6,10 +6,11 @@ use crate::read_gray;
 
 const TEMPLATES: &[u8] = include_bytes!("../data/templates.bin");
 const BIGRAMS: &[u8] = include_bytes!("../data/bigram.bin");
+const PAIRS: &[u8] = include_bytes!("../data/pairs.bin");
 
 #[test]
 fn a_page_probe_reads_a_page_as_the_public_reader_does() {
-    let mut probe = PageProbe::new(TEMPLATES, BIGRAMS).unwrap();
+    let mut probe = PageProbe::new(TEMPLATES, PAIRS, BIGRAMS).unwrap();
     for (profile, dpi) in [("clean", 300), ("scan", 300), ("scan150", 150)] {
         let case = cases()
             .into_iter()

@@ -99,9 +99,22 @@ impl<'a> Probe<'a> {
         })
     }
 
+    /// The probe with the look-alike pairs of the given pair file, which must be built for its
+    /// templates.
+    pub fn with_pairs(self, bytes: &'a [u8]) -> Result<Self, TemplateError> {
+        Ok(Self {
+            recognizer: self.recognizer.with_pairs(bytes)?,
+        })
+    }
+
     /// Replaces the weights the probe ranks with.
     pub fn set_params(&mut self, params: Params) {
         self.recognizer.params = params;
+    }
+
+    /// The projected feature vector of a raw one, as the recognizer matches it.
+    pub fn project(&mut self, feature: &Feature) -> Vec<i32> {
+        self.recognizer.projected(feature).to_vec()
     }
 
     /// Binarizes a grayscale page the way the engine does, for a page turned by the given angle in
@@ -186,8 +199,10 @@ pub struct PageProbe<'a> {
 
 impl<'a> PageProbe<'a> {
     /// A probe over the given files, which must belong together.
-    pub fn new(templates: &'a [u8], bigrams: &'a [u8]) -> Result<Self, String> {
-        let recognizer = Recognizer::from_bytes(templates).map_err(|e| format!("{e:?}"))?;
+    pub fn new(templates: &'a [u8], pairs: &'a [u8], bigrams: &'a [u8]) -> Result<Self, String> {
+        let recognizer = Recognizer::from_bytes(templates)
+            .and_then(|recognizer| recognizer.with_pairs(pairs))
+            .map_err(|e| format!("{e:?}"))?;
         let reader = Engine::with_bigrams(recognizer, bigrams).map_err(|e| format!("{e:?}"))?;
         Ok(Self { reader })
     }

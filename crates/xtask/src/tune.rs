@@ -25,6 +25,7 @@ use ocrleaf::build::templates_with_params;
 
 use crate::held_out::probe_lines;
 use crate::lm;
+use crate::pairs;
 use crate::templates;
 
 const PROFILES: [&str; 6] = ["clean", "scan", "scan150", "scan100", "photo", "rot5"];
@@ -178,6 +179,7 @@ pub fn score(texts: &[(String, String)]) -> u64 {
 
 fn objective(
     templates: &[u8],
+    pairs: &[u8],
     bigrams: &[u8],
     pages: &[TunePage],
     weights: Weights,
@@ -188,7 +190,7 @@ fn objective(
     std::thread::scope(|scope| {
         for _ in 0..THREADS {
             scope.spawn(|| {
-                let mut probe = match PageProbe::new(templates, bigrams) {
+                let mut probe = match PageProbe::new(templates, pairs, bigrams) {
                     Ok(probe) => probe,
                     Err(error) => {
                         *failure.lock().unwrap() = Some(error);
@@ -269,6 +271,7 @@ pub fn write(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
     let bigram_path = workspace_root.join(lm::OUTPUT);
     let template_bytes = fs::read(&template_path)?;
     let bigram_bytes = fs::read(&bigram_path)?;
+    let pair_bytes = fs::read(workspace_root.join(pairs::OUTPUT))?;
     let parsed = Templates::parse(&template_bytes).map_err(|error| format!("{error:?}"))?;
     let chars = parsed.chars().to_string();
     let bigrams = Bigrams::parse(&bigram_bytes, &chars).map_err(|error| format!("{error:?}"))?;
@@ -277,7 +280,9 @@ pub fn write(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
         decode: bigrams.params,
     };
     let pages = pages()?;
-    let mut probe = Probe::new(&template_bytes).map_err(|error| format!("{error:?}"))?;
+    let mut probe = Probe::new(&template_bytes)
+        .and_then(|probe| probe.with_pairs(&pair_bytes))
+        .map_err(|error| format!("{error:?}"))?;
     let lines = glyph_lines(&mut probe)?;
     eprintln!(
         "tune: {} tuning pages of {} built and their glyphs matched in {:.1}s",
@@ -304,7 +309,7 @@ pub fn write(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
         if let Some(&(_, found)) = seen.iter().find(|(tried, _)| *tried == weights) {
             return Ok(found);
         }
-        let mut found = objective(&template_bytes, &bigram_bytes, &pages, weights)?;
+        let mut found = objective(&template_bytes, &pair_bytes, &bigram_bytes, &pages, weights)?;
         let mut better = seen.iter().all(|&(_, earlier)| found < earlier);
         if better {
             let kept = match floors_kept

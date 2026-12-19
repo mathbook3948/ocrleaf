@@ -41,6 +41,10 @@ run = "cargo run --quiet --package xtask -- pages"
 description = "Rebuild crates/ocrleaf/data/templates.bin from the pinned template fonts, run by hand and committed"
 run = "cargo run --release --quiet --package xtask -- templates"
 
+[tasks.pairs]
+description = "Rebuild crates/ocrleaf/data/pairs.bin from the committed templates and the pinned template fonts, run by hand and committed"
+run = "cargo run --release --quiet --package xtask -- pairs"
+
 [tasks.lm]
 description = "Rebuild crates/ocrleaf/data/bigram.bin from the pinned corpora, run by hand and committed"
 run = "cargo run --release --quiet --package xtask -- lm"

@@ -2,6 +2,7 @@ use crate::bitmap::BitPage;
 use crate::decode::CANDIDATES;
 use crate::features::FEATURE_DIM;
 use crate::features::Feature;
+use crate::features::GRID;
 use crate::features::RASTER_SIDE;
 use crate::features::Scratch;
 use crate::features::extract;
@@ -148,9 +149,16 @@ pub(crate) struct Recognizer<'a> {
     templates: Templates<'a>,
     pub(crate) params: Params,
     rare: [(usize, usize); RARE_RANGES.len()],
-    marks: Vec<bool>,
+    sizes: Vec<Size>,
     pairs: Pairs<'a>,
     buffers: Box<Buffers>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Size {
+    Plain,
+    Mark,
+    IdeographicMark,
 }
 
 fn as_signed(byte: u8) -> i32 {
@@ -383,10 +391,10 @@ impl Recognizer<'static> {
 }
 
 impl<'a> Recognizer<'a> {
-    /// The heap bytes a recognizer over `classes` template classes holds: its work areas and one
-    /// flag for each class.
+    /// The heap bytes a recognizer over `classes` template classes holds: its work areas and the
+    /// size of each class.
     pub(crate) const fn heap_bytes(classes: usize) -> usize {
-        size_of::<Buffers>() + classes * size_of::<bool>()
+        size_of::<Buffers>() + classes * size_of::<Size>()
     }
 
     /// A recognizer over the given template file, with its work areas allocated once.
@@ -397,19 +405,23 @@ impl<'a> Recognizer<'a> {
             let after = char::from_u32(last as u32 + 1).unwrap_or(last);
             *slot = (templates.lower_bound(first), templates.lower_bound(after));
         }
-        let marks = (0..templates.classes)
+        let sizes = (0..templates.classes)
             .map(|class| {
                 let shape = templates.shape(class);
-                shape.height < SMALL_MARK_MILLI
-                    && shape.width < SMALL_MARK_MILLI
-                    && kind_of(templates.char_of(class)) == Kind::Ideographic
+                if shape.height >= SMALL_MARK_MILLI || shape.width >= SMALL_MARK_MILLI {
+                    Size::Plain
+                } else if kind_of(templates.char_of(class)) == Kind::Ideographic {
+                    Size::IdeographicMark
+                } else {
+                    Size::Mark
+                }
             })
             .collect();
         Ok(Self {
             templates,
             params: templates.params,
             rare,
-            marks,
+            sizes,
             pairs: Pairs::EMPTY,
             buffers: Box::new(Buffers {
                 features: Scratch::new(),
@@ -454,6 +466,43 @@ impl<'a> Recognizer<'a> {
             buffers.projected[row] =
                 scaled.clamp(-i64::from(COARSE_CLAMP), i64::from(COARSE_CLAMP)) as i32;
         }
+    }
+
+    fn add_marks(&self, shortlist: &mut [Candidate], len: &mut usize) {
+        let templates = self.templates;
+        let projected = &self.buffers.projected[..templates.dim_full];
+        let coarse_width = templates.dim_coarse;
+        let mut matched = 0;
+        for (class, &size) in self.sizes.iter().enumerate() {
+            if size == Size::Plain
+                || shortlist[..*len]
+                    .iter()
+                    .any(|held| held.class as usize == class)
+            {
+                continue;
+            }
+            let stored = templates.coarse_all()[class * coarse_width..][..coarse_width]
+                .iter()
+                .chain(templates.fine(class));
+            let distance: i32 = projected
+                .iter()
+                .zip(stored)
+                .map(|(&target, &stored)| {
+                    let difference = target - as_signed(stored);
+                    difference * difference
+                })
+                .sum();
+            matched += 1;
+            insert_sorted(
+                shortlist,
+                len,
+                Candidate {
+                    class: class as u32,
+                    distance: distance as u32,
+                },
+            );
+        }
+        work::add((templates.classes + matched * templates.dim_full) as u64);
     }
 
     /// Matches the glyph inside a region of the deskewed frame, sampling the page along the frame.
@@ -514,6 +563,9 @@ impl<'a> Recognizer<'a> {
         }
         shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
         work::add(len as u64);
+        if (ink.x1 - ink.x0) as usize <= GRID && (ink.y1 - ink.y0) as usize <= GRID {
+            self.add_marks(&mut shortlist, &mut len);
+        }
         if len >= 2 {
             let verdict = self.pairs.judge(
                 shortlist[0].class,
@@ -564,7 +616,7 @@ impl<'a> Recognizer<'a> {
             let difference = (observed - i64::from(expected)).abs().min(3 * tolerance);
             i64::from(weight) * difference * difference
         };
-        let offset_weight = if self.marks[class] {
+        let offset_weight = if self.sizes[class] == Size::IdeographicMark {
             params.offset_weight / SMALL_MARK_OFFSET_RELIEF
         } else {
             params.offset_weight

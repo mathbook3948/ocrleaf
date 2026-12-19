@@ -534,7 +534,9 @@ fn latin_accuracy_per_page_and_confusions() {
 #[test]
 fn a_small_ideographic_mark_may_stand_anywhere_in_its_box_but_a_bar_may_not() {
     let recognizer = Recognizer::new().unwrap();
-    let marks = |c: char| recognizer.marks[recognizer.templates().class_of(c).unwrap()];
+    let marks = |c: char| {
+        recognizer.sizes[recognizer.templates().class_of(c).unwrap()] == Size::IdeographicMark
+    };
     assert!(marks('。'));
     assert!(marks('，'));
     assert!(marks('、'));

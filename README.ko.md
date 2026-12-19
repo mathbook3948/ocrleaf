@@ -39,7 +39,7 @@ Table 1: Explanation of the CSV output files from BCAWT. (Abbreviations)
 | optimal codons | contains; putative optimal codons detected |
 ```
 
-ocrleaf는 표의 선 사이에서 표를 찾아 행과 열을 다시 짜고, `Text::to_markdown`으로 Markdown 표를 만듭니다. 같은 칸은 `Text::tables`에도 들어 있고, 칸을 읽은 줄은 `Text::lines`에 그대로 남습니다. 이 예시에서는 CAI를 `CAl`로 읽는 등 몇 글자를 틀리고, `CA_RSCU` 같은 이름의 밑줄을 대부분 빠뜨립니다.
+ocrleaf는 표의 선 사이에서 표를 찾아 행과 열을 다시 짜고, `Text::to_markdown`으로 Markdown 표를 만듭니다. 같은 칸은 `Text::tables`에도 들어 있고, 칸을 읽은 줄은 `Text::lines`에 그대로 남습니다.
 
 ### 기울어진 스캔
 

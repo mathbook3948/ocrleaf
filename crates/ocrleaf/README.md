@@ -39,7 +39,7 @@ Table 1: Explanation of the CSV output files from BCAWT. (Abbreviations)
 | optimal codons | contains; putative optimal codons detected |
 ```
 
-ocrleaf finds the table between its rules, rebuilds its rows and columns, and writes it as a Markdown table with `Text::to_markdown`. The same cells are in `Text::tables`, and the lines they were read from stay in `Text::lines`. Here a few letters are misread, such as CAI as `CAl`, and most underscores in names like `CA_RSCU` are lost.
+ocrleaf finds the table between its rules, rebuilds its rows and columns, and writes it as a Markdown table with `Text::to_markdown`. The same cells are in `Text::tables`, and the lines they were read from stay in `Text::lines`.
 
 ### A skewed scan
 

@@ -31,8 +31,20 @@ const NEIGHBOURS: usize = 2;
 const SHRINK: f64 = 0.3;
 const WEIGHT_PEAK: f64 = 127.0;
 
+const HANGUL: (char, char) = ('\u{AC00}', '\u{D7A3}');
+const CJK_SYMBOLS_AND_KANA: (char, char) = ('\u{3000}', '\u{30FF}');
+const KANA: (u32, u32) = (0x3041, 0x30FA);
+const KANA_VARIANT_SPAN: u32 = 2;
+
 fn in_scope(c: char) -> bool {
-    ('\u{AC00}'..='\u{D7A3}').contains(&c)
+    [HANGUL, CJK_SYMBOLS_AND_KANA]
+        .iter()
+        .any(|&(first, last)| (first..=last).contains(&c))
+}
+
+fn kana_variants(first: char, second: char) -> bool {
+    let kana = |c: char| (KANA.0..=KANA.1).contains(&u32::from(c));
+    kana(first) && kana(second) && u32::from(first).abs_diff(u32::from(second)) <= KANA_VARIANT_SPAN
 }
 
 struct Sample {
@@ -396,7 +408,15 @@ pub fn write(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
     let scope: Vec<usize> = (0..parsed.classes)
         .filter(|&class| in_scope(parsed.char_of(class)))
         .collect();
-    let candidates = neighbour_pairs(&parsed, &scope);
+    let candidates: Vec<(u32, u32)> = neighbour_pairs(&parsed, &scope)
+        .into_iter()
+        .filter(|&(first, second)| {
+            !kana_variants(
+                parsed.char_of(first as usize),
+                parsed.char_of(second as usize),
+            )
+        })
+        .collect();
     let mut fonts = Vec::new();
     for (font, bytes) in template_fonts::load_all(workspace_root)? {
         if font.weights.is_empty() {

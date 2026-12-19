@@ -914,7 +914,7 @@ fn digits_set_apart_by_a_word_gap_of_their_line_are_spaced_though_it_is_under_ha
 fn a_digit_pair_set_at_the_pitch_of_a_number_is_not_spaced_beside_a_pair_that_breaks_it() {
     let (linker, boxes) = word_then_digits(&[25, 20], 13);
     assert_eq!(linker.spacing.digit_pitch, 20);
-    assert!(spaced_between(&linker, &boxes, 5));
+    assert!(spaced_between(&linker, &boxes, 5), "{:?}", linker.spacing);
     assert!(!spaced_between(&linker, &boxes, 6));
 }
 
@@ -938,6 +938,21 @@ fn a_narrow_digit_at_the_pitch_of_the_numbers_of_its_line_is_not_spaced() {
     let linker = kinded(spacing);
     assert_eq!(linker.spacing.digit_pitch, 20, "{:?}", linker.spacing);
     for at in [5, 6, 7, 11] {
+        assert!(!spaced_between(&linker, &boxes, at), "{at}");
+    }
+}
+
+#[test]
+fn narrow_digits_beside_one_that_fills_the_pitch_are_not_spaced() {
+    let mut boxes: Vec<(i32, i32)> = (0..4).map(|at| (at * 15, at * 15 + 12)).collect();
+    boxes.extend([(80, 92), (95, 107), (137, 139), (157, 159), (172, 184)]);
+    let mut classes = vec![ASCII_LETTER; 6];
+    classes.extend([ASCII_DIGIT; 3]);
+    let (items, path) = path_of_classes(&classes, &boxes);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS], 0);
+    let linker = kinded(spacing);
+    assert_eq!(linker.spacing.digit_pitch, 20, "{:?}", linker.spacing);
+    for at in [7, 8] {
         assert!(!spaced_between(&linker, &boxes, at), "{at}");
     }
 }

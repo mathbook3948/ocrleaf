@@ -139,7 +139,7 @@ impl<'a> Pairs<'a> {
         } else {
             (wanted.1, wanted.0)
         };
-        let gap = (margin.abs() * scale) >> SCALE_SHIFT;
+        let gap = margin.saturating_abs().saturating_mul(scale) >> SCALE_SHIFT;
         Some(Verdict {
             winner,
             loser,

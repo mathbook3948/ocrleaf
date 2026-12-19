@@ -4,6 +4,10 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- `Text::tables` holds the tables of the page rebuilt into rows and columns, and `Text::to_markdown` writes the page with each table as a Markdown table, for grids, tables with only rules along the lines, and tables set apart by white space alone, upright, turned, or skewed.
+
 ### Fixed
 
 - Japanese で in a font that sets its voicing mark above the top of て, as in までです or ので, is no longer read as 七, since the candidate that the shape alone ranks first now always reaches the language model, however the size penalty ranks it.

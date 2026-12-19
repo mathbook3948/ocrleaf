@@ -1,4 +1,4 @@
-//! Prints the text of a binary gray image (PGM, P5), for example:
+//! Prints the text of a binary gray image (PGM, P5) as Markdown, for example:
 //! `cargo run --release --example read_pgm -- page.pgm 300`
 //!
 //! The second argument is the resolution in dots per inch and is optional. Any image can be
@@ -74,7 +74,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         &image.pixels,
         &ocrleaf::Options::default(),
     )?;
-    println!("{}", text.to_plain_string());
+    println!("{}", text.to_markdown());
     eprintln!(
         "{} lines, {} rules, turned {} degrees, skewed {:.1} degrees",
         text.lines.len(),

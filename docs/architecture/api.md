@@ -16,7 +16,7 @@ Two sibling crates call it: one feeds pages decoded row by row from PDF image st
 - Packed rows at a resolution the stages accept skip binarization and fill the page as they are, and at other resolutions they are resampled as black and white gray and then binarized.
 - An unknown resolution is `None` and reads as 300 dpi, and it is not estimated from the text, since that needs the whole image, which a streaming input does not hold.
 - The first error ends the page, every later call returns that error, and `finish` consumes the reader.
-- The output is `Text`, which holds the lines in reading order, the rules, the rotation, and the skew.
+- The output is `Text`, which holds the lines in reading order, the rules, the tables, the rotation, and the skew.
 - Every output type is `non_exhaustive` with public fields, so the API grows without breaking callers.
 - A line has its text, its box, and its words, and a word has its text, its box, and its confidence.
 - Boxes are axis aligned, in pixels of the input image, with exclusive far edges, as `f32`.
@@ -27,6 +27,8 @@ Two sibling crates call it: one feeds pages decoded row by row from PDF image st
 - The default confidence threshold is the highest round value that does not raise the error rate of the tuning pages.
 - A rule is two endpoints in input pixels, traced on the pixels of the page itself, so rules are found on a turned page too and come in no particular order.
 - `Text::to_plain_string` joins the lines with newlines.
+- A table has its box, the indices of the lines it was read from, and its cells as rows of equal length, so a caller has the lines and the grid of the same text.
+- `Text::to_markdown` joins the lines with newlines as well, but writes each table where its first line was as a Markdown table whose first row is the header, set apart by a blank row on each side, with `\` and `|` in a cell escaped, and the lines outside tables pass through as read.
 - `Limits` has the most pixels of the input, the most bytes of memory, the most components, and the most work, and a page that passes the pixels, the memory, or the work fails with `LimitExceeded`.
 - The default memory limit is 20 MiB.
 - The memory limit is kept by a crate-internal governor that charges every buffer the page decides from its size before it is allocated and releases it when its stage ends.

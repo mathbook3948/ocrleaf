@@ -908,3 +908,65 @@ fn an_edge_whose_crop_sets_aside_an_end_primitive_is_not_a_glyph() {
         ink(436, 450)
     ));
 }
+
+fn tables_of(reader: &mut Engine, image: &GrayImage) -> Vec<crate::Table> {
+    let spec = PageSpec {
+        width: image.width,
+        height: image.height,
+        dpi: 300,
+    };
+    let options = ReadOptions {
+        min_permille: crate::Options::default().min_permille,
+        ..ReadOptions::default()
+    };
+    read_page_with(
+        reader,
+        spec,
+        image.pixels.chunks_exact(image.width),
+        options,
+    )
+    .unwrap()
+    .tables
+}
+
+#[test]
+fn a_ruled_table_is_rebuilt_on_a_turned_or_skewed_page_as_on_the_upright_one() {
+    let mut reader = Engine::new().unwrap();
+    let (upright, _) = turned_case("ja-timetable", 0.0);
+    let tables = tables_of(&mut reader, &upright);
+    assert_eq!(tables.len(), 2);
+    let shape = |table: &crate::Table| (table.rows.len(), table.rows[0].len());
+    assert_eq!(shape(&tables[0]), (6, 5));
+    assert_eq!(
+        tables[0].rows[0],
+        ["曜日", "第一講座", "第二講座", "会場", "定員"]
+    );
+    for degrees in [90.0, 180.0, 270.0, 3.0] {
+        let (image, _) = turned_case("ja-timetable", degrees);
+        let turned = tables_of(&mut reader, &image);
+        assert_eq!(turned.len(), 2, "{degrees}");
+        assert_eq!(shape(&turned[0]), (6, 5), "{degrees}");
+        assert_eq!(turned[0].rows[0], tables[0].rows[0], "{degrees}");
+    }
+}
+
+#[test]
+fn a_page_without_rules_has_no_table() {
+    let mut reader = Engine::new().unwrap();
+    let (image, _) = turned_case("ko-minutes", 0.0);
+    assert!(tables_of(&mut reader, &image).is_empty());
+}
+
+#[test]
+fn a_table_set_apart_by_white_space_alone_is_rebuilt_too() {
+    let mut reader = Engine::new().unwrap();
+    let image = find_case("ko-tables", "clean")
+        .load_clean(&pages_dir())
+        .unwrap()
+        .image;
+    let shapes: Vec<(usize, usize)> = tables_of(&mut reader, &image)
+        .iter()
+        .map(|table| (table.rows.len(), table.rows[0].len()))
+        .collect();
+    assert_eq!(shapes, [(5, 4), (5, 4)]);
+}

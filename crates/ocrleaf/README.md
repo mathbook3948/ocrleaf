@@ -26,33 +26,20 @@ A table from a published paper, rendered at 300 dpi.
 ```text
 BCAWT returns CSV files containing the CUB indices output (Table 1).
 Table 1: Explanation of the CSV output files from BCAWT. (Abbreviations)
-CSV file name
-Description
-ATCG
-contains ; gene id, GC, GCI, GC2, GC3,
-GC12, AT, AT3 A3, T3, C3, G3, GRAVY,
-AROMO and, Gene Length
-CA RSCU
-contains ; each RSCU result for each
-codon in each genes
-CA RSCUcodons
-contains ; correspondence analysis first 4
-axis for each codon
-CA_RSCUgenes
-contains ; correspondence analysis first 4
-axis for each gene
-CAl
-contains ; gene id and CAl index
-ENc
-contains ; gene id and ENc index.
-P2-index
-contains ; gene id and P2 index
-optimal codons
-contains; putative optimal codons
-detected
+
+| CSV file name | Description |
+| --- | --- |
+| ATCG | contains ; gene id, GC, GCI, GC2, GC3, GC12, AT, AT3 A3, T3, C3, G3, GRAVY, AROMO and, Gene Length |
+| CA RSCU | contains ; each RSCU result for each codon in each genes |
+| CA RSCUcodons | contains ; correspondence analysis first 4 axis for each codon |
+| CA_RSCUgenes | contains ; correspondence analysis first 4 axis for each gene |
+| CAl | contains ; gene id and CAl index |
+| ENc | contains ; gene id and ENc index. |
+| P2-index | contains ; gene id and P2 index |
+| optimal codons | contains; putative optimal codons detected |
 ```
 
-ocrleaf reads a table one cell to a line, from left to right and top to bottom, and does not rebuild its grid. The rules of the table come back separately in `Text::rules`, and every word has its box, so a caller can put the cells back in place. Here a few letters are misread, such as CAI as `CAl`, and most underscores in names like `CA_RSCU` are lost.
+ocrleaf finds the table between its rules, rebuilds its rows and columns, and writes it as a Markdown table with `Text::to_markdown`. The same cells are in `Text::tables`, and the lines they were read from stay in `Text::lines`. Here a few letters are misread, such as CAI as `CAl`, and most underscores in names like `CA_RSCU` are lost.
 
 ### A skewed scan
 
@@ -112,7 +99,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The resolution may be `None`, which reads the page as 300 dpi. Boxes are in pixels of your image. Besides the lines, `Text` holds the straight rules of the page, such as table borders and underlines, the turn that makes the page upright, and the skew of its lines.
+The resolution may be `None`, which reads the page as 300 dpi. Boxes are in pixels of your image. Besides the lines, `Text` holds the straight rules of the page, such as table borders and underlines, its tables rebuilt into rows and columns, the turn that makes the page upright, and the skew of its lines. `to_markdown` gives the page with each such table as a Markdown table.
 
 To keep memory low, hand the page over a row at a time from the top instead, and ocrleaf never holds the gray page. `push_row` takes 8-bit gray rows, and `push_bits` takes packed 1-bit rows as PDF images and fax decoders give them:
 

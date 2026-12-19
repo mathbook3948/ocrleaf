@@ -682,3 +682,80 @@ fn a_glyph_set_taller_than_its_templates_stays_a_candidate_of_the_decoder() {
     assert!(read.contains(&'で'), "{read:?}");
     assert_ne!(read[0], 'で');
 }
+
+fn recognition_of(recognizer: &Recognizer, text: &str) -> Recognition {
+    let templates = recognizer.templates();
+    let mut recognition = Recognition {
+        shortlist: [Candidate::default(); SHORTLIST],
+        len: 0,
+        ink: InkBox {
+            x0: 1659,
+            y0: 634,
+            x1: 1702,
+            y1: 674,
+        },
+    };
+    for (at, c) in text.chars().enumerate() {
+        recognition.shortlist[at] = Candidate {
+            class: templates.class_of(c).unwrap() as u32,
+            distance: 28_000 + 400 * at as u32,
+        };
+        recognition.len += 1;
+    }
+    recognition
+}
+
+#[test]
+fn the_confidence_distance_is_the_ranked_distance_under_the_committed_weights() {
+    let recognizer = Recognizer::new().unwrap();
+    let recognition = recognition_of(&recognizer, "でゼぜぞ七てざずぎぐげ");
+    let context = LineContext {
+        em: 44 * EM_SCALE as i32,
+        baseline: 676 * EM_SCALE as i32,
+    };
+    let ranked = recognizer.rank(&recognition, Some(&context));
+    for item in &ranked.items[..ranked.len] {
+        assert_eq!(
+            recognizer.confidence_distance(&recognition, item.class, Some(&context)),
+            Some(item.distance)
+        );
+    }
+}
+
+#[test]
+fn the_confidence_distance_does_not_move_with_the_template_weights() {
+    let mut recognizer = Recognizer::new().unwrap();
+    let recognition = recognition_of(&recognizer, "でゼぜぞ七てざずぎぐげ");
+    let context = LineContext {
+        em: 44 * EM_SCALE as i32,
+        baseline: 676 * EM_SCALE as i32,
+    };
+    let class = recognition.shortlist[0].class;
+    let judged = recognizer.confidence_distance(&recognition, class, Some(&context));
+    recognizer.params.height_weight = 0;
+    recognizer.params.offset_weight = 0;
+    recognizer.params.width_weight = 0;
+    recognizer.params.rare_penalty = 0;
+    assert_eq!(
+        recognizer.confidence_distance(&recognition, class, Some(&context)),
+        judged
+    );
+    assert!(judged.unwrap() > recognition.shortlist[0].distance);
+}
+
+#[test]
+fn a_class_outside_the_shortlist_has_no_confidence_distance() {
+    let recognizer = Recognizer::new().unwrap();
+    let recognition = recognition_of(&recognizer, "でゼ");
+    let other = recognizer.templates().class_of('A').unwrap() as u32;
+    assert_eq!(
+        recognizer.confidence_distance(&recognition, other, None),
+        None
+    );
+}
+
+#[test]
+fn the_committed_template_weights_are_those_confidence_is_judged_under() {
+    let recognizer = Recognizer::new().unwrap();
+    assert_eq!(Penalty::of(&recognizer.params), CONFIDENCE_PENALTY);
+}

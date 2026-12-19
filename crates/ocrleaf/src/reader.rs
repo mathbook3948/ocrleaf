@@ -515,9 +515,13 @@ impl<'a> Engine<'a> {
                 };
                 let ranked = self.recognizer.rank(recognition, context.as_ref());
                 let best = ranked.items[0];
-                if ranked.len > 0 && weights.distance(best.distance) <= GLYPH_REJECT {
+                let judged = self
+                    .recognizer
+                    .confidence_distance(recognition, best.class, context.as_ref())
+                    .unwrap_or(best.distance);
+                if ranked.len > 0 && weights.distance(judged) <= GLYPH_REJECT {
                     reading.chars.push((best.class, *edge));
-                    reading.distances.push(best.distance);
+                    reading.distances.push(judged);
                 }
             }
             let templates = self.recognizer.templates();
@@ -611,6 +615,23 @@ impl<'a> Engine<'a> {
         );
         let linker = self.linker(spacing, options);
         let mut reading = decode::beam(&weights, &linker, scored, nodes);
+        for ((&(class, _), distance), &at) in reading
+            .chars
+            .iter()
+            .zip(&mut reading.distances)
+            .zip(&reading.scored_at)
+        {
+            let judged = scored[at as usize]
+                .recognition
+                .as_ref()
+                .and_then(|recognition| {
+                    self.recognizer
+                        .confidence_distance(recognition, class, context.as_ref())
+                });
+            if let Some(judged) = judged {
+                *distance = judged;
+            }
+        }
         let templates = self.recognizer.templates();
         settle_grid(&mut reading, segmented.height, &self.kinds, &|class| {
             let twin = script::twin_of(templates.char_of(class as usize))?;

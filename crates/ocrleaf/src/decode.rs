@@ -66,28 +66,33 @@ impl Weights {
     }
 }
 
-/// The result of reading a line: the characters in order with the edges they came from.
+/// The result of reading a line: the characters in order with the edges they came from, and,
+/// for a reading of the beam search, the index of each of those edges among the scored ones.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Reading {
     pub(crate) chars: Vec<(u32, Edge)>,
     pub(crate) distances: Vec<u32>,
+    pub(crate) scored_at: Vec<u32>,
 }
 
 impl Reading {
     /// Keeps the characters whose edge `keep` accepts.
     pub(crate) fn retain(&mut self, keep: impl Fn(&Edge) -> bool) {
         let mut at = 0;
-        let distances = &self.distances;
+        let (distances, scored_at) = (&self.distances, &self.scored_at);
         let mut kept = Vec::with_capacity(distances.len());
+        let mut kept_at = Vec::with_capacity(scored_at.len());
         self.chars.retain(|(_, edge)| {
             let held = keep(edge);
             if held {
                 kept.push(distances.get(at).copied().unwrap_or(0));
+                kept_at.extend(scored_at.get(at).copied());
             }
             at += 1;
             held
         });
         self.distances = kept;
+        self.scored_at = kept_at;
     }
 }
 
@@ -405,18 +410,25 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
     };
     let mut chars = Vec::new();
     let mut distances = Vec::new();
+    let mut scored_at = Vec::new();
     let mut trace = winner.trace;
     while trace != NO_TRACE {
         let step = steps[trace as usize];
         if step.class != JUNK {
             chars.push((step.class, scored[step.edge as usize].edge));
             distances.push(step.distance);
+            scored_at.push(step.edge);
         }
         trace = step.previous;
     }
     chars.reverse();
     distances.reverse();
-    Reading { chars, distances }
+    scored_at.reverse();
+    Reading {
+        chars,
+        distances,
+        scored_at,
+    }
 }
 
 /// One word of a reading: its text, the box of its characters in the line's deskewed frame, and

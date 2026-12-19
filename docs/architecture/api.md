@@ -22,7 +22,7 @@ Two sibling crates call it: one feeds pages decoded row by row from PDF image st
 - Boxes are axis aligned, in pixels of the input image, with exclusive far edges, as `f32`.
 - The rotation is the clockwise turn in degrees that makes the page upright, which is 0, 90, 180, or 270.
 - The skew is the tilt of the lines in degrees after that turn, positive when they run down to the right.
-- The confidence is from 0 to 1, comes from the mean template distance of the characters of a word against the rejection threshold, and ranks words without being a probability.
+- The confidence is from 0 to 1, comes from the mean template distance of the characters of a word against the rejection threshold with the size and position penalty and the prior taken under fixed weights rather than those of the template file, so that a new choice of those weights leaves it alone, and ranks words without being a probability.
 - A word below `Options::min_confidence` is dropped, and a line left with no word is omitted.
 - The default confidence threshold is the highest round value that does not raise the error rate of the tuning pages.
 - A rule is two endpoints in input pixels, traced on the pixels of the page itself, so rules are found on a turned page too and come in no particular order.

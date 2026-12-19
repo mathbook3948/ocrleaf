@@ -20,6 +20,13 @@ pub(crate) const SHORTLIST: usize = 50;
 pub(crate) const OUTPUT: usize = 8;
 
 const EMBEDDED: &[u8] = include_bytes!("../data/templates.bin");
+const CONFIDENCE_PENALTY: Penalty = Penalty {
+    height_weight: 30,
+    offset_weight: 60,
+    width_weight: 5,
+    tolerance_milli: 80,
+    rare_penalty: 160,
+};
 const COARSE_CLAMP: i32 = 255;
 const CALIBRATION_BASELINES: usize = 5;
 const CALIBRATION_EMS: usize = 15;
@@ -48,6 +55,27 @@ pub(crate) struct InkBox {
     pub(crate) y0: i32,
     pub(crate) x1: i32,
     pub(crate) y1: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Penalty {
+    height_weight: u32,
+    offset_weight: u32,
+    width_weight: u32,
+    tolerance_milli: u32,
+    rare_penalty: u32,
+}
+
+impl Penalty {
+    fn of(params: &Params) -> Self {
+        Self {
+            height_weight: params.height_weight,
+            offset_weight: params.offset_weight,
+            width_weight: params.width_weight,
+            tolerance_milli: params.tolerance_milli,
+            rare_penalty: params.rare_penalty,
+        }
+    }
 }
 
 /// The em and baseline of a text line in the deskewed frame, in sixteenths of a pixel.
@@ -473,6 +501,16 @@ impl<'a> Recognizer<'a> {
     }
 
     fn penalty(&self, class: usize, ink: InkBox, context: &LineContext) -> u32 {
+        self.penalty_under(&Penalty::of(&self.params), class, ink, context)
+    }
+
+    fn penalty_under(
+        &self,
+        params: &Penalty,
+        class: usize,
+        ink: InkBox,
+        context: &LineContext,
+    ) -> u32 {
         let shape = self.templates.shape(class);
         let em = i64::from(context.em).max(1);
         let to_milli = |pixels16: i64| pixels16 * 1000 / em;
@@ -480,22 +518,58 @@ impl<'a> Recognizer<'a> {
         let width = to_milli(i64::from(ink.x1 - ink.x0) * EM_SCALE);
         let center = i64::from(ink.y0 + ink.y1) * EM_SCALE / 2;
         let offset = to_milli(i64::from(context.baseline) - center);
-        let tolerance = i64::from(self.params.tolerance_milli);
+        let tolerance = i64::from(params.tolerance_milli);
         let term = |observed: i64, expected: i16, weight: u32| {
             let difference = (observed - i64::from(expected)).abs().min(3 * tolerance);
             i64::from(weight) * difference * difference
         };
         let offset_weight = if self.marks[class] {
-            self.params.offset_weight / SMALL_MARK_OFFSET_RELIEF
+            params.offset_weight / SMALL_MARK_OFFSET_RELIEF
         } else {
-            self.params.offset_weight
+            params.offset_weight
         };
-        let sigma_squared = term(height, shape.height, self.params.height_weight)
+        let sigma_squared = term(height, shape.height, params.height_weight)
             + term(offset, shape.offset, offset_weight)
-            + term(width, shape.width, self.params.width_weight);
+            + term(width, shape.width, params.width_weight);
         let unit = i64::from(self.templates.unit_x256);
         let scaled = sigma_squared * unit * unit / (tolerance * tolerance * 256 * 256);
         scaled.min(i64::from(u32::MAX / 2)) as u32
+    }
+
+    fn prior_under(&self, params: &Penalty, class: usize) -> u32 {
+        let rare = self
+            .rare
+            .iter()
+            .any(|&(from, to)| (from..to).contains(&class));
+        if rare {
+            let unit = i64::from(self.templates.unit_x256);
+            (i64::from(params.rare_penalty) * unit * unit / (256 * 256)) as u32
+        } else {
+            0
+        }
+    }
+
+    /// The distance by which the confidence of `class` read from `recognition` is judged: its
+    /// shape distance with the prior and the size and position penalty taken under fixed
+    /// weights and not under those of the template file, so that a new choice of the penalty and
+    /// prior weights does not move the confidence or any threshold on it. The line context is
+    /// still the one the calibration found under the weights of the template file. Returns
+    /// `None` for a class the shortlist does not hold.
+    pub(crate) fn confidence_distance(
+        &self,
+        recognition: &Recognition,
+        class: u32,
+        context: Option<&LineContext>,
+    ) -> Option<u32> {
+        let found = recognition.shortlist[..recognition.len]
+            .iter()
+            .find(|candidate| candidate.class == class)?;
+        let index = class as usize;
+        let extra = self.prior_under(&CONFIDENCE_PENALTY, index)
+            + context.map_or(0, |context| {
+                self.penalty_under(&CONFIDENCE_PENALTY, index, recognition.ink, context)
+            });
+        Some(found.distance.saturating_add(extra))
     }
 
     /// The best candidates of a recognition, ordered by distance plus, when a context is given,
@@ -511,16 +585,7 @@ impl<'a> Recognizer<'a> {
         let mut shape_best = None;
         for candidate in &recognition.shortlist[..recognition.len] {
             let class = candidate.class as usize;
-            let rare = self
-                .rare
-                .iter()
-                .any(|&(from, to)| (from..to).contains(&class));
-            let unit = i64::from(self.templates.unit_x256);
-            let prior = if rare {
-                (i64::from(self.params.rare_penalty) * unit * unit / (256 * 256)) as u32
-            } else {
-                0
-            };
+            let prior = self.prior_under(&Penalty::of(&self.params), class);
             let extra =
                 prior + context.map_or(0, |context| self.penalty(class, recognition.ink, context));
             let scored = Candidate {

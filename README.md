@@ -17,38 +17,6 @@ ocrleaf is young, and its accuracy and API will still change before 1.0.
 
 Each picture below and the text ocrleaf reads from it, unedited, mistakes included.
 
-### A Korean document
-
-The first articles of the Constitution of the Republic of Korea, typeset in Nanum Myeongjo and rendered at 300 dpi. Nanum Myeongjo is not one of the fonts ocrleaf's templates are made from.
-
-<img src="https://raw.githubusercontent.com/mathbook3948/ocrleaf/main/.github/assets/korean.png" alt="Chapter 1, Articles 1 to 6, of the Constitution of the Republic of Korea in a Korean serif font" width="560">
-
-```text
-대한민국헌법
-제 1장 총강
-제1조
-대한민국은 민주공화국이다.
-대한민국의 주권은 국민에게 있고, 모든 권력은 국민으로부터 나온다.
-제2조
-대한민국의 국민이 되는 요건은 법률로 정한다.
-국가는 법률이 정하는 바에 의하여 재외국민을 보호할 의무를 친다.
-제3조
-대한민국의 영토는 한반도와 그 부속도서로 한다.
-제4조
-대한민국은 동일을 지향하며, 자유민주적 기본질서에 입각한 평화적 동일정책을 수립하고 이를 추
-진한다.
-제5조
-대한민국은 국제평화의 유지에 노력하고 침략적 전쟁을 부인한다.
-국군은 국가의 안전보장과 국토방위의 신성한 의무를 수행함을 사명으로 하며, 그 정지적 중립
-정은 준수된다.
-제6조
-헌법에 의하여 체결 · 공포된 조약과 일반적으로 승인된 국제법규는 국내법과 같은 효력을 가
-친다.
-외국인은 국제법과 조약이 정하는 바에 의하여 그 지위가 보장된다.
-```
-
-Most lines come out right, but a few syllables are misread where they differ from another by one stroke: 통일 reads as 동일, 진다 as 친다, 정치 as 정지, and 중립성 as 중립정. The circled paragraph numbers ① and ② are dropped.
-
 ### A table
 
 A table from a published paper, rendered at 300 dpi.
@@ -106,7 +74,7 @@ is to provide toolin for the most common challenæs: not to solve evew oossible 
 
 ocrleaf measures the tilt as 2.5 degrees and reads each line straight across, but the blur and noise cost letters and periods: `lts` for Its, `toolin` and `challenæs` for tooling and challenges, `evew oossible nroblem` for every possible problem, a colon for a semicolon, and a `■` for the end of data.
 
-The Korean text is a public work, free to use under Article 7 of the Korean Copyright Act, taken from [legalize-kr](https://github.com/legalize-kr/legalize-kr). The table is from "BCAWT: Automated tool for codon usage bias analysis for molecular evolution" by Anwar, Journal of Open Source Software, 2019 ([doi:10.21105/joss.01500](https://doi.org/10.21105/joss.01500)), and the paragraphs are from "Welcome to the Tidyverse" by Wickham et al., Journal of Open Source Software, 2019 ([doi:10.21105/joss.01686](https://doi.org/10.21105/joss.01686)), both under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files and the script that remakes these examples are in [.github/assets](https://github.com/mathbook3948/ocrleaf/tree/main/.github/assets).
+The table is from "BCAWT: Automated tool for codon usage bias analysis for molecular evolution" by Anwar, Journal of Open Source Software, 2019 ([doi:10.21105/joss.01500](https://doi.org/10.21105/joss.01500)), and the paragraphs are from "Welcome to the Tidyverse" by Wickham et al., Journal of Open Source Software, 2019 ([doi:10.21105/joss.01686](https://doi.org/10.21105/joss.01686)), both under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files and the script that remakes these examples are in [.github/assets](https://github.com/mathbook3948/ocrleaf/tree/main/.github/assets).
 
 ## Install
 

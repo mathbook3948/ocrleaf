@@ -15,6 +15,7 @@ mod lm_sources;
 mod lm_variants;
 mod page_specs;
 mod pages;
+mod pairs;
 mod readme;
 mod render;
 mod tasks;
@@ -40,13 +41,14 @@ fn main() -> ExitCode {
         "hooks" => hooks::check(&workspace_root),
         "lm" => lm::write(&workspace_root),
         "pages" => pages::write(&workspace_root),
+        "pairs" => pairs::write(&workspace_root),
         "readme" => readme::check(&workspace_root),
         "tasks" => tasks::check(&workspace_root),
         "templates" => templates::write(&workspace_root),
         "tune" => tune::write(&workspace_root),
         _ => {
             eprintln!(
-                "usage: xtask <commit-msg|commits|forbidden-chars|docs|docs-write|hooks|lm|pages|readme|tasks|templates|tune>"
+                "usage: xtask <commit-msg|commits|forbidden-chars|docs|docs-write|hooks|lm|pages|pairs|readme|tasks|templates|tune>"
             );
             return ExitCode::from(2);
         }

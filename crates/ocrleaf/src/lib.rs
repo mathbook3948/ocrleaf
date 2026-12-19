@@ -63,6 +63,7 @@ mod lattice;
 mod lines;
 mod options;
 mod orient;
+mod pair_file;
 mod pipeline;
 #[cfg(feature = "build")]
 mod probe;
@@ -123,6 +124,8 @@ pub mod build {
     pub use crate::floors::GLYPH_FLOORS;
     pub use crate::floors::missed_floors;
     pub use crate::floors::script_of;
+    pub use crate::pair_file::Pair;
+    pub use crate::pair_file::serialize as serialize_pairs;
     pub use crate::probe::Harvester;
     pub use crate::probe::Hits;
     pub use crate::probe::PageProbe;

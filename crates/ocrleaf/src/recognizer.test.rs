@@ -750,3 +750,18 @@ fn the_committed_template_weights_are_those_confidence_is_judged_under() {
     let recognizer = Recognizer::new().unwrap();
     assert_eq!(Penalty::of(&recognizer.params), CONFIDENCE_PENALTY);
 }
+
+#[test]
+fn look_alike_pairs_read_more_hangul_right_on_the_korean_tuning_pages() {
+    let pages = ["ko-letter", "ko-small", "ko-mixed"];
+    let hangul_right = |recognizer: &mut Recognizer| {
+        let mut scores = Scores::new();
+        for page in pages {
+            score_page(&prepare(&find_case(page, "clean")), recognizer, &mut scores);
+        }
+        scores["hangul"].context
+    };
+    let without = hangul_right(&mut Recognizer::from_bytes(REAL).unwrap());
+    let with = hangul_right(&mut Recognizer::new().unwrap());
+    assert!(with > without, "{with} with pairs, {without} without");
+}

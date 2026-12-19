@@ -5,6 +5,7 @@ use crate::features::Feature;
 use crate::features::RASTER_SIDE;
 use crate::features::Scratch;
 use crate::features::extract;
+use crate::pair_file::Pairs;
 use crate::script::Kind;
 use crate::script::kind_of;
 use crate::template_file::MAX_DIM_FULL;
@@ -20,6 +21,7 @@ pub(crate) const SHORTLIST: usize = 50;
 pub(crate) const OUTPUT: usize = 8;
 
 const EMBEDDED: &[u8] = include_bytes!("../data/templates.bin");
+const EMBEDDED_PAIRS: &[u8] = include_bytes!("../data/pairs.bin");
 const CONFIDENCE_PENALTY: Penalty = Penalty {
     height_weight: 30,
     offset_weight: 60,
@@ -146,6 +148,7 @@ pub(crate) struct Recognizer<'a> {
     pub(crate) params: Params,
     rare: [(usize, usize); RARE_RANGES.len()],
     marks: Vec<bool>,
+    pairs: Pairs<'a>,
     buffers: Box<Buffers>,
 }
 
@@ -371,9 +374,10 @@ impl Recognizer<'static> {
         Ok(Templates::parse(EMBEDDED)?.classes)
     }
 
-    /// A recognizer over the embedded templates, with its work areas allocated once.
+    /// A recognizer over the embedded templates and their look-alike pairs, with its work areas
+    /// allocated once.
     pub(crate) fn new() -> Result<Self, TemplateError> {
-        Self::from_bytes(EMBEDDED)
+        Self::from_bytes(EMBEDDED)?.with_pairs(EMBEDDED_PAIRS)
     }
 }
 
@@ -405,6 +409,7 @@ impl<'a> Recognizer<'a> {
             params: templates.params,
             rare,
             marks,
+            pairs: Pairs::EMPTY,
             buffers: Box::new(Buffers {
                 features: Scratch::new(),
                 cutter: Cutter::new(),
@@ -414,8 +419,23 @@ impl<'a> Recognizer<'a> {
         })
     }
 
+    /// The recognizer with the look-alike pairs of the given pair file, which must be built for
+    /// its templates.
+    pub(crate) fn with_pairs(mut self, bytes: &'a [u8]) -> Result<Self, TemplateError> {
+        self.pairs = Pairs::parse(bytes, &self.templates)?;
+        Ok(self)
+    }
+
     pub(crate) fn templates(&self) -> &Templates<'a> {
         &self.templates
+    }
+
+    /// The projected feature vector of a raw one, as the recognizer matches it.
+    #[cfg(feature = "build")]
+    pub(crate) fn projected(&mut self, feature: &Feature) -> &[i32] {
+        self.buffers.feature = *feature;
+        self.project();
+        &self.buffers.projected[..self.templates.dim_full]
     }
 
     fn project(&mut self) {
@@ -493,6 +513,26 @@ impl<'a> Recognizer<'a> {
         }
         shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
         work::add(len as u64);
+        if len >= 2 {
+            let verdict = self.pairs.judge(
+                shortlist[0].class,
+                shortlist[1].class,
+                &projected[..templates.dim_full],
+            );
+            work::add(templates.dim_full as u64);
+            if let Some(verdict) = verdict {
+                let nearest = shortlist[0].distance;
+                shortlist[0] = Candidate {
+                    class: verdict.winner,
+                    distance: nearest,
+                };
+                shortlist[1] = Candidate {
+                    class: verdict.loser,
+                    distance: nearest.saturating_add(verdict.gap),
+                };
+                shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
+            }
+        }
         Some(Recognition {
             shortlist,
             len,

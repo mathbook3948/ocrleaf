@@ -194,6 +194,34 @@ pub fn degrade(page: &Page, profile: &str, seed: u64) -> Result<(Page, i32, u32)
     Ok((current, (skew * 1000.0).round() as i32, dpi))
 }
 
+pub fn probe_lines(
+    probe: &mut Probe,
+    page: &Page,
+    dpi: u32,
+    skew: i32,
+) -> Result<Vec<(ProbeLine, Vec<char>)>, String> {
+    let image = &page.image;
+    let bits = Probe::page(&image.pixels, image.width, image.height, dpi, skew)?;
+    let mut lines = Vec::new();
+    let truth = &page.truth.chars;
+    let mut start = 0;
+    while start < truth.len() {
+        let line = truth[start].line;
+        let end = truth[start..]
+            .iter()
+            .position(|glyph| glyph.line != line)
+            .map_or(truth.len(), |n| start + n);
+        let boxes: Vec<[f32; 4]> = truth[start..end]
+            .iter()
+            .map(|glyph| [glyph.rect.x0, glyph.rect.y0, glyph.rect.x1, glyph.rect.y1])
+            .collect();
+        let chars: Vec<char> = truth[start..end].iter().map(|glyph| glyph.ch).collect();
+        lines.push((probe.recognize_line(&bits, &boxes), chars));
+        start = end;
+    }
+    Ok(lines)
+}
+
 pub fn groups(
     held_out: Vec<(String, FontVec)>,
     classes: &[char],
@@ -210,25 +238,7 @@ pub fn groups(
             for profile in PROFILE_NAMES {
                 let seed = fnv1a(&[name.as_bytes(), profile.as_bytes()]);
                 let (degraded, skew, dpi) = degrade(&page, profile, seed)?;
-                let image = &degraded.image;
-                let bits = Probe::page(&image.pixels, image.width, image.height, dpi, skew)?;
-                let mut lines = Vec::new();
-                let truth = &degraded.truth.chars;
-                let mut start = 0;
-                while start < truth.len() {
-                    let line = truth[start].line;
-                    let end = truth[start..]
-                        .iter()
-                        .position(|glyph| glyph.line != line)
-                        .map_or(truth.len(), |n| start + n);
-                    let boxes: Vec<[f32; 4]> = truth[start..end]
-                        .iter()
-                        .map(|glyph| [glyph.rect.x0, glyph.rect.y0, glyph.rect.x1, glyph.rect.y1])
-                        .collect();
-                    let chars: Vec<char> = truth[start..end].iter().map(|glyph| glyph.ch).collect();
-                    lines.push((probe.recognize_line(&bits, &boxes), chars));
-                    start = end;
-                }
+                let lines = probe_lines(probe, &degraded, dpi, skew)?;
                 found.push(Group {
                     name: format!("{name}/{body_pt}pt/{profile}"),
                     lines,

@@ -11,16 +11,23 @@ use corpus::char_error_rate;
 use corpus::word_accuracy;
 use ocrleaf::build::Bigrams;
 use ocrleaf::build::DecodeParams;
+use ocrleaf::build::FLOOR_SCRIPTS;
+use ocrleaf::build::GLYPH_FLOORS;
 use ocrleaf::build::PageProbe;
 use ocrleaf::build::Params;
+use ocrleaf::build::Probe;
+use ocrleaf::build::ProbeLine;
 use ocrleaf::build::Templates;
 use ocrleaf::build::bigrams_with_params;
+use ocrleaf::build::missed_floors;
+use ocrleaf::build::script_of;
 use ocrleaf::build::templates_with_params;
 
+use crate::held_out::probe_lines;
 use crate::lm;
 use crate::templates;
 
-const PROFILES: [&str; 3] = ["clean", "scan", "scan150"];
+const PROFILES: [&str; 6] = ["clean", "scan", "scan150", "scan100", "photo", "rot5"];
 const THREADS: usize = 4;
 const ROUNDS: usize = 2;
 const SCALE: f64 = 1_000_000.0;
@@ -51,6 +58,8 @@ pub struct Weights {
 }
 
 type Setter = fn(&mut Weights, u32);
+
+type GlyphLines = Vec<(&'static str, Vec<(ProbeLine, Vec<char>)>)>;
 
 pub struct TunePage {
     pub name: String,
@@ -109,6 +118,51 @@ fn pages() -> Result<Vec<TunePage>, Box<dyn Error>> {
         });
     }
     Ok(out)
+}
+
+fn glyph_lines(probe: &mut Probe) -> Result<GlyphLines, Box<dyn Error>> {
+    let dir = corpus::pages_dir();
+    let mut found: GlyphLines = GLYPH_FLOORS
+        .map(|(profile, _)| (profile, Vec::new()))
+        .to_vec();
+    for case in corpus::cases() {
+        let Some((_, lines)) = found
+            .iter_mut()
+            .find(|(profile, _)| *profile == case.profile.name)
+        else {
+            continue;
+        };
+        if case.is_held_out() {
+            continue;
+        }
+        let page = case.build(&case.load_clean(&dir)?);
+        let skew = (case.skew_degrees() * 1000.0).round() as i32;
+        lines.extend(probe_lines(probe, &page, dpi_of(&case), skew)?);
+    }
+    Ok(found)
+}
+
+pub fn missed(probe: &mut Probe, params: Params, lines: &GlyphLines) -> Vec<String> {
+    probe.set_params(params);
+    let mut missed = Vec::new();
+    for (profile, lines) in lines {
+        let mut counts = [(0, 0); 5];
+        for (line, chars) in lines {
+            let hits = probe.score(line, chars);
+            for (&c, &hit) in chars.iter().zip(&hits.context) {
+                let at = FLOOR_SCRIPTS
+                    .iter()
+                    .position(|&script| script == script_of(c));
+                let count = &mut counts[at.unwrap_or(FLOOR_SCRIPTS.len() - 1)];
+                count.0 += usize::from(hit);
+                count.1 += 1;
+            }
+        }
+        for (script, share, floor) in missed_floors(profile, &counts) {
+            missed.push(format!("{profile} {script} {share:.2}% < {floor}%"));
+        }
+    }
+    missed
 }
 
 pub fn score(texts: &[(String, String)]) -> u64 {
@@ -223,12 +277,19 @@ pub fn write(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
         decode: bigrams.params,
     };
     let pages = pages()?;
+    let mut probe = Probe::new(&template_bytes).map_err(|error| format!("{error:?}"))?;
+    let lines = glyph_lines(&mut probe)?;
     eprintln!(
-        "tune: {} tuning pages of {} built in {:.1}s",
+        "tune: {} tuning pages of {} built and their glyphs matched in {:.1}s",
         pages.len(),
         PROFILES.join(", "),
         started.elapsed().as_secs_f64()
     );
+    let start_missed = missed(&mut probe, start.template, &lines);
+    if !start_missed.is_empty() {
+        return Err(format!("the starting weights miss the glyph floors: {start_missed:?}").into());
+    }
+    let mut floors_kept: Vec<(Params, bool)> = vec![(start.template, true)];
     let report_only = std::env::var_os("OCRLEAF_TUNE_REPORT_ONLY").is_some();
     let save = |weights: Weights| -> Result<(), String> {
         let templates_out = templates_with_params(&template_bytes, &weights.template)
@@ -243,8 +304,28 @@ pub fn write(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
         if let Some(&(_, found)) = seen.iter().find(|(tried, _)| *tried == weights) {
             return Ok(found);
         }
-        let found = objective(&template_bytes, &bigram_bytes, &pages, weights)?;
-        let better = seen.iter().all(|&(_, earlier)| found < earlier);
+        let mut found = objective(&template_bytes, &bigram_bytes, &pages, weights)?;
+        let mut better = seen.iter().all(|&(_, earlier)| found < earlier);
+        if better {
+            let kept = match floors_kept
+                .iter()
+                .find(|(tried, _)| *tried == weights.template)
+            {
+                Some(&(_, kept)) => kept,
+                None => {
+                    let misses = missed(&mut probe, weights.template, &lines);
+                    if !misses.is_empty() {
+                        eprintln!("tune: score {found} misses the glyph floors: {misses:?}");
+                    }
+                    floors_kept.push((weights.template, misses.is_empty()));
+                    misses.is_empty()
+                }
+            };
+            if !kept {
+                found = u64::MAX;
+                better = false;
+            }
+        }
         seen.push((weights, found));
         let evaluations = seen.len();
         eprintln!(

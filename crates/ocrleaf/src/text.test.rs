@@ -84,7 +84,7 @@ fn markdown_puts_a_table_where_its_first_line_was() {
     )];
     assert_eq!(
         text.to_markdown(),
-        "Caption\n| Name | Note |\n| --- | --- |\n| a\\|b | first second |\nAfter"
+        "Caption\n\n| Name | Note |\n| --- | --- |\n| a\\|b | first second |\n\nAfter"
     );
 }
 
@@ -92,4 +92,14 @@ fn markdown_puts_a_table_where_its_first_line_was() {
 fn markdown_without_tables_is_the_plain_text() {
     let text = text_of(vec![line("one"), line("two")]);
     assert_eq!(text.to_markdown(), text.to_plain_string());
+}
+
+#[test]
+fn a_backslash_in_a_cell_cannot_escape_its_closing_pipe() {
+    let mut text = text_of(vec![line("a"), line("b\\"), line("c"), line("d")]);
+    text.tables = vec![table(vec![0, 1, 2, 3], &[&["a", "b\\"], &["c", "d"]])];
+    assert_eq!(
+        text.to_markdown(),
+        "| a | b\\\\ |\n| --- | --- |\n| c | d |"
+    );
 }

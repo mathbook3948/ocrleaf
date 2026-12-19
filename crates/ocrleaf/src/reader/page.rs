@@ -109,6 +109,11 @@ fn page_tables(
     scale: Scale,
     governor: &mut Governor,
 ) -> Result<Vec<text::Table>, Exceeded> {
+    let words: usize = placed.iter().map(|(_, boxes)| boxes.len()).sum();
+    let scratch = found.len() * size_of::<Segment>()
+        + placed.len() * (size_of::<Placed>() + size_of::<f32>() + 2 * size_of::<usize>())
+        + words * size_of::<(FloatBox, &str)>();
+    governor.charge(scratch)?;
     let segments: Vec<Segment> = found
         .iter()
         .map(|rule| segment_in_frame(rule, found_in, frame, scale))
@@ -129,7 +134,9 @@ fn page_tables(
         })
         .collect();
     let mut tables = Vec::new();
-    for table in tables::find_tables(&page, &segments, height) {
+    let found_tables = tables::find_tables(&page, &segments, height);
+    governor.spend()?;
+    for table in found_tables {
         let cells: usize = table.rows.iter().flatten().map(String::capacity).sum();
         governor.charge(cells + table.lines.len() * size_of::<usize>())?;
         tables.push(text::Table {
@@ -138,6 +145,7 @@ fn page_tables(
             rows: table.rows,
         });
     }
+    governor.release(scratch);
     Ok(tables)
 }
 

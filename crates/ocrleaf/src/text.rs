@@ -79,7 +79,8 @@ impl Rule {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Table {
-    /// The box of the table in input pixels, from its first rule to its last.
+    /// The box of the table in input pixels, from its first rule to its last, or around its
+    /// lines when it has no rules.
     pub bounds: Rect,
     /// The indices in `Text::lines` of the lines the cells were read from, in reading order.
     pub lines: Vec<usize>,
@@ -90,7 +91,7 @@ pub struct Table {
 
 impl Table {
     fn to_markdown(&self) -> String {
-        let cell = |text: &str| text.replace('|', "\\|");
+        let cell = |text: &str| text.replace('\\', "\\\\").replace('|', "\\|");
         let row = |cells: &[String]| {
             let cells: Vec<String> = cells.iter().map(|text| cell(text)).collect();
             format!("| {} |", cells.join(" | "))
@@ -132,16 +133,40 @@ impl Text {
     }
 
     /// The text of the page as Markdown: every line in reading order, one to a row, except that
-    /// the lines of a table give way to the table itself, its first row as the header, where its
-    /// first line would be.
+    /// the lines of a table give way to the table itself, its first row as the header and a
+    /// blank row before and after it, where its first line would be. The lines outside tables
+    /// pass through as they were read, so a line that starts with `#` or `1.` keeps its meaning
+    /// in Markdown.
     pub fn to_markdown(&self) -> String {
-        let mut out = Vec::with_capacity(self.lines.len());
-        for (at, line) in self.lines.iter().enumerate() {
-            match self.tables.iter().find(|table| table.lines.contains(&at)) {
-                Some(table) if table.lines.first() == Some(&at) => out.push(table.to_markdown()),
-                Some(_) => {}
-                None => out.push(line.text.clone()),
+        let mut owner: Vec<Option<usize>> = vec![None; self.lines.len()];
+        for (index, table) in self.tables.iter().enumerate() {
+            for &at in &table.lines {
+                if let Some(slot) = owner.get_mut(at) {
+                    *slot = Some(index);
+                }
             }
+        }
+        let mut out: Vec<String> = Vec::with_capacity(self.lines.len());
+        let mut after_table = false;
+        for (at, line) in self.lines.iter().enumerate() {
+            match owner[at] {
+                Some(index) if self.tables[index].lines.first() == Some(&at) => {
+                    if !out.is_empty() && !after_table {
+                        out.push(String::new());
+                    }
+                    out.push(self.tables[index].to_markdown());
+                    out.push(String::new());
+                    after_table = true;
+                }
+                Some(_) => {}
+                None => {
+                    out.push(line.text.clone());
+                    after_table = false;
+                }
+            }
+        }
+        if after_table {
+            out.pop();
         }
         out.join("\n")
     }

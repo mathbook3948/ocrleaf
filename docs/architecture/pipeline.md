@@ -37,7 +37,7 @@ A page is read in stages that each hold less than the whole page in memory and d
 - Consecutive bands that form such columns together are kept in one section before the cut, so that a heading across the page cannot split the columns below it into rows.
 - Each line is reported as its box in the deskewed frame and as the axis-aligned box of its corners turned back to input pixels.
 - A table is a stack of at least two rules along the lines, each overlapping the next by half the shorter, whose lines fall into at least two columns and two rows, found in the deskewed frame after the page is read, so a turned or skewed table is found like an upright one.
-- Columns are cut at the rules across the lines that span half the table, and in a table without them at the white gaps at least one text height wide that no word of the table crosses.
+- Columns are cut at the rules across the lines that span half the table, and in a table without them at the white gaps at least one text height wide that no word of the table crosses, when the reading order also takes at least a quarter of its lines side by side with the line before, since text set in columns between two rules is read column by column.
 - Rows are cut at the rules along the lines, and inside a table without rules across the lines also where a line starts in the first column again, so that a cell that wraps stays in its row.
 - A table without any rule is a run of at least three rows of cells, where a row is lines that follow one another in reading order side by side, since the reading order takes a table of short cells row by row, and its cells must fall into the white-gap columns one to a column.
 - Every stage type is crate-internal, and the public API is decided in the public API doc.

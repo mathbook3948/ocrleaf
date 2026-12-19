@@ -1,4 +1,5 @@
 use crate::shapes::FloatBox;
+use crate::work;
 
 const MIN_RULE_OVERLAP: f32 = 0.5;
 const MIN_COLUMN_GAP_HEIGHTS: f32 = 1.0;
@@ -40,6 +41,7 @@ fn stacks(rules: &[Segment]) -> Vec<Vec<Segment>> {
     across.sort_by(|a, b| a.at.total_cmp(&b.at));
     let mut stacks: Vec<Vec<Segment>> = Vec::new();
     for rule in across {
+        work::add(stacks.len() as u64 + 1);
         match stacks.iter_mut().find(|stack| {
             stack
                 .last()
@@ -161,7 +163,19 @@ fn rows_of_cells(lines: &[Placed], taken: &[bool]) -> Vec<Vec<usize>> {
     rows
 }
 
+fn read_row_by_row(lines: &[Placed], held: &[(usize, &Placed)]) -> bool {
+    let sides = held
+        .windows(2)
+        .filter(|pair| {
+            pair[0].0 + 1 == pair[1].0
+                && side_by_side(&lines[pair[0].0].bounds, &lines[pair[1].0].bounds)
+        })
+        .count();
+    sides >= 2 && sides * 4 >= held.len()
+}
+
 fn unruled(lines: &[Placed], taken: &[bool], height: f32) -> Vec<Found> {
+    work::add(lines.len() as u64);
     let rows = rows_of_cells(lines, taken);
     let mut found = Vec::new();
     for run in rows.split(|row| row.len() < 2) {
@@ -232,6 +246,7 @@ pub(crate) fn find_tables(lines: &[Placed], rules: &[Segment], height: f32) -> V
                 .fold(f32::NEG_INFINITY, f32::max),
             y1: stack[stack.len() - 1].at,
         };
+        work::add(lines.len() as u64);
         let held: Vec<(usize, &Placed)> = lines
             .iter()
             .enumerate()
@@ -241,7 +256,7 @@ pub(crate) fn find_tables(lines: &[Placed], rules: &[Segment], height: f32) -> V
             })
             .collect();
         let (edges, walled) = column_edges(&region, &held, rules, height);
-        if edges.is_empty() {
+        if edges.is_empty() || (!walled && !read_row_by_row(lines, &held)) {
             continue;
         }
         let bands: Vec<f32> = stack[1..stack.len() - 1]

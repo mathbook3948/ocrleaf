@@ -26,6 +26,7 @@
 ```text
 BCAWT returns CSV files containing the CUB indices output (Table 1).
 Table 1: Explanation of the CSV output files from BCAWT. (Abbreviations)
+
 | CSV file name | Description |
 | --- | --- |
 | ATCG | contains ; gene id, GC, GCI, GC2, GC3, GC12, AT, AT3 A3, T3, C3, G3, GRAVY, AROMO and, Gene Length |

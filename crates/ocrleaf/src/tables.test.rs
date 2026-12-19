@@ -169,3 +169,16 @@ fn a_row_with_a_blank_first_cell_keeps_its_place() {
         vec![vec!["a", "b", "c"], vec!["", "d", "e"], vec!["f", "", "g"]]
     );
 }
+
+#[test]
+fn two_text_columns_between_rules_read_column_by_column_are_no_table() {
+    let lines = vec![
+        placed(vec![word(10.0, 10.0, "left"), word(60.0, 10.0, "one")]),
+        placed(vec![word(10.0, 35.0, "left"), word(60.0, 35.0, "two")]),
+        placed(vec![word(10.0, 60.0, "left"), word(60.0, 60.0, "three")]),
+        placed(vec![word(300.0, 10.0, "right"), word(360.0, 10.0, "one")]),
+        placed(vec![word(300.0, 35.0, "right"), word(360.0, 35.0, "two")]),
+        placed(vec![word(300.0, 60.0, "right"), word(360.0, 60.0, "three")]),
+    ];
+    assert!(find_tables(&lines, &[across(0.0), across(100.0)], HEIGHT).is_empty());
+}

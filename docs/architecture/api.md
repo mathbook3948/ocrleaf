@@ -28,7 +28,7 @@ Two sibling crates call it: one feeds pages decoded row by row from PDF image st
 - A rule is two endpoints in input pixels, traced on the pixels of the page itself, so rules are found on a turned page too and come in no particular order.
 - `Text::to_plain_string` joins the lines with newlines.
 - A table has its box, the indices of the lines it was read from, and its cells as rows of equal length, so a caller has the lines and the grid of the same text.
-- `Text::to_markdown` joins the lines with newlines as well, but writes each table where its first line was as a Markdown table whose first row is the header, with `|` in a cell escaped.
+- `Text::to_markdown` joins the lines with newlines as well, but writes each table where its first line was as a Markdown table whose first row is the header, set apart by a blank row on each side, with `\` and `|` in a cell escaped, and the lines outside tables pass through as read.
 - `Limits` has the most pixels of the input, the most bytes of memory, the most components, and the most work, and a page that passes the pixels, the memory, or the work fails with `LimitExceeded`.
 - The default memory limit is 20 MiB.
 - The memory limit is kept by a crate-internal governor that charges every buffer the page decides from its size before it is allocated and releases it when its stage ends.

@@ -129,7 +129,7 @@ fn objective(
     weights: Weights,
 ) -> Result<u64, String> {
     let next = Mutex::new(0usize);
-    let texts = Mutex::new(Vec::with_capacity(2 * pages.len()));
+    let texts = Mutex::new(vec![(String::new(), String::new()); 2 * pages.len()]);
     let failure = Mutex::new(None::<String>);
     std::thread::scope(|scope| {
         for _ in 0..THREADS {
@@ -161,7 +161,7 @@ fn objective(
                         page.dpi,
                         language_model,
                     ) {
-                        Ok(text) => texts.lock().unwrap().push((page.truth.clone(), text)),
+                        Ok(text) => texts.lock().unwrap()[at] = (page.truth.clone(), text),
                         Err(error) => {
                             *failure.lock().unwrap() = Some(format!("{}: {error}", page.name));
                             return;

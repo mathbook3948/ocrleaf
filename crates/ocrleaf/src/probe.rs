@@ -230,3 +230,7 @@ impl<'a> PageProbe<'a> {
         .map_err(|error| format!("{error:?}"))
     }
 }
+
+#[cfg(test)]
+#[path = "probe.test.rs"]
+mod tests;

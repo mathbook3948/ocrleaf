@@ -10,6 +10,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A number with a narrow digit, such as 12 in 2월 12일, is no longer read with a space after the 1, since a digit pair at the pitch of the other numbers of its line is now joined when most digit pairs of the line sit closer than the digit gap, even when no step breaks that pitch.
 - Korean syllables one stroke apart, such as 치 and 지 in 정치적 or 진 and 친 in 의무를 진다, are read right more often, since each Hangul syllable and its two nearest look-alikes now carry a direction learned from the template fonts that tells them apart, which decides between the two when they rank first and second.
 - A short Korean line whose syllables all carry a final consonant, such as 주소, 항목, or 홍길동 in a table cell or a form, is no longer split into its upper half and its finals and misread, since two groups stacked over the same columns that together are about one glyph tall are now one line.
 - Japanese で in a font that sets its voicing mark above the top of て, as in までです or ので, is no longer read as 七, since the candidate that the shape alone ranks first now always reaches the language model, however the size penalty ranks it.

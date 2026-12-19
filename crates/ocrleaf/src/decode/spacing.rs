@@ -351,7 +351,13 @@ pub(super) fn breaks_pitch(step: i32, pitch: i32) -> bool {
     step * 100 >= pitch * DIGIT_BREAK_PERCENT
 }
 
-fn digit_pitch(found: &[Placed]) -> i32 {
+struct DigitSteps {
+    pitch: i32,
+    broken: bool,
+    count: usize,
+}
+
+fn digit_steps(found: &[Placed]) -> DigitSteps {
     let mut steps: Vec<i32> = found
         .windows(2)
         .filter(|pair| pair[0].is_digit() && pair[1].is_digit())
@@ -362,8 +368,11 @@ fn digit_pitch(found: &[Placed]) -> i32 {
         .get(steps.len() * DIGIT_PITCH_PERCENTILE / 100)
         .copied()
         .unwrap_or(0);
-    let broken = steps.last().is_some_and(|&step| breaks_pitch(step, pitch));
-    if steps.len() >= 2 && broken { pitch } else { 0 }
+    DigitSteps {
+        pitch,
+        broken: steps.last().is_some_and(|&step| breaks_pitch(step, pitch)),
+        count: steps.len(),
+    }
 }
 
 /// The spacing of a line, from the gaps between the characters of its first reading, with the
@@ -372,7 +381,9 @@ fn digit_pitch(found: &[Placed]) -> i32 {
 /// separates them, and neither is a gap beside a mark that joins two digits, such as the comma
 /// of 12,500, whose ink is small beside the room around it. Digits stand on a fixed advance, so
 /// a gap between two of them is judged against the height of their ink and not against the
-/// height of the line. A line whose only gaps lie between digits has no word gap of its own, so
+/// height of the line, and a digit pair at the pitch of the numbers of its line is no space,
+/// either because some step breaks that pitch or because most pairs sit under the digit gap, so
+/// that a narrow 1 in 12 is not spaced from the 2. A line whose only gaps lie between digits has no word gap of its own, so
 /// it is judged against the mean word gap of the page, in thousandths of a line height, by the
 /// same share of it that a digit gap of any other line is judged by, and a page that has shown
 /// none leaves the line marked as undecided.
@@ -388,7 +399,12 @@ pub(crate) fn spacing_of(
     let height = text_height(&found, height);
     let pitch = syllable_pitch(&found);
     let joined = joined_digits(&found);
-    let digits = digit_pitch(&found);
+    let steps = digit_steps(&found);
+    let digits = if steps.count >= 2 && steps.broken {
+        steps.pitch
+    } else {
+        0
+    };
     let evidence: Vec<(i32, bool, bool)> = found
         .windows(2)
         .enumerate()
@@ -453,6 +469,18 @@ pub(crate) fn spacing_of(
     }
     if judged_by_page {
         spacing.digit_gap = page_threshold;
+    }
+    let digit_pairs: Vec<i32> = evidence
+        .iter()
+        .filter(|&&(_, first, second)| first && second)
+        .map(|&(gap, _, _)| gap)
+        .collect();
+    let closed = digit_pairs
+        .iter()
+        .filter(|&&gap| gap < spacing.digit_gap)
+        .count();
+    if digits == 0 && steps.count >= 2 && closed * 2 > digit_pairs.len() {
+        spacing.digit_pitch = steps.pitch;
     }
     spacing.script = script_costs(&found, prior);
     spacing

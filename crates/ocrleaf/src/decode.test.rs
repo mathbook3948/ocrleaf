@@ -917,6 +917,30 @@ fn a_digit_pair_set_at_the_pitch_of_a_number_is_not_spaced_beside_a_pair_that_br
 }
 
 #[test]
+fn a_narrow_digit_at_the_pitch_of_the_numbers_of_its_line_is_not_spaced() {
+    let mut boxes: Vec<(i32, i32)> = (0..4).map(|at| (at * 15, at * 15 + 12)).collect();
+    let mut classes = vec![ASCII_LETTER; 4];
+    for at in 0..4 {
+        boxes.push((70 + at * 20, 82 + at * 20));
+        classes.push(ASCII_DIGIT);
+    }
+    for at in 0..2 {
+        boxes.push((170 + at * 15, 182 + at * 15));
+        classes.push(ASCII_LETTER);
+    }
+    boxes.push((219, 223));
+    boxes.push((231, 243));
+    classes.extend([ASCII_DIGIT, ASCII_DIGIT]);
+    let (items, path) = path_of_classes(&classes, &boxes);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS], 0);
+    let linker = kinded(spacing);
+    assert_eq!(linker.spacing.digit_pitch, 20, "{:?}", linker.spacing);
+    for at in [5, 6, 7, 11] {
+        assert!(!spaced_between(&linker, &boxes, at), "{at}");
+    }
+}
+
+#[test]
 fn digits_alone_on_a_line_with_one_pitch_are_not_spaced() {
     let spaced: Vec<(i32, i32)> = (0..5).map(|at| (at * 32, at * 32 + 12)).collect();
     let close: Vec<(i32, i32)> = (0..5).map(|at| (at * 22, at * 22 + 12)).collect();

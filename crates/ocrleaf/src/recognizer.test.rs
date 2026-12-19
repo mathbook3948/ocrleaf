@@ -706,9 +706,8 @@ fn recognition_of(recognizer: &Recognizer, text: &str) -> Recognition {
 }
 
 #[test]
-fn the_confidence_distance_is_the_ranked_distance_under_the_reference_weights() {
-    let mut recognizer = Recognizer::new().unwrap();
-    recognizer.params = CONFIDENCE_PARAMS;
+fn the_confidence_distance_is_the_ranked_distance_under_the_committed_weights() {
+    let recognizer = Recognizer::new().unwrap();
     let recognition = recognition_of(&recognizer, "でゼぜぞ七てざずぎぐげ");
     let context = LineContext {
         em: 44 * EM_SCALE as i32,
@@ -753,4 +752,10 @@ fn a_class_outside_the_shortlist_has_no_confidence_distance() {
         recognizer.confidence_distance(&recognition, other, None),
         None
     );
+}
+
+#[test]
+fn the_committed_template_weights_are_those_confidence_is_judged_under() {
+    let recognizer = Recognizer::new().unwrap();
+    assert_eq!(Penalty::of(&recognizer.params), CONFIDENCE_PENALTY);
 }

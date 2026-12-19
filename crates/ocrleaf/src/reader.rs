@@ -615,17 +615,15 @@ impl<'a> Engine<'a> {
         );
         let linker = self.linker(spacing, options);
         let mut reading = decode::beam(&weights, &linker, scored, nodes);
-        let templates = self.recognizer.templates();
-        settle_grid(&mut reading, segmented.height, &self.kinds, &|class| {
-            let twin = script::twin_of(templates.char_of(class as usize))?;
-            let class = templates.lower_bound(twin);
-            (class < templates.classes && templates.char_of(class) == twin).then_some(class as u32)
-        });
-        for (&(class, edge), distance) in reading.chars.iter().zip(&mut reading.distances) {
-            let judged = scored
-                .iter()
-                .find(|item| item.edge.from == edge.from && item.edge.to == edge.to)
-                .and_then(|item| item.recognition.as_ref())
+        for ((&(class, _), distance), &at) in reading
+            .chars
+            .iter()
+            .zip(&mut reading.distances)
+            .zip(&reading.scored_at)
+        {
+            let judged = scored[at as usize]
+                .recognition
+                .as_ref()
                 .and_then(|recognition| {
                     self.recognizer
                         .confidence_distance(recognition, class, context.as_ref())
@@ -634,6 +632,12 @@ impl<'a> Engine<'a> {
                 *distance = judged;
             }
         }
+        let templates = self.recognizer.templates();
+        settle_grid(&mut reading, segmented.height, &self.kinds, &|class| {
+            let twin = script::twin_of(templates.char_of(class as usize))?;
+            let class = templates.lower_bound(twin);
+            (class < templates.classes && templates.char_of(class) == twin).then_some(class as u32)
+        });
         (reading, spacing)
     }
 }

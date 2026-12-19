@@ -20,15 +20,12 @@ pub(crate) const SHORTLIST: usize = 50;
 pub(crate) const OUTPUT: usize = 8;
 
 const EMBEDDED: &[u8] = include_bytes!("../data/templates.bin");
-const CONFIDENCE_PARAMS: Params = Params {
+const CONFIDENCE_PENALTY: Penalty = Penalty {
     height_weight: 30,
     offset_weight: 60,
     width_weight: 5,
     tolerance_milli: 80,
     rare_penalty: 160,
-    em_start_percent: 100,
-    em_step_percent: 10,
-    candidates: 5,
 };
 const COARSE_CLAMP: i32 = 255;
 const CALIBRATION_BASELINES: usize = 5;
@@ -58,6 +55,27 @@ pub(crate) struct InkBox {
     pub(crate) y0: i32,
     pub(crate) x1: i32,
     pub(crate) y1: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Penalty {
+    height_weight: u32,
+    offset_weight: u32,
+    width_weight: u32,
+    tolerance_milli: u32,
+    rare_penalty: u32,
+}
+
+impl Penalty {
+    fn of(params: &Params) -> Self {
+        Self {
+            height_weight: params.height_weight,
+            offset_weight: params.offset_weight,
+            width_weight: params.width_weight,
+            tolerance_milli: params.tolerance_milli,
+            rare_penalty: params.rare_penalty,
+        }
+    }
 }
 
 /// The em and baseline of a text line in the deskewed frame, in sixteenths of a pixel.
@@ -483,12 +501,12 @@ impl<'a> Recognizer<'a> {
     }
 
     fn penalty(&self, class: usize, ink: InkBox, context: &LineContext) -> u32 {
-        self.penalty_under(&self.params, class, ink, context)
+        self.penalty_under(&Penalty::of(&self.params), class, ink, context)
     }
 
     fn penalty_under(
         &self,
-        params: &Params,
+        params: &Penalty,
         class: usize,
         ink: InkBox,
         context: &LineContext,
@@ -518,7 +536,7 @@ impl<'a> Recognizer<'a> {
         scaled.min(i64::from(u32::MAX / 2)) as u32
     }
 
-    fn prior_under(&self, params: &Params, class: usize) -> u32 {
+    fn prior_under(&self, params: &Penalty, class: usize) -> u32 {
         let rare = self
             .rare
             .iter()
@@ -532,10 +550,11 @@ impl<'a> Recognizer<'a> {
     }
 
     /// The distance by which the confidence of `class` read from `recognition` is judged: its
-    /// shape distance with the prior and the size and position penalty taken under
-    /// `CONFIDENCE_PARAMS` and not under the weights of the template file, so that the confidence
-    /// and every threshold on it stay put when those weights are chosen again. Returns `None`
-    /// for a class the shortlist does not hold.
+    /// shape distance with the prior and the size and position penalty taken under fixed
+    /// weights and not under those of the template file, so that a new choice of the penalty and
+    /// prior weights does not move the confidence or any threshold on it. The line context is
+    /// still the one the calibration found under the weights of the template file. Returns
+    /// `None` for a class the shortlist does not hold.
     pub(crate) fn confidence_distance(
         &self,
         recognition: &Recognition,
@@ -546,9 +565,9 @@ impl<'a> Recognizer<'a> {
             .iter()
             .find(|candidate| candidate.class == class)?;
         let index = class as usize;
-        let extra = self.prior_under(&CONFIDENCE_PARAMS, index)
+        let extra = self.prior_under(&CONFIDENCE_PENALTY, index)
             + context.map_or(0, |context| {
-                self.penalty_under(&CONFIDENCE_PARAMS, index, recognition.ink, context)
+                self.penalty_under(&CONFIDENCE_PENALTY, index, recognition.ink, context)
             });
         Some(found.distance.saturating_add(extra))
     }
@@ -566,7 +585,7 @@ impl<'a> Recognizer<'a> {
         let mut shape_best = None;
         for candidate in &recognition.shortlist[..recognition.len] {
             let class = candidate.class as usize;
-            let prior = self.prior_under(&self.params, class);
+            let prior = self.prior_under(&Penalty::of(&self.params), class);
             let extra =
                 prior + context.map_or(0, |context| self.penalty(class, recognition.ink, context));
             let scored = Candidate {

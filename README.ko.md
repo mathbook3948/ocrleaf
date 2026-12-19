@@ -26,33 +26,19 @@
 ```text
 BCAWT returns CSV files containing the CUB indices output (Table 1).
 Table 1: Explanation of the CSV output files from BCAWT. (Abbreviations)
-CSV file name
-Description
-ATCG
-contains ; gene id, GC, GCI, GC2, GC3,
-GC12, AT, AT3 A3, T3, C3, G3, GRAVY,
-AROMO and, Gene Length
-CA RSCU
-contains ; each RSCU result for each
-codon in each genes
-CA RSCUcodons
-contains ; correspondence analysis first 4
-axis for each codon
-CA_RSCUgenes
-contains ; correspondence analysis first 4
-axis for each gene
-CAl
-contains ; gene id and CAl index
-ENc
-contains ; gene id and ENc index.
-P2-index
-contains ; gene id and P2 index
-optimal codons
-contains; putative optimal codons
-detected
+| CSV file name | Description |
+| --- | --- |
+| ATCG | contains ; gene id, GC, GCI, GC2, GC3, GC12, AT, AT3 A3, T3, C3, G3, GRAVY, AROMO and, Gene Length |
+| CA RSCU | contains ; each RSCU result for each codon in each genes |
+| CA RSCUcodons | contains ; correspondence analysis first 4 axis for each codon |
+| CA_RSCUgenes | contains ; correspondence analysis first 4 axis for each gene |
+| CAl | contains ; gene id and CAl index |
+| ENc | contains ; gene id and ENc index. |
+| P2-index | contains ; gene id and P2 index |
+| optimal codons | contains; putative optimal codons detected |
 ```
 
-ocrleaf는 표를 왼쪽에서 오른쪽, 위에서 아래 순서로 한 칸씩 한 줄에 읽고, 표 모양은 다시 짜 주지 않습니다. 대신 표의 선은 `Text::rules`에 따로 들어 있고 단어마다 위치가 있으니, 호출하는 쪽에서 칸을 제자리에 돌려놓을 수 있습니다. 이 예시에서는 CAI를 `CAl`로 읽는 등 몇 글자를 틀리고, `CA_RSCU` 같은 이름의 밑줄을 대부분 빠뜨립니다.
+ocrleaf는 표의 선 사이에서 표를 찾아 행과 열을 다시 짜고, `Text::to_markdown`으로 Markdown 표를 만듭니다. 같은 칸은 `Text::tables`에도 들어 있고, 칸을 읽은 줄은 `Text::lines`에 그대로 남습니다. 이 예시에서는 CAI를 `CAl`로 읽는 등 몇 글자를 틀리고, `CA_RSCU` 같은 이름의 밑줄을 대부분 빠뜨립니다.
 
 ### 기울어진 스캔
 
@@ -112,7 +98,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-해상도 자리에 `None`을 넘기면 300 dpi로 보고 읽습니다. 위치는 넘긴 이미지의 픽셀 좌표입니다. `Text`에는 줄 말고도 표 테두리나 밑줄 같은 페이지의 직선, 페이지를 바로 세우는 회전 각도, 줄의 기울기가 들어 있습니다.
+해상도 자리에 `None`을 넘기면 300 dpi로 보고 읽습니다. 위치는 넘긴 이미지의 픽셀 좌표입니다. `Text`에는 줄 말고도 표 테두리나 밑줄 같은 페이지의 직선, 행과 열로 다시 짠 표, 페이지를 바로 세우는 회전 각도, 줄의 기울기가 들어 있습니다. `to_markdown`을 쓰면 표가 Markdown 표로 들어간 페이지 텍스트를 받습니다.
 
 메모리를 더 아끼려면 페이지를 위에서부터 한 행씩 넘기면 됩니다. 이렇게 하면 ocrleaf가 그레이 페이지 전체를 메모리에 올리지 않습니다. `push_row`는 8비트 그레이 행을, `push_bits`는 PDF 이미지나 팩스 디코더가 내놓는 1비트 행을 받습니다.
 

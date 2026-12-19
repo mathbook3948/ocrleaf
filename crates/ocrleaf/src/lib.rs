@@ -72,6 +72,7 @@ mod shapes;
 mod skew;
 mod stats;
 mod stream;
+mod tables;
 mod template_file;
 #[cfg(test)]
 mod testkit;
@@ -90,6 +91,7 @@ pub use stream::read_gray;
 pub use text::Line;
 pub use text::Rect;
 pub use text::Rule;
+pub use text::Table;
 pub use text::Text;
 pub use text::Word;
 

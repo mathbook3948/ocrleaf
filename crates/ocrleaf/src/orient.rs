@@ -54,6 +54,16 @@ pub(crate) fn turn_point_back(x: f32, y: f32, quarter: u8, scale: Scale) -> (f32
     }
 }
 
+pub(crate) fn turn_point(x: f32, y: f32, quarter: u8, scale: Scale) -> (f32, f32) {
+    let (width, height) = (scale.width as f32, scale.height as f32);
+    match quarter % 4 {
+        0 => (x, y),
+        1 => (height - y, x),
+        2 => (width - x, height - y),
+        _ => (y, width - x),
+    }
+}
+
 #[cfg(test)]
 #[path = "orient.test.rs"]
 mod tests;

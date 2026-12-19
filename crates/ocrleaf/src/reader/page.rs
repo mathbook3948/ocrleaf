@@ -7,6 +7,7 @@ use crate::input::PageSpec;
 use crate::input::Scale;
 use crate::lines;
 use crate::lines::Line;
+use crate::orient;
 use crate::pipeline;
 use crate::reader::COMPONENT_BYTES;
 use crate::reader::Engine;
@@ -20,6 +21,9 @@ use crate::reader::layout_frame;
 use crate::rules;
 use crate::script::Tally;
 use crate::shapes::FloatBox;
+use crate::tables;
+use crate::tables::Placed;
+use crate::tables::Segment;
 use crate::text;
 use crate::text::Text;
 use crate::texture;
@@ -66,6 +70,77 @@ fn rule_in_input(rule: &rules::Rule, frame: Frame, scale: Scale) -> text::Rule {
     }
 }
 
+fn segment_in_frame(rule: &rules::Rule, found_in: Frame, frame: Frame, scale: Scale) -> Segment {
+    let (start, end) = (rule.start as f32, rule.end as f32 + 1.0);
+    let across = rule.position as f32 + 0.5;
+    let ends = if rule.horizontal {
+        [(start, across), (end, across)]
+    } else {
+        [(across, start), (across, end)]
+    };
+    let [(ax, ay), (bx, by)] = ends.map(|(x, y)| {
+        let (px, py) = found_in.to_image(x, y);
+        let (vx, vy) = orient::turn_point(px, py, frame.quarter(), scale);
+        frame.to_frame(vx, vy)
+    });
+    if (bx - ax).abs() >= (by - ay).abs() {
+        Segment {
+            horizontal: true,
+            at: (ay + by) / 2.0,
+            from: ax.min(bx),
+            to: ax.max(bx),
+        }
+    } else {
+        Segment {
+            horizontal: false,
+            at: (ax + bx) / 2.0,
+            from: ay.min(by),
+            to: ay.max(by),
+        }
+    }
+}
+
+fn page_tables(
+    lines: &[text::Line],
+    placed: &[(FloatBox, Vec<FloatBox>)],
+    found: &[rules::Rule],
+    found_in: Frame,
+    frame: Frame,
+    scale: Scale,
+    governor: &mut Governor,
+) -> Result<Vec<text::Table>, Exceeded> {
+    let segments: Vec<Segment> = found
+        .iter()
+        .map(|rule| segment_in_frame(rule, found_in, frame, scale))
+        .collect();
+    let mut heights: Vec<f32> = placed.iter().map(|(bounds, _)| bounds.height()).collect();
+    heights.sort_by(f32::total_cmp);
+    let height = heights.get(heights.len() / 2).copied().unwrap_or(0.0);
+    let page: Vec<Placed> = lines
+        .iter()
+        .zip(placed)
+        .map(|(line, (bounds, boxes))| Placed {
+            bounds: *bounds,
+            words: boxes
+                .iter()
+                .copied()
+                .zip(line.words.iter().map(|word| word.text.as_str()))
+                .collect(),
+        })
+        .collect();
+    let mut tables = Vec::new();
+    for table in tables::find_tables(&page, &segments, height) {
+        let cells: usize = table.rows.iter().flatten().map(String::capacity).sum();
+        governor.charge(cells + table.lines.len() * size_of::<usize>())?;
+        tables.push(text::Table {
+            bounds: lines::to_input_bounds(&table.bounds, frame, scale).into(),
+            lines: table.lines,
+            rows: table.rows,
+        });
+    }
+    Ok(tables)
+}
+
 fn line_bytes(line: &text::Line) -> usize {
     line.text.capacity()
         + line.words.capacity() * size_of::<text::Word>()
@@ -83,33 +158,33 @@ fn page_line(
     words: Vec<(decode::Word, u16)>,
     held: usize,
     min_permille: u16,
-) -> Result<Option<text::Line>, Exceeded> {
-    let words: Vec<text::Word> = words
+) -> Result<Option<(text::Line, Vec<FloatBox>)>, Exceeded> {
+    let (words, boxes): (Vec<text::Word>, Vec<FloatBox>) = words
         .into_iter()
         .filter(|(_, permille)| *permille >= min_permille)
-        .map(|(word, permille)| text::Word {
-            text: word.text,
-            bounds: lines::to_input_bounds(
-                &FloatBox {
-                    x0: word.x0 as f32,
-                    y0: word.y0 as f32,
-                    x1: word.x1 as f32,
-                    y1: word.y1 as f32,
-                },
-                sheet.frame,
-                sheet.scale,
-            )
-            .into(),
-            confidence: f32::from(permille) / 1000.0,
+        .map(|(word, permille)| {
+            let frame_box = FloatBox {
+                x0: word.x0 as f32,
+                y0: word.y0 as f32,
+                x1: word.x1 as f32,
+                y1: word.y1 as f32,
+            };
+            let built = text::Word {
+                text: word.text,
+                bounds: lines::to_input_bounds(&frame_box, sheet.frame, sheet.scale).into(),
+                confidence: f32::from(permille) / 1000.0,
+            };
+            (built, frame_box)
         })
-        .collect();
+        .unzip();
     if words.is_empty() {
         governor.release(held);
         return Ok(None);
     }
     let joined = words.iter().map(|word| word.text.len() + 1).sum::<usize>();
-    let planned =
-        joined.saturating_add(words.len() * (size_of::<&str>() + size_of::<text::Word>()));
+    let planned = joined.saturating_add(
+        words.len() * (size_of::<&str>() + size_of::<text::Word>() + size_of::<FloatBox>()),
+    );
     governor.charge(planned)?;
     let texts: Vec<&str> = words.iter().map(|word| word.text.as_str()).collect();
     let built = text::Line {
@@ -117,14 +192,14 @@ fn page_line(
         bounds: line.bounds.into(),
         words,
     };
-    let actual = line_bytes(&built);
+    let actual = line_bytes(&built) + boxes.capacity() * size_of::<FloatBox>();
     governor.release(held);
     if actual > planned {
         governor.charge(actual - planned)?;
     } else {
         governor.release(planned - actual);
     }
-    Ok(Some(built))
+    Ok(Some((built, boxes)))
 }
 
 /// Reads the packed page and returns its text. `governor` is charged for the stages as they run
@@ -181,6 +256,7 @@ pub(crate) fn read_bits_with(
     let upright = Frame::new(layout.skew.milli_degrees);
     let sheet = Sheet { bits, frame, scale };
     let mut lines: Vec<text::Line> = Vec::with_capacity(layout.lines.len());
+    let mut placed: Vec<(FloatBox, Vec<FloatBox>)> = Vec::with_capacity(layout.lines.len());
     let mut options = options;
     let mut shown = Tally::default();
     let mut reads: Vec<LineRead> = Vec::with_capacity(layout.lines.len());
@@ -200,7 +276,8 @@ pub(crate) fn read_bits_with(
         options.script_prior = shown.prior(PAGE_SCRIPT_MASS);
         options.page_gap = engine.gaps.shown.mean();
         let undecided = engine.gaps.waiting;
-        let Some(built) = page_line(governor, sheet, line, words, held, options.min_permille)?
+        let Some((built, boxes)) =
+            page_line(governor, sheet, line, words, held, options.min_permille)?
         else {
             continue;
         };
@@ -209,6 +286,7 @@ pub(crate) fn read_bits_with(
             waiting.push((lines.len(), line));
         }
         lines.push(built);
+        placed.push((line.frame_box, boxes));
     }
     if options.page_gap > 0 {
         for (at, line) in waiting {
@@ -219,22 +297,32 @@ pub(crate) fn read_bits_with(
                 reads[owners[at]] = read;
             }
             let rebuilt = page_line(governor, sheet, line, words, held, options.min_permille)?;
-            if let Some(built) = rebuilt {
+            if let Some((built, boxes)) = rebuilt {
                 governor.release(line_bytes(&lines[at]));
                 lines[at] = built;
+                placed[at].1 = boxes;
             }
         }
     }
     let textures = texture::texture_lines(&reads);
-    let mut owners = owners.into_iter();
+    let kept: Vec<bool> = owners
+        .iter()
+        .map(|&owner| !textures.get(owner).copied().unwrap_or(false))
+        .collect();
+    let mut at = 0;
     lines.retain(|line| {
-        let owner = owners.next().unwrap_or_default();
-        let keep = !textures.get(owner).copied().unwrap_or(false);
-        if !keep {
+        at += 1;
+        if !kept[at - 1] {
             governor.release(line_bytes(line));
         }
-        keep
+        kept[at - 1]
     });
+    let mut at = 0;
+    placed.retain(|_| {
+        at += 1;
+        kept[at - 1]
+    });
+    let tables = page_tables(&lines, &placed, &found, upright, frame, scale, governor)?;
     let rules = found
         .iter()
         .map(|rule| rule_in_input(rule, upright, scale))
@@ -242,6 +330,7 @@ pub(crate) fn read_bits_with(
     Ok(Text {
         lines,
         rules,
+        tables,
         rotation: u16::from(layout.quarter) * 90,
         skew: layout.skew.degrees(),
     })

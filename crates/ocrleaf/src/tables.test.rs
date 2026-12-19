@@ -1,0 +1,171 @@
+use super::*;
+
+const HEIGHT: f32 = 20.0;
+
+fn word(x0: f32, y: f32, text: &str) -> (FloatBox, &str) {
+    let width = 10.0 * text.len() as f32;
+    (
+        FloatBox {
+            x0,
+            y0: y,
+            x1: x0 + width,
+            y1: y + HEIGHT,
+        },
+        text,
+    )
+}
+
+fn placed<'a>(words: Vec<(FloatBox, &'a str)>) -> Placed<'a> {
+    let bounds = words[1..]
+        .iter()
+        .fold(words[0].0, |acc, (bounds, _)| acc.union(bounds));
+    Placed { bounds, words }
+}
+
+fn across(at: f32) -> Segment {
+    Segment {
+        horizontal: true,
+        at,
+        from: 0.0,
+        to: 600.0,
+    }
+}
+
+fn down(at: f32, from: f32, to: f32) -> Segment {
+    Segment {
+        horizontal: false,
+        at,
+        from,
+        to,
+    }
+}
+
+fn booktabs() -> Vec<Placed<'static>> {
+    vec![
+        placed(vec![word(10.0, -40.0, "Table"), word(70.0, -40.0, "1")]),
+        placed(vec![word(10.0, 10.0, "Name")]),
+        placed(vec![word(300.0, 10.0, "What")]),
+        placed(vec![word(10.0, 60.0, "ATCG")]),
+        placed(vec![word(300.0, 60.0, "gene"), word(350.0, 60.0, "id,")]),
+        placed(vec![word(300.0, 85.0, "and"), word(340.0, 85.0, "length")]),
+        placed(vec![word(10.0, 110.0, "ENc")]),
+        placed(vec![word(300.0, 110.0, "ENc"), word(340.0, 110.0, "index")]),
+    ]
+}
+
+#[test]
+fn a_table_between_rules_keeps_wrapped_cells_in_their_row() {
+    let rules = [across(0.0), across(40.0), across(140.0)];
+    let found = find_tables(&booktabs(), &rules, HEIGHT);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].lines, vec![1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(
+        found[0].rows,
+        vec![
+            vec!["Name", "What"],
+            vec!["ATCG", "gene id, and length"],
+            vec!["ENc", "ENc index"],
+        ]
+    );
+}
+
+#[test]
+fn a_table_with_rules_across_the_lines_takes_its_columns_and_rows_from_them() {
+    let lines = vec![
+        placed(vec![word(10.0, 10.0, "a"), word(110.0, 10.0, "b")]),
+        placed(vec![word(10.0, 60.0, "c")]),
+        placed(vec![word(10.0, 85.0, "d"), word(110.0, 85.0, "e")]),
+    ];
+    let rules = [
+        across(0.0),
+        across(40.0),
+        across(120.0),
+        down(0.0, 0.0, 120.0),
+        down(100.0, 0.0, 120.0),
+        down(600.0, 0.0, 120.0),
+    ];
+    let found = find_tables(&lines, &rules, HEIGHT);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].rows, vec![vec!["a", "b"], vec!["c d", "e"]]);
+}
+
+#[test]
+fn text_between_two_rules_without_columns_is_no_table() {
+    let lines = vec![
+        placed(vec![word(10.0, 10.0, "plain"), word(70.0, 10.0, "prose")]),
+        placed(vec![word(10.0, 35.0, "goes"), word(60.0, 35.0, "on")]),
+    ];
+    assert!(find_tables(&lines, &[across(0.0), across(60.0)], HEIGHT).is_empty());
+}
+
+#[test]
+fn a_single_rule_makes_no_table() {
+    assert!(find_tables(&booktabs(), &[across(0.0)], HEIGHT).is_empty());
+}
+
+#[test]
+fn rules_that_do_not_overlap_make_no_stack() {
+    let left = Segment {
+        to: 200.0,
+        ..across(0.0)
+    };
+    let right = Segment {
+        from: 400.0,
+        ..across(140.0)
+    };
+    assert!(find_tables(&booktabs(), &[left, right], HEIGHT).is_empty());
+}
+
+fn memo() -> Vec<Placed<'static>> {
+    vec![
+        placed(vec![word(10.0, 0.0, "Memo")]),
+        placed(vec![word(10.0, 40.0, "To:")]),
+        placed(vec![word(100.0, 40.0, "Site"), word(150.0, 40.0, "leads")]),
+        placed(vec![word(10.0, 70.0, "From:")]),
+        placed(vec![word(100.0, 70.0, "R.")]),
+        placed(vec![word(10.0, 100.0, "Re:")]),
+        placed(vec![word(100.0, 100.0, "racks")]),
+        placed(vec![word(10.0, 140.0, "As"), word(40.0, 140.0, "agreed")]),
+    ]
+}
+
+#[test]
+fn cells_read_side_by_side_row_after_row_make_a_table_without_rules() {
+    let found = find_tables(&memo(), &[], HEIGHT);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].lines, vec![1, 2, 3, 4, 5, 6]);
+    assert_eq!(
+        found[0].rows,
+        vec![
+            vec!["To:", "Site leads"],
+            vec!["From:", "R."],
+            vec!["Re:", "racks"],
+        ]
+    );
+}
+
+#[test]
+fn two_rows_side_by_side_are_too_few_for_a_table_without_rules() {
+    let mut lines = memo();
+    lines.drain(5..7);
+    assert!(find_tables(&lines, &[], HEIGHT).is_empty());
+}
+
+#[test]
+fn a_row_with_a_blank_first_cell_keeps_its_place() {
+    let lines = vec![
+        placed(vec![word(10.0, 0.0, "a")]),
+        placed(vec![word(100.0, 0.0, "b")]),
+        placed(vec![word(200.0, 0.0, "c")]),
+        placed(vec![word(100.0, 30.0, "d")]),
+        placed(vec![word(200.0, 30.0, "e")]),
+        placed(vec![word(10.0, 60.0, "f")]),
+        placed(vec![word(200.0, 60.0, "g")]),
+    ];
+    let found = find_tables(&lines, &[], HEIGHT);
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        found[0].rows,
+        vec![vec!["a", "b", "c"], vec!["", "d", "e"], vec!["f", "", "g"]]
+    );
+}

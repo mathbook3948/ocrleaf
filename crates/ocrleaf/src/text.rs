@@ -75,6 +75,36 @@ impl Rule {
     }
 }
 
+/// A table on the page, with its cells rebuilt into rows and columns.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Table {
+    /// The box of the table in input pixels, from its first rule to its last.
+    pub bounds: Rect,
+    /// The indices in `Text::lines` of the lines the cells were read from, in reading order.
+    pub lines: Vec<usize>,
+    /// The text of the cells, row by row from the top, each row with one cell per column from
+    /// the left. Every row has the same number of cells, and a cell with no text is empty.
+    pub rows: Vec<Vec<String>>,
+}
+
+impl Table {
+    fn to_markdown(&self) -> String {
+        let cell = |text: &str| text.replace('|', "\\|");
+        let row = |cells: &[String]| {
+            let cells: Vec<String> = cells.iter().map(|text| cell(text)).collect();
+            format!("| {} |", cells.join(" | "))
+        };
+        let mut out = Vec::with_capacity(self.rows.len() + 1);
+        if let Some((head, body)) = self.rows.split_first() {
+            out.push(row(head));
+            out.push(format!("|{}", " --- |".repeat(head.len())));
+            out.extend(body.iter().map(|cells| row(cells)));
+        }
+        out.join("\n")
+    }
+}
+
 /// What ocrleaf read from one page.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -84,6 +114,8 @@ pub struct Text {
     pub lines: Vec<Line>,
     /// The straight rules found in the page, in no particular order.
     pub rules: Vec<Rule>,
+    /// The tables found in the page, in the reading order of their first lines.
+    pub tables: Vec<Table>,
     /// The clockwise turn in degrees that makes the page upright, which is 0, 90, 180, or 270.
     pub rotation: u16,
     /// The tilt of the text lines in degrees, measured on the page after it is turned upright
@@ -97,6 +129,21 @@ impl Text {
     pub fn to_plain_string(&self) -> String {
         let lines: Vec<&str> = self.lines.iter().map(|line| line.text.as_str()).collect();
         lines.join("\n")
+    }
+
+    /// The text of the page as Markdown: every line in reading order, one to a row, except that
+    /// the lines of a table give way to the table itself, its first row as the header, where its
+    /// first line would be.
+    pub fn to_markdown(&self) -> String {
+        let mut out = Vec::with_capacity(self.lines.len());
+        for (at, line) in self.lines.iter().enumerate() {
+            match self.tables.iter().find(|table| table.lines.contains(&at)) {
+                Some(table) if table.lines.first() == Some(&at) => out.push(table.to_markdown()),
+                Some(_) => {}
+                None => out.push(line.text.clone()),
+            }
+        }
+        out.join("\n")
     }
 }
 

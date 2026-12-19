@@ -74,7 +74,7 @@ fn example_text(workspace_root: &Path, path: &str, dpi: u32) -> Result<String, B
         &image.pixels,
         &ocrleaf::Options::default(),
     )?;
-    Ok(text.to_plain_string())
+    Ok(text.to_markdown())
 }
 
 pub fn check(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {

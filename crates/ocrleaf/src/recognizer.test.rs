@@ -9,6 +9,10 @@ use corpus::pages_dir;
 
 use super::*;
 use crate::ALLOCATOR;
+use crate::floors::FLOOR_SCRIPTS;
+use crate::floors::GLYPH_FLOORS;
+use crate::floors::missed_floors;
+use crate::floors::script_of;
 use crate::input::PageSpec;
 use crate::input::Scale;
 use crate::pipeline::binarize;
@@ -76,16 +80,6 @@ fn region_of(glyph: &TruthChar, prepared: &Prepared) -> InkBox {
         y0: (cy - height / 2.0).floor() as i32 - 1,
         x1: (cx + width / 2.0).ceil() as i32 + 1,
         y1: (cy + height / 2.0).ceil() as i32 + 1,
-    }
-}
-
-fn script_of(c: char) -> &'static str {
-    match c as u32 {
-        0xAC00..=0xD7A3 => "hangul",
-        0x3400..=0x9FFF | 0xF900..=0xFAFF => "hanzi",
-        0x3040..=0x30FF => "kana",
-        _ if c.is_ascii_alphanumeric() => "latin",
-        _ => "punct",
     }
 }
 
@@ -181,44 +175,41 @@ fn tuning_pages() -> Vec<&'static str> {
         .collect()
 }
 
+fn assert_floors(profile: &str) {
+    let scores = measure(profile, &tuning_pages());
+    let counts = FLOOR_SCRIPTS.map(|script| {
+        scores
+            .get(script)
+            .map_or((0, 0), |tally| (tally.context, tally.total))
+    });
+    let missed = missed_floors(profile, &counts);
+    assert!(missed.is_empty(), "{profile}: {missed:?}");
+}
+
+#[test]
+fn every_profile_with_floors_is_tested() {
+    let tested = ["clean", "scan", "scan150", "rot2"];
+    assert_eq!(GLYPH_FLOORS.map(|(profile, _)| profile), tested);
+}
+
 #[test]
 fn clean_pages_meet_the_floors() {
-    let scores = measure("clean", &tuning_pages());
-    at_least(&scores, "hangul", 95.0, true);
-    at_least(&scores, "hanzi", 97.5, true);
-    at_least(&scores, "kana", 89.5, true);
-    at_least(&scores, "latin", 97.5, true);
-    at_least(&scores, "punct", 70.5, true);
+    assert_floors("clean");
 }
 
 #[test]
 fn scanned_pages_meet_the_floors() {
-    let scores = measure("scan", &tuning_pages());
-    at_least(&scores, "hangul", 95.0, true);
-    at_least(&scores, "hanzi", 97.0, true);
-    at_least(&scores, "kana", 89.5, true);
-    at_least(&scores, "latin", 95.0, true);
-    at_least(&scores, "punct", 77.0, true);
+    assert_floors("scan");
 }
 
 #[test]
 fn scans_at_150_dpi_meet_the_floors() {
-    let scores = measure("scan150", &tuning_pages());
-    at_least(&scores, "hangul", 92.5, true);
-    at_least(&scores, "hanzi", 95.5, true);
-    at_least(&scores, "kana", 88.5, true);
-    at_least(&scores, "latin", 91.0, true);
-    at_least(&scores, "punct", 75.5, true);
+    assert_floors("scan150");
 }
 
 #[test]
 fn a_page_rotated_two_degrees_meets_the_floors() {
-    let scores = measure("rot2", &tuning_pages());
-    at_least(&scores, "hangul", 95.5, true);
-    at_least(&scores, "hanzi", 97.5, true);
-    at_least(&scores, "kana", 89.5, true);
-    at_least(&scores, "latin", 96.0, true);
-    at_least(&scores, "punct", 72.5, true);
+    assert_floors("rot2");
 }
 
 fn first_glyph(prepared: &Prepared) -> InkBox {

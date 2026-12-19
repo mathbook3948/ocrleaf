@@ -55,6 +55,8 @@ mod components;
 mod decode;
 mod error;
 mod features;
+#[cfg(any(test, feature = "build"))]
+mod floors;
 mod grid;
 mod input;
 mod lattice;
@@ -117,6 +119,10 @@ pub mod build {
     pub use crate::features::Scratch;
     pub use crate::features::extract;
     pub use crate::features::isqrt;
+    pub use crate::floors::FLOOR_SCRIPTS;
+    pub use crate::floors::GLYPH_FLOORS;
+    pub use crate::floors::missed_floors;
+    pub use crate::floors::script_of;
     pub use crate::probe::Harvester;
     pub use crate::probe::Hits;
     pub use crate::probe::PageProbe;

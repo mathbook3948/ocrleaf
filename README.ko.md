@@ -17,38 +17,6 @@
 
 아래 그림마다 ocrleaf가 읽은 텍스트를 틀린 곳까지 손대지 않고 그대로 붙였습니다.
 
-### 한국어 문서
-
-대한민국헌법 앞부분을 나눔명조로 조판해 300 dpi로 렌더링했습니다. 나눔명조는 ocrleaf 템플릿을 만들 때 쓴 폰트가 아닙니다.
-
-<img src="https://raw.githubusercontent.com/mathbook3948/ocrleaf/main/.github/assets/korean.png" alt="대한민국헌법 제1장 제1조부터 제6조까지. 명조 계열 폰트로 조판되어 있습니다" width="560">
-
-```text
-대한민국헌법
-제 1장 총강
-제1조
-대한민국은 민주공화국이다.
-대한민국의 주권은 국민에게 있고, 모든 권력은 국민으로부터 나온다.
-제2조
-대한민국의 국민이 되는 요건은 법률로 정한다.
-국가는 법률이 정하는 바에 의하여 재외국민을 보호할 의무를 친다.
-제3조
-대한민국의 영토는 한반도와 그 부속도서로 한다.
-제4조
-대한민국은 동일을 지향하며, 자유민주적 기본질서에 입각한 평화적 동일정책을 수립하고 이를 추
-진한다.
-제5조
-대한민국은 국제평화의 유지에 노력하고 침략적 전쟁을 부인한다.
-국군은 국가의 안전보장과 국토방위의 신성한 의무를 수행함을 사명으로 하며, 그 정지적 중립
-정은 준수된다.
-제6조
-헌법에 의하여 체결 · 공포된 조약과 일반적으로 승인된 국제법규는 국내법과 같은 효력을 가
-친다.
-외국인은 국제법과 조약이 정하는 바에 의하여 그 지위가 보장된다.
-```
-
-대부분의 줄은 맞게 읽지만, 획 하나 차이인 글자를 몇 개 틀립니다. 통일을 '동일'로, 진다를 '친다'로, 정치를 '정지'로, 중립성을 '중립정'으로 읽습니다. 항 번호 ①, ②는 빠집니다.
-
 ### 표
 
 출판된 논문에 실린 표를 300 dpi로 렌더링했습니다.
@@ -106,7 +74,7 @@ is to provide toolin for the most common challenæs: not to solve evew oossible 
 
 기울기를 2.5도로 재서 줄마다 똑바로 읽지만, 흐림과 노이즈 때문에 글자와 마침표를 꽤 놓칩니다. Its를 `lts`로, every possible problem을 `evew oossible nroblem`으로, 세미콜론을 콜론으로 읽고, tooling과 challenges를 `toolin`, `challenæs`로 읽으며, data 끝부분은 `■`가 됩니다.
 
-한국어 예시는 저작권법 제7조에 따라 자유롭게 쓸 수 있는 법령으로, [legalize-kr](https://github.com/legalize-kr/legalize-kr)에서 가져왔습니다. 표는 Anwar, "BCAWT: Automated tool for codon usage bias analysis for molecular evolution", Journal of Open Source Software, 2019([doi:10.21105/joss.01500](https://doi.org/10.21105/joss.01500))에서, 두 문단은 Wickham 외, "Welcome to the Tidyverse", Journal of Open Source Software, 2019([doi:10.21105/joss.01686](https://doi.org/10.21105/joss.01686))에서 가져왔고, 두 논문 모두 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 라이선스입니다. 원본 파일과 이 예시들을 다시 만드는 스크립트는 [.github/assets](https://github.com/mathbook3948/ocrleaf/tree/main/.github/assets)에 있습니다.
+표는 Anwar, "BCAWT: Automated tool for codon usage bias analysis for molecular evolution", Journal of Open Source Software, 2019([doi:10.21105/joss.01500](https://doi.org/10.21105/joss.01500))에서, 두 문단은 Wickham 외, "Welcome to the Tidyverse", Journal of Open Source Software, 2019([doi:10.21105/joss.01686](https://doi.org/10.21105/joss.01686))에서 가져왔고, 두 논문 모두 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 라이선스입니다. 원본 파일과 이 예시들을 다시 만드는 스크립트는 [.github/assets](https://github.com/mathbook3948/ocrleaf/tree/main/.github/assets)에 있습니다.
 
 ## 설치
 

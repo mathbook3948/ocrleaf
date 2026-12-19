@@ -5,8 +5,7 @@ use std::path::Path;
 const ROOT_README: &str = "README.md";
 const CRATE_README: &str = "crates/ocrleaf/README.md";
 const KOREAN_README: &str = "README.ko.md";
-const EXAMPLES: [(&str, u32); 3] = [
-    (".github/assets/korean.png", 300),
+const EXAMPLES: [(&str, u32); 2] = [
     (".github/assets/table.png", 300),
     (".github/assets/scan.png", 200),
 ];

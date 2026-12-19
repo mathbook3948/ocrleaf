@@ -386,9 +386,10 @@ pub(crate) fn to_input_bounds(frame_box: &FloatBox, frame: Frame, scale: Scale) 
 /// Component boxes are turned into the deskewed frame mathematically, never as pixels. Left to
 /// right, a component joins the open line it overlaps vertically by half unless a gap wider than
 /// about a character, or a rule across the gap, separates them, which also keeps syllables that
-/// broke into several components in one line. With `bands` joined, a line also takes the band of
-/// its glyphs' lower or upper halves when every glyph broke across the same height, as a short
-/// line of Hangul syllables that all carry a final does. The lines are ordered by a recursive cut in the
+/// broke into several components in one line. With `bands` joined, a line also takes a group
+/// stacked over or under it with a small gap, when both are shorter than a glyph and together
+/// about one glyph tall, as the upper parts and the finals of a short line of Hangul syllables
+/// that all carry a final are. The lines are ordered by a recursive cut in the
 /// manner of Nagy and Seth: columns first, where a white gap crosses no horizontal rule, then
 /// bands from top to bottom.
 pub(crate) fn build_lines(

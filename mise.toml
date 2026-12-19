@@ -44,3 +44,7 @@ run = "cargo run --release --quiet --package xtask -- templates"
 [tasks.lm]
 description = "Rebuild crates/ocrleaf/data/bigram.bin from the pinned corpora, run by hand and committed"
 run = "cargo run --release --quiet --package xtask -- lm"
+
+[tasks.tune]
+description = "Choose the recognizer and decoder weights on the tuning pages and write them into the committed data files, run by hand"
+run = "cargo run --release --quiet --package xtask -- tune"

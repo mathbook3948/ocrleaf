@@ -5,13 +5,13 @@ mod fetch;
 mod fonts;
 mod forbidden_chars;
 mod harvest;
+mod held_out;
 mod hooks;
 mod layout;
 mod lda;
 mod lm;
 mod lm_counts;
 mod lm_sources;
-mod lm_tuning;
 mod lm_variants;
 mod page_specs;
 mod pages;
@@ -20,7 +20,7 @@ mod render;
 mod tasks;
 mod template_fonts;
 mod templates;
-mod tuning;
+mod tune;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -43,9 +43,10 @@ fn main() -> ExitCode {
         "readme" => readme::check(&workspace_root),
         "tasks" => tasks::check(&workspace_root),
         "templates" => templates::write(&workspace_root),
+        "tune" => tune::write(&workspace_root),
         _ => {
             eprintln!(
-                "usage: xtask <commit-msg|commits|forbidden-chars|docs|docs-write|hooks|lm|pages|readme|tasks|templates>"
+                "usage: xtask <commit-msg|commits|forbidden-chars|docs|docs-write|hooks|lm|pages|readme|tasks|templates|tune>"
             );
             return ExitCode::from(2);
         }

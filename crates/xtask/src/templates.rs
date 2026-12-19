@@ -23,6 +23,7 @@ use ocrleaf::build::serialize;
 use crate::charset;
 use crate::fonts;
 use crate::harvest;
+use crate::held_out;
 use crate::lda;
 use crate::lda::Moments;
 use crate::render;
@@ -30,7 +31,6 @@ use crate::render::SIZES;
 use crate::render::VARIANTS_PER_SIZE;
 use crate::render::Variant;
 use crate::template_fonts;
-use crate::tuning;
 
 pub const OUTPUT: &str = "crates/ocrleaf/data/templates.bin";
 const THREADS: usize = 4;
@@ -480,22 +480,21 @@ pub fn build(
         started.elapsed().as_secs_f64()
     );
 
-    let params = if held_out.is_empty() {
-        Params::default()
-    } else {
-        let trained_only = model(
-            &chars,
-            &training,
-            ridge,
-            Params::default(),
-            threads,
-            started,
-        );
+    let params = fs::read(workspace_root.join(OUTPUT))
+        .ok()
+        .and_then(|committed| Templates::parse(&committed).ok().map(|found| found.params))
+        .unwrap_or_default();
+    eprintln!("templates: keeping the weights {params:?}");
+    if !held_out.is_empty() {
+        let trained_only = model(&chars, &training, ridge, params, threads, started);
         let bytes = serialize(&trained_only);
         let mut probe = Probe::new(&bytes).map_err(|error| format!("{error:?}"))?;
         let names: Vec<String> = held_out.iter().map(|i| i.name.clone()).collect();
-        eprintln!("templates: tuning on held-out fonts {}", names.join(", "));
-        let groups = tuning::groups(
+        eprintln!(
+            "templates: measuring on held-out fonts {}",
+            names.join(", ")
+        );
+        let groups = held_out::groups(
             held_out
                 .into_iter()
                 .map(|instance| (instance.name, instance.font))
@@ -503,13 +502,10 @@ pub fn build(
             &trained_only.chars,
             &mut probe,
         )?;
-        let tuned = tuning::tune(&mut probe, &groups);
-        for line in &tuned.report {
+        for line in held_out::report(&mut probe, params, &groups) {
             eprintln!("templates: held out {line}");
         }
-        eprintln!("templates: chosen weights {:?}", tuned.params);
-        tuned.params
-    };
+    }
     if options.report_only {
         return Ok(None);
     }

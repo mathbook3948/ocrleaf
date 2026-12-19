@@ -2,6 +2,8 @@
 pub const MAGIC: [u8; 8] = *b"OCRLBGM\x04";
 /// The length of the fixed header.
 pub const HEADER_LEN: usize = 64;
+#[cfg(any(feature = "build", test))]
+const PARAMS_AT: usize = 8 + 4 * 4;
 /// The most classes a bigram file may hold, which matches the template file.
 pub const MAX_CLASSES: usize = 0x11_0000;
 /// The fewest cells a table may hold, as a power of two.
@@ -213,6 +215,24 @@ impl<'a> Bigrams<'a> {
     pub fn unigram_cost(&self, token: u32) -> u32 {
         u32::from(self.unigrams[token.min(self.space()) as usize])
     }
+}
+
+/// The bytes of a bigram file with the weights of the decoder replaced by `params`, everything
+/// else kept, for the character list `chars` it was built for.
+#[cfg(any(feature = "build", test))]
+pub fn with_params(
+    bytes: &[u8],
+    chars: &str,
+    params: DecodeParams,
+) -> Result<Vec<u8>, BigramError> {
+    Bigrams::parse(bytes, chars)?;
+    let mut out = bytes.to_vec();
+    for (at, field) in params.fields().into_iter().enumerate() {
+        let offset = PARAMS_AT + 4 * at;
+        out[offset..offset + 4].copy_from_slice(&field.to_le_bytes());
+    }
+    Bigrams::parse(&out, chars)?;
+    Ok(out)
 }
 
 /// Everything a bigram file holds, in the form the builder produces it.

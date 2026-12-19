@@ -26,17 +26,16 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - The character set is every Hangul syllable, the hanzi of GB 2312, Big5, and JIS X 0208, kana, ASCII, and common punctuation and symbols, built from pinned mapping tables.
 - Template fonts are listed with their hashes in `crates/xtask/templates/fonts.tsv`, and a test keeps them disjoint from the evaluation fonts by path, hash, and design family.
 - A design family groups fonts that share one design under different names, so the Noto Sans CJK fonts and Source Sans count as one family and the Noto Serif CJK fonts and Source Serif as another, and a template font may not share a design family with an evaluation font.
-- The weights of the line context, the rare look-alike prior, and the calibration grid are chosen by the template builder, never by hand and never on the evaluation pages.
+- The weights of the line context, the rare look-alike prior, and the calibration grid are chosen by `mise run tune` together with the decoding weights, never by hand and never on a held-out page, and the committed ones still come from the earlier search on the held-out template fonts until a new search replaces them.
 - A fixed, listed set of template fonts is held out, which is one Korean, one Chinese, one Japanese, and two Latin fonts, marked in the split column of `fonts.tsv`.
-- The builder first fits templates from the other fonts only, lays out lines in the held-out fonts with the code that generates the evaluation pages, degrades them with the clean and scan profiles, and recognizes them with the engine.
-- The weights come from a deterministic coordinate search over fixed grids that maximizes the mean accuracy with line context over the held-out fonts and profiles, and ties keep the earlier grid value.
-- After tuning, the held-out fonts are added back and the final templates are fitted on all fonts with the chosen weights, so no font is lost.
+- The builder measures the harvest design on the held-out fonts: it fits templates from the other fonts only, lays out lines in the held-out fonts with the code that generates the evaluation pages, degrades them with the clean, scan, and 150 dpi profiles, and recognizes them with the engine under the committed weights.
+- The final templates are fitted on all fonts, the held-out ones included, so no font is lost, and rebuilding them keeps the weights of the committed file.
 - The evaluation pages are used only for the final report and the floor assertions, never to choose a parameter or a part of the harvest design.
 - Each font is rendered at several sizes with seeded blur, threshold, rotation, erosion, and dilation, so that templates match binarized scans.
 - The engine rescales every page to 300 dpi, so the template sizes are sizes after rescaling, and a small print on a low resolution scan reaches the recognizer as a blurred glyph of an ordinary size.
 - Latin, digits, symbols, and kana are also learned from glyphs that the engine itself binarizes: pages of every template font are laid out at small point sizes, degraded with the clean, scan, 150 dpi, and rotated profiles, binarized by the engine, and the glyphs are cut by their ground truth boxes, so the templates carry the stroke thickening, closed eyes, and touching neighbours of real small print.
-- The tuning lines of the held-out fonts are laid out at 8.5 and 11 points, so small print takes part in choosing the weights.
-- The harvest design is judged only by the held-out measurement: the mean over every held-out group of the accuracy with line context under the tuned weights, with the templates fitted from the other fonts over the whole character set.
+- The lines of the held-out fonts are laid out at 8.5 and 11 points, so small print takes part in the measurement.
+- The harvest design is judged only by the held-out measurement: the mean over every held-out group of the accuracy with line context under the committed weights, with the templates fitted from the other fonts over the whole character set.
 - Harvesting engine-binarized pages at all is kept, as the held-out mean falls without it, mostly on the Latin groups.
 - Harvesting at 7, 8, 9.5, and 11 points is kept, as the held-out mean is lower with 11 points alone, and leaving out the 7 points does not raise it.
 - Four repeats of each character per page are kept, as the held-out mean is not higher with one repeat, and more than four do not fit a page at 7 points.

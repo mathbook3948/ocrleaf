@@ -7,6 +7,8 @@ pub const MAGIC: [u8; 8] = *b"OCRLTPL\x02";
 pub const INDEX_SPAN: usize = 256;
 /// The length of the fixed header.
 pub const HEADER_LEN: usize = 72;
+#[cfg(any(feature = "build", test))]
+const PARAMS_AT: usize = 8 + 4 * 8;
 /// The bytes one class takes in the statistics section.
 pub const STATS_LEN: usize = 6;
 /// The most projected dimensions a template file may hold, which sizes the recognizer work area.
@@ -344,6 +346,19 @@ pub struct TemplateData {
     pub centroids: Vec<i8>,
     /// The size and position of every class.
     pub shapes: Vec<ClassShape>,
+}
+
+/// The bytes of a template file with its weights replaced by `params`, everything else kept.
+#[cfg(any(feature = "build", test))]
+pub fn with_params(bytes: &[u8], params: &Params) -> Result<Vec<u8>, TemplateError> {
+    Templates::parse(bytes)?;
+    let mut out = bytes.to_vec();
+    for (at, field) in params.fields().into_iter().enumerate() {
+        let offset = PARAMS_AT + 4 * at;
+        out[offset..offset + 4].copy_from_slice(&field.to_le_bytes());
+    }
+    Templates::parse(&out)?;
+    Ok(out)
 }
 
 /// Writes the bytes of a template file. The same data always gives the same bytes.

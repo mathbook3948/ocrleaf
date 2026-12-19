@@ -5,11 +5,11 @@ use ocrleaf::build::FEATURE_NORM;
 use ocrleaf::build::Harvester;
 use ocrleaf::build::Probe;
 
+use crate::held_out::compose_page;
+use crate::held_out::degrade;
 use crate::lda::Moments;
 use crate::render;
 use crate::templates::fnv1a;
-use crate::tuning::compose_page;
-use crate::tuning::degrade;
 
 pub const POINT_SIZES: [f32; 4] = [7.0, 8.0, 9.5, 11.0];
 pub const PROFILES: [&str; 4] = ["clean", "scan", "scan150", "rot2"];

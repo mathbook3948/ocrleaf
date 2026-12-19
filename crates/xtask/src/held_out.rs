@@ -19,21 +19,11 @@ const DPI: u32 = 300;
 const PROFILE_NAMES: [&str; 3] = ["clean", "scan", "scan150"];
 const CJK_BUDGET: usize = 1000;
 const LATIN_BUDGET: usize = 1800;
-const ROUNDS: usize = 3;
 const MIN_POOL: usize = 50;
 const ASCII_PUNCT: &str = ",.;:()-/%!?";
 const CJK_PUNCT: &str = "，。、；：（）！？\u{300C}\u{300D}\u{300E}\u{300F}";
 const RARE: &str = "０１２３４５６７８９ＡＢＣａｂｃ\u{30FB}．";
 const LETTER_ORDER: &str = "etaoinshrdlcumwfgypbvkjxqz";
-
-pub const HEIGHT_WEIGHTS: [u32; 7] = [0, 10, 20, 30, 45, 60, 90];
-pub const OFFSET_WEIGHTS: [u32; 7] = [0, 10, 20, 30, 45, 60, 90];
-pub const WIDTH_WEIGHTS: [u32; 5] = [0, 5, 10, 20, 30];
-pub const TOLERANCES: [u32; 7] = [50, 65, 80, 100, 120, 160, 200];
-pub const RARE_PENALTIES: [u32; 6] = [0, 40, 80, 160, 320, 640];
-pub const EM_STARTS: [u32; 4] = [70, 80, 90, 100];
-pub const EM_STEPS: [u32; 5] = [3, 5, 8, 10, 12];
-pub const CANDIDATES: [u32; 5] = [1, 3, 5, 8, 12];
 
 #[derive(Default)]
 pub struct Pools {
@@ -50,11 +40,6 @@ pub struct Pools {
 pub struct Group {
     pub name: String,
     lines: Vec<(ProbeLine, Vec<char>)>,
-}
-
-pub struct Tuned {
-    pub params: Params,
-    pub report: Vec<String>,
 }
 
 pub fn pools(classes: &[char], has_glyph: &dyn Fn(char) -> bool) -> Pools {
@@ -266,74 +251,31 @@ pub fn accuracy(probe: &mut Probe, params: Params, group: &Group) -> (usize, usi
     (total, plain, context)
 }
 
-fn objective(probe: &mut Probe, params: Params, groups: &[Group]) -> u64 {
-    groups
-        .iter()
-        .map(|group| {
-            let (total, _, context) = accuracy(probe, params, group);
-            context as u64 * 100_000 / total.max(1) as u64
-        })
-        .sum()
-}
-
-pub fn coordinate_search(start: Params, score: &mut dyn FnMut(Params) -> u64) -> Params {
-    type Setter = fn(&mut Params, u32);
-    let axes: [(&[u32], Setter); 8] = [
-        (&TOLERANCES, |p, v| p.tolerance_milli = v),
-        (&HEIGHT_WEIGHTS, |p, v| p.height_weight = v),
-        (&OFFSET_WEIGHTS, |p, v| p.offset_weight = v),
-        (&WIDTH_WEIGHTS, |p, v| p.width_weight = v),
-        (&RARE_PENALTIES, |p, v| p.rare_penalty = v),
-        (&EM_STARTS, |p, v| p.em_start_percent = v),
-        (&EM_STEPS, |p, v| p.em_step_percent = v),
-        (&CANDIDATES, |p, v| p.candidates = v),
-    ];
-    let mut best = start;
-    let mut best_score = score(best);
-    for _ in 0..ROUNDS {
-        let mut moved = false;
-        for (values, set) in &axes {
-            for &value in *values {
-                let mut trial = best;
-                set(&mut trial, value);
-                if trial == best {
-                    continue;
-                }
-                let trial_score = score(trial);
-                if trial_score > best_score {
-                    best = trial;
-                    best_score = trial_score;
-                    moved = true;
-                }
-            }
-        }
-        if !moved {
-            break;
-        }
-    }
-    best
-}
-
-pub fn tune(probe: &mut Probe, groups: &[Group]) -> Tuned {
-    let start = Params::default();
-    let params = coordinate_search(start, &mut |candidate| objective(probe, candidate, groups));
-    let mut report = Vec::new();
+pub fn report(probe: &mut Probe, params: Params, groups: &[Group]) -> Vec<String> {
+    let mut lines = Vec::new();
+    let (mut all, mut all_context) = (0.0, 0.0);
     for group in groups {
-        let (total, plain_start, context_start) = accuracy(probe, start, group);
-        let (_, plain_end, context_end) = accuracy(probe, params, group);
+        let (total, plain, context) = accuracy(probe, params, group);
         let percent = |count: usize| 100.0 * count as f64 / total.max(1) as f64;
-        report.push(format!(
-            "{:28} n={total:5} plain {:6.2}% -> {:6.2}%  context {:6.2}% -> {:6.2}%",
+        all += percent(plain);
+        all_context += percent(context);
+        lines.push(format!(
+            "{:28} n={total:5} plain {:6.2}%  context {:6.2}%",
             group.name,
-            percent(plain_start),
-            percent(plain_end),
-            percent(context_start),
-            percent(context_end)
+            percent(plain),
+            percent(context)
         ));
     }
-    Tuned { params, report }
+    let count = groups.len().max(1) as f64;
+    lines.push(format!(
+        "mean of {} groups: plain {:6.2}%  context {:6.2}%",
+        groups.len(),
+        all / count,
+        all_context / count
+    ));
+    lines
 }
 
 #[cfg(test)]
-#[path = "tuning.test.rs"]
+#[path = "held_out.test.rs"]
 mod tests;

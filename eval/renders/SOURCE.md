@@ -1,0 +1,3 @@
+# Renders
+
+Each render is the four lines that the reader tests of these renders expect, drawn by Pillow 13.0.0 in black on a white 8-bit gray page of 2480 by 900 pixels at 300 dpi scaled by the resolution, from `DejaVuSerif.ttf` of fonts-dejavu-core 2.37 with SHA-256 `8f2c103bfa3fd5de71f1b92b18f21906b5a26871fb7e19a9a4c9af539c3cc7ab` at 42 pixels scaled the same way, with the lines starting 150 pixels from the left and 120 pixels from the top, 90 pixels apart, and the page cropped to 1800 by 520 pixels, all scaled.

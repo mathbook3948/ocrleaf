@@ -15,7 +15,7 @@ ocrleaf is young, and its accuracy and API will still change before 1.0.
 
 ## Examples
 
-Each picture below and the text ocrleaf reads from it, unedited, mistakes included.
+Each picture below and the text ocrleaf reads from it, unedited.
 
 ### A table
 
@@ -115,7 +115,7 @@ let text = reader.finish()?;
 
 ## What it reads
 
-ocrleaf is for printed, structured documents: office documents exported to PDF and their scans, with skew, low resolution, columns, and tables. It reads Korean, Chinese in simplified and traditional forms, Japanese, and English, and turns pages that lie sideways or upside down. Photos, logos, and charts on a page are skipped rather than read as text. Handwriting and photographs of pages are not its goal.
+ocrleaf is for printed, structured documents: office documents exported to PDF and their scans, with skew, low resolution, columns, and tables. It reads Korean, Chinese in simplified and traditional forms, Japanese, and English, and turns pages that lie sideways or upside down. Photos, logos, and charts on a page are skipped rather than read as text.
 
 ## Contributing and security
 

@@ -66,12 +66,14 @@ pub(crate) fn fallback_gap(height: i32) -> i32 {
     height * FALLBACK_GAP_PERCENT / 100
 }
 
-/// The last character of a reading, as its class and the columns its box spans.
+/// The last character of a reading, as its class, the columns its box spans, and whether it is
+/// a digit one step of the digit pitch after the digit before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Tail {
     pub(crate) class: u32,
     pub(crate) x0: i32,
     pub(crate) x1: i32,
+    pub(crate) pitched: bool,
 }
 
 /// What the gaps of a line say about its spaces.
@@ -414,6 +416,7 @@ pub(crate) fn spacing_of(
                 class: pair[0].class,
                 x0: pair[0].x0,
                 x1: pair[0].x1,
+                pitched: false,
             };
             let gap = separation(kinds, pitch, before, pair[1].class, pair[1].x0, pair[1].x1);
             (gap, pair[0].is_digit(), pair[1].is_digit())

@@ -10,6 +10,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A number of narrow digits beside one wide digit, such as 110 in 세종대로 110, is no longer read as 1 1 0, since digits at one pitch are now also joined when the widest of them leaves less than the digit gap of that pitch unfilled.
 - A Korean counter after a number, such as 일 in 12일 or 년 in 2026년, is no longer split from the number by a space, since a digit that follows another digit at the pitch of its number is now measured from the edge of its advance to the character after it and not from its ink.
 - A number with a narrow digit, such as 12 in 2월 12일, is no longer read with a space after the 1, since a digit pair at the pitch of the other numbers of its line is now joined when most digit pairs of the line sit closer than the digit gap, even when no step breaks that pitch.
 - Korean syllables one stroke apart, such as 치 and 지 in 정치적 or 진 and 친 in 의무를 진다, are read right more often, since each Hangul syllable and its two nearest look-alikes now carry a direction learned from the template fonts that tells them apart, which decides between the two when they rank first and second.

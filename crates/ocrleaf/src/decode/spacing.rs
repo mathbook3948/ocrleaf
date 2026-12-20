@@ -357,6 +357,7 @@ struct DigitSteps {
     pitch: i32,
     broken: bool,
     count: usize,
+    widest: i32,
 }
 
 fn digit_steps(found: &[Placed]) -> DigitSteps {
@@ -370,10 +371,18 @@ fn digit_steps(found: &[Placed]) -> DigitSteps {
         .get(steps.len() * DIGIT_PITCH_PERCENTILE / 100)
         .copied()
         .unwrap_or(0);
+    let widest = found
+        .windows(2)
+        .filter(|pair| pair[0].is_digit() && pair[1].is_digit())
+        .flat_map(|pair| [pair[0].x1 - pair[0].x0, pair[1].x1 - pair[1].x0])
+        .filter(|&width| width <= pitch)
+        .max()
+        .unwrap_or(0);
     DigitSteps {
         pitch,
         broken: steps.last().is_some_and(|&step| breaks_pitch(step, pitch)),
         count: steps.len(),
+        widest,
     }
 }
 
@@ -384,8 +393,9 @@ fn digit_steps(found: &[Placed]) -> DigitSteps {
 /// of 12,500, whose ink is small beside the room around it. Digits stand on a fixed advance, so
 /// a gap between two of them is judged against the height of their ink and not against the
 /// height of the line, and a digit pair at the pitch of the numbers of its line is no space,
-/// either because some step breaks that pitch or because most pairs sit under the digit gap, so
-/// that a narrow 1 in 12 is not spaced from the 2. A line whose only gaps lie between digits has no word gap of its own, so
+/// either because some step breaks that pitch, because most pairs sit under the digit gap, or
+/// because the widest digit of the line that fits in that pitch leaves less than the digit gap of it unfilled,
+/// so that a narrow 1 in 12 or 110 is not spaced from its neighbours. A line whose only gaps lie between digits has no word gap of its own, so
 /// it is judged against the mean word gap of the page, in thousandths of a line height, by the
 /// same share of it that a digit gap of any other line is judged by, and a page that has shown
 /// none leaves the line marked as undecided.
@@ -482,7 +492,8 @@ pub(crate) fn spacing_of(
         .iter()
         .filter(|&&gap| gap < spacing.digit_gap)
         .count();
-    if digits == 0 && steps.count >= 2 && closed * 2 > digit_pairs.len() {
+    let filled = steps.pitch - steps.widest < spacing.digit_gap;
+    if digits == 0 && steps.count >= 2 && (closed * 2 > digit_pairs.len() || filled) {
         spacing.digit_pitch = steps.pitch;
     }
     spacing.script = script_costs(&found, prior);

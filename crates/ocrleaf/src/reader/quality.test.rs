@@ -64,6 +64,17 @@ fn a_hiragana_ku_drawn_like_an_angle_bracket_reads_as_ku() {
 }
 
 #[test]
+fn an_english_page_at_low_resolution_reads_no_hangul_jamo() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["en-memo"], &["scan100"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(
+        !text.chars().any(|c| ('\u{3131}'..='\u{318E}').contains(&c)),
+        "{text}"
+    );
+}
+
+#[test]
 #[ignore = "prints the quality of one page, run by hand"]
 fn one_page_by_hand() {
     let page = std::env::var("PAGE").unwrap_or("ko-report".into());

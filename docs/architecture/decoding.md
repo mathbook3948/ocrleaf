@@ -17,7 +17,7 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - An ASCII letter or digit is never taken from an edge that holds an empty column, since it is one piece across its width in every font, so r and n a column apart do not read as m.
 - A candidate pays for every primitive beyond the first that its edge holds, except a Hangul syllable, since the summed distances of several correct letters would otherwise lose to one wrong glyph over all of them.
 - A candidate pays for its script against the line and the page read so far, so a table cell of a few glyphs follows the script of its page and a Latin line does not read a pair of letters as a Han character.
-- A class that the corpus never showed pays a cost of its own, since the unigram cost saturates for it.
+- A class that the corpus never showed pays a cost of its own, and only a class too rare to keep a pair in the table counts as never shown, so a syllable rare in the corpus, such as 했, is never taken for one no text holds, such as 헀, while a class seen once, which may be a slip of the corpus, still pays it.
 - A first path by shape alone gives the line context and the gaps, and the two best contexts are both tried on every line and the cheaper beam reading kept, since a first path that took a syllable as pieces fits a baseline that makes every true syllable of a short line look misplaced.
 - The final reading is a beam search whose states are the last character, so the language model sees the pair it scores.
 - Every page starts with a fresh edge budget, so what a page reads never depends on the pages read before it.

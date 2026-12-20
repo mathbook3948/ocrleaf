@@ -9,6 +9,7 @@ const DISCOUNT: f64 = 0.75;
 const MIN_COUNT: u64 = 2;
 const MAX_LOAD_PERCENT: usize = 55;
 const UNIGRAM_SMOOTHING: f64 = 0.5;
+const UNSEEN: u8 = 255;
 
 type Ranked<'a> = (&'a (u32, u32), &'a (f64, u64));
 
@@ -16,6 +17,7 @@ type Ranked<'a> = (&'a (u32, u32), &'a (f64, u64));
 pub struct Counts {
     pub classes: usize,
     unigrams: Vec<f64>,
+    sightings: Vec<u64>,
     pairs: HashMap<(u32, u32), (f64, u64)>,
 }
 
@@ -24,6 +26,7 @@ impl Counts {
         Self {
             classes,
             unigrams: vec![0.0; classes + 1],
+            sightings: vec![0; classes + 1],
             pairs: HashMap::new(),
         }
     }
@@ -36,6 +39,7 @@ impl Counts {
             match (previous, token) {
                 (Some(first), Some(second)) => {
                     self.unigrams[second as usize] += weight;
+                    self.sightings[second as usize] += 1;
                     let entry = self.pairs.entry((first, second)).or_insert((0.0, 0));
                     entry.0 += weight;
                     entry.1 += 1;
@@ -43,6 +47,7 @@ impl Counts {
                 (None, Some(_)) => {
                     if let Some(second) = token {
                         self.unigrams[second as usize] += weight;
+                        self.sightings[second as usize] += 1;
                     }
                 }
                 _ => {}
@@ -62,9 +67,13 @@ impl Counts {
         let unigrams: Vec<u8> = self
             .unigrams
             .iter()
-            .map(|&count| {
+            .zip(&self.sightings)
+            .map(|(&count, &sightings)| {
+                if sightings < MIN_COUNT {
+                    return UNSEEN;
+                }
                 let bits = -((count + floor) / denominator).log2();
-                (bits * 16.0).round().clamp(1.0, 255.0) as u8
+                (bits * 16.0).round().clamp(1.0, f64::from(UNSEEN - 1)) as u8
             })
             .collect();
         let mut left = vec![0.0f64; self.unigrams.len()];

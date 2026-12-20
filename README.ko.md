@@ -39,7 +39,7 @@ Table 1: Explanation of the CSV output files from BCAWT. (Abbreviations)
 | optimal codons | contains; putative optimal codons detected |
 ```
 
-ocrleaf는 표의 선 사이에서 표를 찾아 행과 열을 다시 짜고, `Text::to_markdown`으로 Markdown 표를 만듭니다. 같은 칸은 `Text::tables`에도 들어 있고, 칸을 읽은 줄은 `Text::lines`에 그대로 남습니다. 이 예시에서는 CAI를 `CAl`로 읽는 등 몇 글자를 틀리고, `CA_RSCU` 같은 이름의 밑줄을 대부분 빠뜨립니다.
+ocrleaf는 표의 선 사이에서 표를 찾아 행과 열을 다시 짜고, `Text::to_markdown`으로 Markdown 표를 만듭니다. 같은 칸은 `Text::tables`에도 들어 있고, 칸을 읽은 줄은 `Text::lines`에 그대로 남습니다.
 
 ### 기울어진 스캔
 
@@ -56,10 +56,10 @@ learn the next
 The tidyverse encompasses the repeated tasks at the heart of every data science project:
 data import, tidying, manipulation visualisation, and programming. We expect that almost
 every project will use multiple domain-specific packages outside of the tidyverse: our goal
-is to provide toolin for the most common challenæs: not to solve evew oossible nroblem
+is to provide toolin for the most common challenæs; not to solve evew oossible problem
 ```
 
-기울기를 2.5도로 재서 줄마다 똑바로 읽지만, 흐림과 노이즈 때문에 글자와 마침표를 꽤 놓칩니다. Its를 `lts`로, every possible problem을 `evew oossible nroblem`으로, 세미콜론을 콜론으로 읽고, tooling과 challenges를 `toolin`, `challenæs`로 읽으며, data 끝부분은 `■`가 됩니다.
+기울기를 2.5도로 재서 줄마다 똑바로 읽습니다.
 
 표는 Anwar, "BCAWT: Automated tool for codon usage bias analysis for molecular evolution", Journal of Open Source Software, 2019([doi:10.21105/joss.01500](https://doi.org/10.21105/joss.01500))에서, 두 문단은 Wickham 외, "Welcome to the Tidyverse", Journal of Open Source Software, 2019([doi:10.21105/joss.01686](https://doi.org/10.21105/joss.01686))에서 가져왔고, 두 논문 모두 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 라이선스입니다. 원본 파일과 이 예시들을 다시 만드는 스크립트는 [.github/assets](https://github.com/mathbook3948/ocrleaf/tree/main/.github/assets)에 있습니다.
 

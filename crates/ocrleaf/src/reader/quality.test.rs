@@ -27,6 +27,17 @@ fn read_case(reader: &mut Engine, case: &EvalCase, options: ReadOptions) -> (Str
 }
 
 #[test]
+fn a_short_cell_whose_first_syllable_is_two_pieces_reads_the_syllable() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["ko-invoice"], &["clean"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(
+        text.lines().any(|line| line.starts_with("케이블")),
+        "{text}"
+    );
+}
+
+#[test]
 #[ignore = "prints the quality of one page, run by hand"]
 fn one_page_by_hand() {
     let page = std::env::var("PAGE").unwrap_or("ko-report".into());

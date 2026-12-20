@@ -24,6 +24,7 @@ use crate::lines::Line;
 use crate::pipeline::Layout;
 use crate::recognizer::Candidate;
 use crate::recognizer::InkBox;
+use crate::recognizer::LineContext;
 use crate::recognizer::OUTPUT;
 use crate::recognizer::Ranked;
 use crate::recognizer::Recognition;
@@ -587,6 +588,17 @@ impl<'a> Engine<'a> {
         })
     }
 
+    fn rank_all(&self, scored: &mut [Scored], context: Option<&LineContext>) {
+        for item in scored.iter_mut() {
+            item.ranked = item
+                .recognition
+                .as_ref()
+                .map_or_else(empty_ranked, |recognition| {
+                    self.recognizer.rank(recognition, context)
+                });
+        }
+    }
+
     fn read_scored(
         &self,
         segmented: &lattice::Segmented,
@@ -596,15 +608,6 @@ impl<'a> Engine<'a> {
         let weights = self.weights(segmented.height);
         let nodes = segmented.primitives.len();
         let path = decode::first_pass(&weights, &self.kinds, scored, nodes);
-        let context = decode::context_of(&self.recognizer, scored, &path);
-        for item in scored.iter_mut() {
-            item.ranked = item
-                .recognition
-                .as_ref()
-                .map_or_else(empty_ranked, |recognition| {
-                    self.recognizer.rank(recognition, context.as_ref())
-                });
-        }
         let spacing = spacing_of(
             scored,
             &path,
@@ -614,7 +617,24 @@ impl<'a> Engine<'a> {
             options.page_gap,
         );
         let linker = self.linker(spacing, options);
-        let mut reading = decode::beam(&weights, &linker, scored, nodes);
+        let contexts = decode::contexts_of(&self.recognizer, scored, &path);
+        let mut tried: Vec<Option<LineContext>> = contexts.iter().copied().map(Some).collect();
+        if tried.is_empty() {
+            tried.push(None);
+        }
+        let mut best: Option<(i64, usize, Reading)> = None;
+        for (at, context) in tried.iter().enumerate() {
+            self.rank_all(scored, context.as_ref());
+            let (reading, cost) = decode::beam_with_cost(&weights, &linker, scored, nodes);
+            if best.as_ref().is_none_or(|(held, _, _)| cost < *held) {
+                best = Some((cost, at, reading));
+            }
+        }
+        let (_, chosen, mut reading) = best.unwrap_or_default();
+        let context = tried[chosen];
+        if chosen + 1 != tried.len() {
+            self.rank_all(scored, context.as_ref());
+        }
         for ((&(class, _), distance), &at) in reading
             .chars
             .iter()

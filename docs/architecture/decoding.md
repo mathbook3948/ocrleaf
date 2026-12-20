@@ -38,6 +38,9 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A candidate of a class that the corpus never showed adds a cost of its own, which is a weight of the decoder, since the unigram cost saturates for such a class while a wrong glyph over two touching letters can still look close.
 - The geometry of an edge adds a fixed cost per edge, a cost for each inner gap by its squared size over the squared line height, and a cost for being wider than a character.
 - A first path through the lattice by shape alone gives the line context, which is the em and baseline estimated from the glyphs of that path, and the gaps from which the word gap is found.
+- The two best contexts of the first path, each with its own baseline, are both tried, and the line keeps the one whose beam reading costs less, since a first path that took a syllable as pieces, such as the ring and bar of 이 read as 0 and |, fits a baseline under the ring that makes every true syllable of a short line look misplaced.
+- Two contexts are kept, not more, since a third costs one more beam pass for every line and does not change which reading wins.
+- Every line is read under both contexts, not only a short line or one whose two baselines lie far apart, since the cost of the beam reading judges two contexts that fit almost equally better than the length of the line or the distance between the baselines does.
 - The final reading is a beam search over the lattice whose states are the last character, so that the language model sees the pair it scores.
 - The language model is a table of bigram costs over the classes and a space token, and the weight of its costs is chosen with the other decoding weights.
 - The table is hashed, stores four bits of cost and four bits of fingerprint per cell, and a pair it does not hold costs the unigram cost of the second token plus a backoff of the first token.

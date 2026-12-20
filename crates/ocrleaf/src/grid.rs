@@ -73,7 +73,7 @@ impl Grid {
     }
 
     fn beside(&self, ideograph: Option<&Ink>, step: impl Fn(&Ink) -> i32) -> Option<bool> {
-        let ink = ideograph.filter(|ink| ink.kind == Kind::Ideographic)?;
+        let ink = ideograph.filter(|ink| ink.kind.is_ideographic())?;
         Some(self.within(step(ink), self.near))
     }
 
@@ -101,7 +101,7 @@ impl Grid {
 }
 
 fn on_cells(kind: Kind) -> bool {
-    matches!(kind, Kind::Ideographic | Kind::Hangul)
+    kind.is_ideographic() || kind == Kind::Hangul
 }
 
 fn fills(twins: &[Ink], steps: &[i32]) -> bool {

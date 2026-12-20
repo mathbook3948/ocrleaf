@@ -27,6 +27,17 @@ fn read_case(reader: &mut Engine, case: &EvalCase, options: ReadOptions) -> (Str
 }
 
 #[test]
+fn a_colon_in_a_korean_line_is_not_read_in_its_full_width_form() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["ko-letter"], &["clean"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(
+        text.contains("제출 내용: 개설 강좌 수(15개 이내)"),
+        "{text}"
+    );
+}
+
+#[test]
 fn a_short_cell_whose_first_syllable_is_two_pieces_reads_the_syllable() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["ko-invoice"], &["clean"])[0];

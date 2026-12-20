@@ -92,6 +92,8 @@ fn a_kana_and_its_voiced_or_small_form_are_not_a_pair() {
     assert!(kana_variants('ヴ', 'ウ'));
     assert!(kana_variants('ヶ', 'ケ'));
     assert!(kana_variants('ヺ', 'ヲ'));
+    assert!(kana_variants('ゞ', 'ゝ'));
+    assert!(kana_variants('ヾ', 'ヽ'));
     assert!(!kana_variants('か', 'き'));
     assert!(!kana_variants('ち', 'っ'));
     assert!(!kana_variants('て', 'づ'));

@@ -117,8 +117,9 @@ fn plain_kana(c: char) -> char {
         })
         .unwrap_or(c)
     };
-    if (first..=last).contains(&c) {
-        return plain_hiragana(c);
+    let plain = plain_hiragana(c);
+    if plain != c {
+        return plain;
     }
     let lowered = shift(c, false);
     if u32::from(c) >= KATAKANA_OFFSET && (first..=last).contains(&lowered) {

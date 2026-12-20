@@ -10,7 +10,14 @@ fn word(x: u32, y: u32, glyphs: u32) -> Vec<Component> {
 }
 
 fn build(parts: &[Component], rules: &[Rule]) -> Vec<Line> {
-    build_lines(parts, &[], rules, Frame::new(0), scale_300(2480, 3508))
+    build_lines(
+        parts,
+        &[],
+        rules,
+        Frame::new(0),
+        scale_300(2480, 3508),
+        Bands::Join,
+    )
 }
 
 fn horizontal_extent(lines: &[Line]) -> Vec<(u32, u32)> {
@@ -222,7 +229,7 @@ fn bounds_are_scaled_back_to_input_pixels() {
         ..scale_300(2480, 3508)
     };
     let parts = word(240, 400, 6);
-    let lines = build_lines(&parts, &[], &[], Frame::new(0), scale);
+    let lines = build_lines(&parts, &[], &[], Frame::new(0), scale, Bands::Join);
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0].bounds.x0.round(), 120.0);
     assert_eq!(lines[0].bounds.y0.round(), 200.0);
@@ -246,7 +253,14 @@ fn a_tilted_line_is_boxed_by_its_turned_back_corners() {
             )
         })
         .collect();
-    let lines = build_lines(&parts, &[], &[], Frame::new(10_000), scale_300(2480, 3508));
+    let lines = build_lines(
+        &parts,
+        &[],
+        &[],
+        Frame::new(10_000),
+        scale_300(2480, 3508),
+        Bands::Join,
+    );
     assert_eq!(lines.len(), 1);
     let line = lines[0];
     assert!((line.frame_box.height() - 44.0).abs() < 8.0);
@@ -307,7 +321,14 @@ fn wire(x: u32, y: u32) -> Component {
 }
 
 fn build_among(parts: &[Component], drawing: &[Component]) -> Vec<Line> {
-    build_lines(parts, drawing, &[], Frame::new(0), scale_300(2480, 3508))
+    build_lines(
+        parts,
+        drawing,
+        &[],
+        Frame::new(0),
+        scale_300(2480, 3508),
+        Bands::Join,
+    )
 }
 
 #[test]
@@ -472,4 +493,82 @@ fn a_strip_of_specks_beside_text_is_not_a_line() {
     let lines = build(&parts, &[]);
     assert_eq!(lines.len(), 5);
     assert!(lines.iter().all(|line| line.bounds.x0 >= 240.0));
+}
+
+fn syllable_with_a_final(x: u32, y: u32) -> Vec<Component> {
+    vec![
+        component(x, y, x + 24, y + 24),
+        component(x + 28, y, x + 34, y + 24),
+        component(x + 4, y + 30, x + 34, y + 44),
+    ]
+}
+
+#[test]
+fn a_short_line_whose_syllables_all_carry_a_final_stays_one_line() {
+    let mut parts = Vec::new();
+    for row in 0..3 {
+        parts.extend(word(240, 300 + row * 70, 12));
+    }
+    parts.extend(syllable_with_a_final(240, 600));
+    parts.extend(syllable_with_a_final(286, 600));
+    let lines = build(&parts, &[]);
+    assert_eq!(lines.len(), 4);
+    let last = lines[3].bounds;
+    assert_eq!((last.y0.round(), last.y1.round()), (600.0, 644.0));
+}
+
+#[test]
+fn the_halves_of_a_line_stay_apart_while_an_orientation_is_judged() {
+    let mut parts = Vec::new();
+    for row in 0..3 {
+        parts.extend(word(240, 300 + row * 70, 12));
+    }
+    parts.extend(syllable_with_a_final(240, 600));
+    parts.extend(syllable_with_a_final(286, 600));
+    let lines = build_lines(
+        &parts,
+        &[],
+        &[],
+        Frame::new(0),
+        scale_300(2480, 3508),
+        Bands::Apart,
+    );
+    let last = lines[3].bounds;
+    assert_eq!((last.y0.round(), last.y1.round()), (600.0, 624.0));
+}
+
+#[test]
+fn a_speck_under_the_upper_halves_of_a_line_does_not_join_it() {
+    let mut parts = Vec::new();
+    for row in 0..3 {
+        parts.extend(word(240, 300 + row * 70, 12));
+    }
+    for x in [240, 286] {
+        parts.push(component(x, 600, x + 24, 624));
+        parts.push(component(x + 28, 600, x + 34, 624));
+    }
+    parts.push(component(250, 630, 253, 633));
+    let lines = build(&parts, &[]);
+    let last = lines[3].bounds;
+    assert_eq!((last.y0.round(), last.y1.round()), (600.0, 624.0));
+}
+
+#[test]
+fn two_lines_of_small_print_stay_two_lines() {
+    let mut parts = Vec::new();
+    for row in 0..3 {
+        parts.extend(word(240, 300 + row * 70, 12));
+    }
+    for row in 0..2 {
+        parts.extend((0..12).map(|index| {
+            component(
+                240 + index * 30,
+                600 + row * 34,
+                266 + index * 30,
+                628 + row * 34,
+            )
+        }));
+    }
+    let lines = build(&parts, &[]);
+    assert_eq!(lines.len(), 5);
 }

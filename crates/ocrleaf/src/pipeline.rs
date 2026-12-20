@@ -207,7 +207,13 @@ pub(crate) fn find_components_within(bits: &BitPage, scale: Scale, limit: usize)
 
 /// Runs the stages after the components on a page seen after `quarter` quarter turns. Rules are
 /// found only on the upright page, since they are traced on the pixels of the page itself.
-pub(crate) fn layout_of(bits: &BitPage, split: &rules::Split, scale: Scale, quarter: u8) -> Layout {
+pub(crate) fn layout_of(
+    bits: &BitPage,
+    split: &rules::Split,
+    scale: Scale,
+    quarter: u8,
+    bands: lines::Bands,
+) -> Layout {
     let turn = |parts: &[components::Component]| {
         let mut turned: Vec<components::Component> = parts
             .iter()
@@ -234,7 +240,7 @@ pub(crate) fn layout_of(bits: &BitPage, split: &rules::Split, scale: Scale, quar
     } else {
         Vec::new()
     };
-    let lines = lines::build_lines(text, drawing, &found, frame, scale);
+    let lines = lines::build_lines(text, drawing, &found, frame, scale, bands);
     Layout {
         scale,
         quarter,
@@ -248,7 +254,7 @@ pub(crate) fn layout_of(bits: &BitPage, split: &rules::Split, scale: Scale, quar
 /// Runs the stages after binarization on a packed page.
 pub(crate) fn analyze_bits(bits: &BitPage, scale: Scale) -> Layout {
     let split = find_components(bits, scale);
-    layout_of(bits, &split, scale, 0)
+    layout_of(bits, &split, scale, 0, lines::Bands::Join)
 }
 
 #[cfg(test)]

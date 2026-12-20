@@ -958,6 +958,17 @@ fn narrow_digits_beside_one_that_fills_the_pitch_are_not_spaced() {
 }
 
 #[test]
+fn a_digit_wider_than_the_pitch_does_not_join_spaced_digits() {
+    let mut boxes: Vec<(i32, i32)> = (0..4).map(|at| (at * 15, at * 15 + 12)).collect();
+    boxes.extend([(80, 92), (95, 107), (137, 139), (167, 169), (180, 216)]);
+    let mut classes = vec![ASCII_LETTER; 6];
+    classes.extend([ASCII_DIGIT; 3]);
+    let (items, path) = path_of_classes(&classes, &boxes);
+    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, [0; crate::script::KINDS], 0);
+    assert_eq!(spacing.digit_pitch, 0, "{spacing:?}");
+}
+
+#[test]
 fn digits_alone_on_a_line_with_one_pitch_are_not_spaced() {
     let spaced: Vec<(i32, i32)> = (0..5).map(|at| (at * 32, at * 32 + 12)).collect();
     let close: Vec<(i32, i32)> = (0..5).map(|at| (at * 22, at * 22 + 12)).collect();

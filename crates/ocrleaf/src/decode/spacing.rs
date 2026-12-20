@@ -375,6 +375,7 @@ fn digit_steps(found: &[Placed]) -> DigitSteps {
         .windows(2)
         .filter(|pair| pair[0].is_digit() && pair[1].is_digit())
         .flat_map(|pair| [pair[0].x1 - pair[0].x0, pair[1].x1 - pair[1].x0])
+        .filter(|&width| width <= pitch)
         .max()
         .unwrap_or(0);
     DigitSteps {
@@ -393,7 +394,7 @@ fn digit_steps(found: &[Placed]) -> DigitSteps {
 /// a gap between two of them is judged against the height of their ink and not against the
 /// height of the line, and a digit pair at the pitch of the numbers of its line is no space,
 /// either because some step breaks that pitch, because most pairs sit under the digit gap, or
-/// because the widest digit of the line leaves less than the digit gap of that pitch unfilled,
+/// because the widest digit of the line that fits in that pitch leaves less than the digit gap of it unfilled,
 /// so that a narrow 1 in 12 or 110 is not spaced from its neighbours. A line whose only gaps lie between digits has no word gap of its own, so
 /// it is judged against the mean word gap of the page, in thousandths of a line height, by the
 /// same share of it that a digit gap of any other line is judged by, and a page that has shown

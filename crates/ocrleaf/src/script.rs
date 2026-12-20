@@ -6,6 +6,10 @@ pub(crate) enum Kind {
     /// A Han character, a kana, or a CJK or full-width symbol, which are never spaced from each
     /// other inside a run.
     Ideographic,
+    /// A full-width form of an ASCII punctuation mark, which stands and is spaced like an
+    /// ideographic character but has the shape of its ASCII mark, so that reading one says
+    /// nothing about the script of a line or a page.
+    WideMark,
     /// A full-width letter, which has the shape of its ASCII letter and is told from it only by
     /// the advance of the cell it stands in.
     WideLetter,
@@ -33,10 +37,20 @@ impl Kind {
     pub(crate) fn index(self) -> usize {
         match self {
             Self::Hangul => 0,
-            Self::Ideographic => 1,
+            Self::Ideographic | Self::WideMark => 1,
             Self::WideLetter | Self::AsciiLetter | Self::Latin => 2,
             Self::WideDigit | Self::AsciiDigit | Self::Neutral => 3,
         }
+    }
+
+    /// Whether the kind stands on the cells of ideographic text.
+    pub(crate) fn is_ideographic(self) -> bool {
+        matches!(self, Self::Ideographic | Self::WideMark)
+    }
+
+    /// Whether a character of the kind is evidence of the script of its line and page.
+    pub(crate) fn tells_script(self) -> bool {
+        !matches!(self, Self::WideMark) && self.index() != Self::Neutral.index()
     }
 }
 
@@ -46,6 +60,7 @@ pub(crate) fn kind_of(c: char) -> Kind {
         0xAC00..=0xD7A3 => Kind::Hangul,
         0xFF10..=0xFF19 => Kind::WideDigit,
         0xFF21..=0xFF3A | 0xFF41..=0xFF5A => Kind::WideLetter,
+        0xFF01..=0xFF0F | 0xFF1A..=0xFF20 | 0xFF3B..=0xFF40 | 0xFF5B..=0xFF5E => Kind::WideMark,
         0x2E80..=0x2FDF
         | 0x3000..=0x303F
         | 0x3040..=0x30FF
@@ -89,7 +104,7 @@ impl Tally {
     pub(crate) fn add(&mut self, text: &str, weight: u32) {
         for c in text.chars() {
             let kind = kind_of(c);
-            if kind.index() != Kind::Neutral.index() {
+            if kind.tells_script() {
                 let slot = &mut self.counts[kind.index()];
                 *slot = slot.saturating_add(u64::from(weight));
             }

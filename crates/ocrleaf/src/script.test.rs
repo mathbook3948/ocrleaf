@@ -8,11 +8,11 @@ fn blocks_give_their_kinds() {
     assert_eq!(kind_of('ひ'), Kind::Ideographic);
     assert_eq!(kind_of('カ'), Kind::Ideographic);
     assert_eq!(kind_of('。'), Kind::Ideographic);
-    assert_eq!(kind_of('，'), Kind::Ideographic);
+    assert_eq!(kind_of('，'), Kind::WideMark);
     assert_eq!(kind_of('５'), Kind::WideDigit);
     assert_eq!(kind_of('Ａ'), Kind::WideLetter);
     assert_eq!(kind_of('ｚ'), Kind::WideLetter);
-    assert_eq!(kind_of('＠'), Kind::Ideographic);
+    assert_eq!(kind_of('＠'), Kind::WideMark);
     assert_eq!(kind_of('a'), Kind::AsciiLetter);
     assert_eq!(kind_of('5'), Kind::AsciiDigit);
     assert_eq!(kind_of(','), Kind::Neutral);
@@ -45,6 +45,8 @@ fn full_width_letters_count_as_letters_and_full_width_digits_take_no_side_in_a_p
     tally.add("ＡＢ５", 1);
     assert_eq!(tally.prior(8), [0, 0, 8, 0]);
     tally.add("＠", 1);
+    assert_eq!(tally.prior(8), [0, 0, 8, 0]);
+    tally.add("語", 1);
     assert_eq!(tally.prior(9), [0, 3, 6, 0]);
 }
 
@@ -73,4 +75,18 @@ fn ascii_digits_take_no_side_in_the_script_of_a_page() {
     let mut tally = Tally::default();
     tally.add("2026", 1);
     assert_eq!(tally.prior(8), [0; KINDS]);
+}
+
+#[test]
+fn a_full_width_mark_pays_as_ideographic_and_tells_no_script() {
+    assert_eq!(Kind::WideMark.index(), Kind::Ideographic.index());
+    assert!(Kind::WideMark.is_ideographic());
+    assert!(!Kind::WideMark.tells_script());
+    assert!(Kind::Ideographic.tells_script());
+    assert!(!Kind::Neutral.tells_script());
+    let mut tally = Tally::default();
+    tally.add("가나다：（）", 1);
+    let prior = tally.prior(16);
+    assert_eq!(prior[Kind::Hangul.index()], 16);
+    assert_eq!(prior[Kind::Ideographic.index()], 0);
 }

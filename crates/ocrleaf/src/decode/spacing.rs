@@ -140,7 +140,7 @@ impl Spacing {
 }
 
 fn standing(glyph: &Placed) -> bool {
-    glyph.kind == Kind::Ideographic || glyph.grid
+    glyph.kind.is_ideographic() || glyph.grid
 }
 
 fn without_evidence(first: &Placed, second: &Placed) -> bool {
@@ -151,7 +151,7 @@ pub(super) fn both_full_width(kinds: &[Kind], first: u32, second: u32) -> bool {
     let wide = |class| {
         matches!(
             kind_at(kinds, class),
-            Kind::Ideographic | Kind::WideLetter | Kind::WideDigit
+            Kind::Ideographic | Kind::WideMark | Kind::WideLetter | Kind::WideDigit
         )
     };
     wide(first) && wide(second)
@@ -516,7 +516,9 @@ fn script_costs(found: &[Placed], prior: [u32; KINDS]) -> [u32; KINDS] {
     }
     if found.len() >= MIN_SCRIPT_CHARS {
         for glyph in found {
-            counts[glyph.kind.index()] += 1;
+            if glyph.kind.tells_script() {
+                counts[glyph.kind.index()] += 1;
+            }
         }
     }
     let neutral = Kind::Neutral.index();

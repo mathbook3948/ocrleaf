@@ -6,7 +6,6 @@ use crate::features::RASTER_SIDE;
 use crate::features::Scratch;
 use crate::features::extract;
 use crate::pair_file::Pairs;
-use crate::script::Kind;
 use crate::script::kind_of;
 use crate::template_file::MAX_DIM_FULL;
 use crate::template_file::Params;
@@ -409,7 +408,7 @@ impl<'a> Recognizer<'a> {
                 let shape = templates.shape(class);
                 if shape.height >= SMALL_MARK_MILLI || shape.width >= SMALL_MARK_MILLI {
                     Size::Plain
-                } else if kind_of(templates.char_of(class)) == Kind::Ideographic {
+                } else if kind_of(templates.char_of(class)).is_ideographic() {
                     Size::IdeographicMark
                 } else {
                     Size::Mark

@@ -68,3 +68,35 @@ fn a_kept_pair_weighs_the_quiet_axis_and_peaks_at_the_byte_limit() {
             .all(|sample| score(&sample.values) <= threshold)
     );
 }
+
+#[test]
+fn hangul_kana_and_cjk_symbols_are_in_scope_and_latin_is_not() {
+    assert!(in_scope('통'));
+    assert!(in_scope('く'));
+    assert!(in_scope('\u{3008}'));
+    assert!(in_scope('ー'));
+    assert!(!in_scope('l'));
+    assert!(!in_scope('語'));
+}
+
+#[test]
+fn a_kana_and_its_voiced_or_small_form_are_not_a_pair() {
+    assert!(kana_variants('こ', 'ご'));
+    assert!(kana_variants('は', 'ぱ'));
+    assert!(kana_variants('つ', 'っ'));
+    assert!(kana_variants('カ', 'ガ'));
+    assert!(!kana_variants('く', '\u{3008}'));
+    assert!(!kana_variants('と', 'も'));
+    assert!(!kana_variants('통', '동'));
+    assert!(kana_variants('ぱ', 'ば'));
+    assert!(kana_variants('ヴ', 'ウ'));
+    assert!(kana_variants('ヶ', 'ケ'));
+    assert!(kana_variants('ヺ', 'ヲ'));
+    assert!(kana_variants('ゞ', 'ゝ'));
+    assert!(kana_variants('ヾ', 'ヽ'));
+    assert!(!kana_variants('か', 'き'));
+    assert!(!kana_variants('ち', 'っ'));
+    assert!(!kana_variants('て', 'づ'));
+    assert!(!kana_variants('か', 'カ'));
+    assert!(!kana_variants('゛', '゜'));
+}

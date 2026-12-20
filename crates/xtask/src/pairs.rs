@@ -31,8 +31,105 @@ const NEIGHBOURS: usize = 2;
 const SHRINK: f64 = 0.3;
 const WEIGHT_PEAK: f64 = 127.0;
 
+const HANGUL: (char, char) = ('\u{AC00}', '\u{D7A3}');
+const CJK_SYMBOLS_AND_KANA: (char, char) = ('\u{3000}', '\u{30FF}');
+const KATAKANA_OFFSET: u32 = 0x60;
+const HIRAGANA_WITH_KATAKANA: (char, char) = ('\u{3041}', '\u{3096}');
+const VOICED_HIRAGANA: [(char, char); 27] = [
+    ('が', 'か'),
+    ('ぎ', 'き'),
+    ('ぐ', 'く'),
+    ('げ', 'け'),
+    ('ご', 'こ'),
+    ('ざ', 'さ'),
+    ('じ', 'し'),
+    ('ず', 'す'),
+    ('ぜ', 'せ'),
+    ('ぞ', 'そ'),
+    ('だ', 'た'),
+    ('ぢ', 'ち'),
+    ('づ', 'つ'),
+    ('で', 'て'),
+    ('ど', 'と'),
+    ('ば', 'は'),
+    ('ぱ', 'は'),
+    ('び', 'ひ'),
+    ('ぴ', 'ひ'),
+    ('ぶ', 'ふ'),
+    ('ぷ', 'ふ'),
+    ('べ', 'へ'),
+    ('ぺ', 'へ'),
+    ('ぼ', 'ほ'),
+    ('ぽ', 'ほ'),
+    ('ゔ', 'う'),
+    ('ゞ', 'ゝ'),
+];
+const SMALL_HIRAGANA: [(char, char); 12] = [
+    ('ぁ', 'あ'),
+    ('ぃ', 'い'),
+    ('ぅ', 'う'),
+    ('ぇ', 'え'),
+    ('ぉ', 'お'),
+    ('っ', 'つ'),
+    ('ゃ', 'や'),
+    ('ゅ', 'ゆ'),
+    ('ょ', 'よ'),
+    ('ゎ', 'わ'),
+    ('ゕ', 'か'),
+    ('ゖ', 'け'),
+];
+const VOICED_KATAKANA_ONLY: [(char, char); 5] = [
+    ('ヷ', 'ワ'),
+    ('ヸ', 'ヰ'),
+    ('ヹ', 'ヱ'),
+    ('ヺ', 'ヲ'),
+    ('ヾ', 'ヽ'),
+];
+
 fn in_scope(c: char) -> bool {
-    ('\u{AC00}'..='\u{D7A3}').contains(&c)
+    [HANGUL, CJK_SYMBOLS_AND_KANA]
+        .iter()
+        .any(|&(first, last)| (first..=last).contains(&c))
+}
+
+fn plain_hiragana(c: char) -> char {
+    VOICED_HIRAGANA
+        .iter()
+        .chain(&SMALL_HIRAGANA)
+        .find(|&&(marked, _)| marked == c)
+        .map_or(c, |&(_, plain)| plain)
+}
+
+fn plain_kana(c: char) -> char {
+    if let Some(&(_, plain)) = VOICED_KATAKANA_ONLY
+        .iter()
+        .find(|&&(marked, _)| marked == c)
+    {
+        return plain;
+    }
+    let (first, last) = HIRAGANA_WITH_KATAKANA;
+    let shift = |c: char, up: bool| {
+        let code = u32::from(c);
+        char::from_u32(if up {
+            code + KATAKANA_OFFSET
+        } else {
+            code - KATAKANA_OFFSET
+        })
+        .unwrap_or(c)
+    };
+    let plain = plain_hiragana(c);
+    if plain != c {
+        return plain;
+    }
+    let lowered = shift(c, false);
+    if u32::from(c) >= KATAKANA_OFFSET && (first..=last).contains(&lowered) {
+        return shift(plain_hiragana(lowered), true);
+    }
+    c
+}
+
+fn kana_variants(first: char, second: char) -> bool {
+    first != second && plain_kana(first) == plain_kana(second)
 }
 
 struct Sample {
@@ -396,7 +493,15 @@ pub fn write(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
     let scope: Vec<usize> = (0..parsed.classes)
         .filter(|&class| in_scope(parsed.char_of(class)))
         .collect();
-    let candidates = neighbour_pairs(&parsed, &scope);
+    let candidates: Vec<(u32, u32)> = neighbour_pairs(&parsed, &scope)
+        .into_iter()
+        .filter(|&(first, second)| {
+            !kana_variants(
+                parsed.char_of(first as usize),
+                parsed.char_of(second as usize),
+            )
+        })
+        .collect();
     let mut fonts = Vec::new();
     for (font, bytes) in template_fonts::load_all(workspace_root)? {
         if font.weights.is_empty() {

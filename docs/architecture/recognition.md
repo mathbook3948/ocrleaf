@@ -18,7 +18,8 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - A line context holds the em and baseline of the line, estimated from what the best candidates of every glyph agree on, and a candidate whose class shape disagrees with the ink box gets a penalty, which separates o from O and the comma from the apostrophe.
 - The candidate that the shape alone ranks first always stays among the decoder's candidates, so a font that sets a glyph larger than the template fonts do cannot hide it from the language model.
 - Rare look-alikes, such as fullwidth Latin letters and digits, carry a prior penalty.
-- Look-alike Hangul pairs, one stroke apart as 통 and 동 are, get a discriminant direction of their own, kept only when it beats the class means with each template font left out in turn, and its verdict is a margin the language model can overrule only when it is narrow.
+- Look-alike Hangul, kana, and CJK symbol pairs, one stroke apart as 통 and 동 are or one bend apart as く and the left angle bracket are, get a discriminant direction of their own, kept only when it beats the class means with each template font left out in turn, and its verdict is a margin the language model can overrule only when it is narrow.
+- A kana and its voiced, semi-voiced, or small form are never a pair, since they share one drawing that the template distance and the size penalty already weigh, and a direction fitted on clean renders would trust a voicing mark that a scan blurs.
 - The pairs are a second embedded file built from the committed templates, so a template rebuild needs a pair rebuild and a change of the weights does not.
 - The character set is every Hangul syllable, the hanzi of GB 2312, Big5, and JIS X 0208, kana, ASCII, and common punctuation and symbols, built from pinned mapping tables.
 - Template fonts never share a design family with an evaluation font, which a test checks.
@@ -34,4 +35,4 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 
 - Fullwidth punctuation and its ASCII forms cannot be told apart by one glyph, and wait for the script of the neighbouring glyphs.
 - The harvest design is checked on held-out lines of ordinary sizes only, so very small and large print wait for real scans.
-- Look-alike pairs cover Hangul only, as pairs that only size and position tell apart, such as l and I, would need the line context in the pair verdict.
+- Look-alike pairs cover Hangul, kana, and CJK symbols only, as pairs that only size and position tell apart, such as l and I, would need the line context in the pair verdict.

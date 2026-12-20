@@ -54,6 +54,16 @@ fn a_comma_in_small_scanned_print_stays_a_comma() {
 }
 
 #[test]
+fn a_hiragana_ku_drawn_like_an_angle_bracket_reads_as_ku() {
+    let mut reader = Engine::new().unwrap();
+    for page in ["ja-notice", "ja-timetable"] {
+        let case = &selected(&[page], &["clean"])[0];
+        let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+        assert!(!text.contains('\u{3008}'), "{text}");
+    }
+}
+
+#[test]
 #[ignore = "prints the quality of one page, run by hand"]
 fn one_page_by_hand() {
     let page = std::env::var("PAGE").unwrap_or("ko-report".into());

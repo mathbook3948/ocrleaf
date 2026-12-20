@@ -254,15 +254,19 @@ pub(super) fn placed(
 /// it does not, since the decoder cannot tell a form from its twin by shape. A run is put into
 /// one form whole, and `twin_of` names the class of the other form of a class. A full-width mark
 /// is put into its ASCII form in a line that holds no ideographic character, since only such
-/// characters set the cells a full-width mark stands in.
+/// characters set the cells a full-width mark stands in, unless `page` shows more ideographic
+/// characters on the page so far than characters of any other script.
 pub(crate) fn settle_grid(
     reading: &mut Reading,
     height: i32,
     kinds: &[Kind],
+    page: [u32; KINDS],
     twin_of: &dyn Fn(u32) -> Option<u32>,
 ) {
     let found = raw_placed(reading.chars.iter().copied(), kinds, height);
-    let cells = found.iter().any(|glyph| glyph.kind == Kind::Ideographic);
+    let ideographic = page[Kind::Ideographic.index()];
+    let cells = found.iter().any(|glyph| glyph.kind == Kind::Ideographic)
+        || (ideographic > page[Kind::Hangul.index()] && ideographic > page[Kind::Latin.index()]);
     for ((class, _), glyph) in reading.chars.iter_mut().zip(&found) {
         let wide = matches!(glyph.kind, Kind::WideLetter | Kind::WideDigit);
         let stray = glyph.kind == Kind::WideMark && !cells;

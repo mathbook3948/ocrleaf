@@ -73,6 +73,15 @@ fn a_syllable_rare_in_the_corpus_is_not_read_as_one_it_never_showed() {
 }
 
 #[test]
+fn blurred_letters_are_not_read_as_one_wider_glyph() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["en-memo"], &["scan100"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(text.contains("Site leads, Inventory, Dispatch"), "{text}");
+    assert!(text.contains("1,240 pallet positions"), "{text}");
+}
+
+#[test]
 #[ignore = "prints the quality of one page, run by hand"]
 fn one_page_by_hand() {
     let page = std::env::var("PAGE").unwrap_or("ko-report".into());
@@ -83,7 +92,7 @@ fn one_page_by_hand() {
         reader.params = crate::bigram_file::DecodeParams {
             lambda: v[0],
             reject: v[1],
-            edge: v[2],
+            relief: v[2],
             inner_gap: v[3],
             wide: v[4],
             space_gain: v[5],
@@ -91,6 +100,7 @@ fn one_page_by_hand() {
             join: v[7],
             script: v[8],
             unseen: v[9],
+            model_join: v[10],
         };
     }
     let case = find_case(&page, &profile);

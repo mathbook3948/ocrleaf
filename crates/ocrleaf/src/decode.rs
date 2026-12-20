@@ -51,14 +51,7 @@ impl Weights {
         let wide = (i64::from(edge.width()) - height * 11 / 10).max(0);
         let inner = i64::from(self.params.inner_gap) * edge.gap_squared as i64 / squared;
         let broad = i64::from(self.params.wide) * wide * wide / squared;
-        i64::from(self.params.edge) + inner + broad
-    }
-
-    fn joined(&self, kinds: &[Kind], class: u32, edge: &Edge) -> i64 {
-        if kind_at(kinds, class) == Kind::Hangul {
-            return 0;
-        }
-        i64::from(self.params.join) * i64::from(edge.to - edge.from - 1)
+        inner + broad
     }
 
     pub(crate) fn reject(&self) -> i64 {
@@ -96,6 +89,13 @@ impl Reading {
     }
 }
 
+fn joined(join: u32, kinds: &[Kind], class: u32, edge: &Edge) -> i64 {
+    if kind_at(kinds, class) == Kind::Hangul {
+        return 0;
+    }
+    i64::from(join) * i64::from(edge.to - edge.from - 1)
+}
+
 fn plain_cost(weights: &Weights, kinds: &[Kind], scored: &Scored) -> i64 {
     let geometry = weights.geometry(&scored.edge);
     let reject = (weights.reject() + i64::from(weights.params.junk))
@@ -109,7 +109,7 @@ fn plain_cost(weights: &Weights, kinds: &[Kind], scored: &Scored) -> i64 {
         Some(top) if weights.distance(top.distance) <= weights.reject() => {
             weights.distance(top.distance)
                 + geometry
-                + weights.joined(kinds, top.class, &scored.edge)
+                + joined(weights.params.join, kinds, top.class, &scored.edge)
         }
         _ => reject + geometry,
     }
@@ -174,6 +174,35 @@ pub(crate) fn contexts_of(
     recognizer.calibrations(&glyphs)
 }
 
+/// What every character read with the language model gets back: the share `params.relief` of
+/// the typical distance of a glyph of the line, which is the median over the edges of its first
+/// reading of the distance to the nearest class. Only a line read with the model takes it,
+/// since nothing else charges its characters one by one.
+pub(crate) fn relief_of(weights: &Weights, scored: &[Scored], path: &[usize]) -> i64 {
+    let mut distances: Vec<i64> = path
+        .iter()
+        .filter_map(|&index| scored[index].recognition)
+        .filter(|recognition| recognition.len > 0)
+        .map(|recognition| weights.distance(recognition.shortlist[0].distance))
+        .collect();
+    if distances.is_empty() {
+        return 0;
+    }
+    let middle = distances.len() / 2;
+    let (_, typical, _) = distances.select_nth_unstable(middle);
+    *typical * i64::from(weights.params.relief) / 100
+}
+
+impl Linker<'_> {
+    fn back(&self, weights: &Weights, item: &Scored) -> i64 {
+        item.ranked.items[..item.ranked.len.min(CANDIDATES)]
+            .iter()
+            .map(|candidate| weights.distance(candidate.distance))
+            .min()
+            .map_or(0, |nearest| nearest.min(self.relief))
+    }
+}
+
 fn kind_at(kinds: &[Kind], class: u32) -> Kind {
     kinds.get(class as usize).copied().unwrap_or(Kind::Latin)
 }
@@ -212,6 +241,7 @@ pub(crate) struct Linker<'a> {
     pub(crate) lambda: u32,
     pub(crate) script_weight: u32,
     pub(crate) unseen_weight: u32,
+    pub(crate) relief: i64,
 }
 
 impl Linker<'_> {
@@ -340,8 +370,13 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
 /// candidates, whose cost is the distance with the context penalty and the geometry of the
 /// edge plus what the language model says about the pair, or it is noise at a fixed cost.
 /// An ASCII letter or digit is never read from an edge that holds an empty column, since such
-/// a character is one piece across its width in every font. Returns the reading with its total
-/// cost, which readings of one line under other contexts are compared by.
+/// a character is one piece across its width in every font. A character gets the relief of the
+/// linker back, though never more than the distance of the nearest candidate of its edge, and so
+/// does each piece left as noise: a stroke that sits on some class at no distance earns
+/// nothing, and a line of nothing but noise, whose typical distance is large, does not turn
+/// its pieces into characters. Returns the reading with its cost before the relief, which readings of one line
+/// under other contexts are compared by: each context flatters the reading that fits it, and
+/// the relief would add a lean toward the context that cut the line into more characters.
 pub(crate) fn beam_with_cost(
     weights: &Weights,
     linker: &Linker,
@@ -349,6 +384,11 @@ pub(crate) fn beam_with_cost(
     nodes: usize,
 ) -> (Reading, i64) {
     let keyed = linker.bigrams.is_some();
+    let join = if keyed {
+        weights.params.model_join
+    } else {
+        weights.params.join
+    };
     let space = linker.bigrams.map_or(u32::MAX, |b| b.space());
     let mut outgoing: Vec<Vec<usize>> = vec![Vec::new(); nodes + 1];
     for (index, item) in scored.iter().enumerate() {
@@ -377,7 +417,8 @@ pub(crate) fn beam_with_cost(
                 let item = &scored[index];
                 let geometry = weights.geometry(&item.edge);
                 let target = item.edge.to as usize;
-                let junk_cost = (weights.reject() + i64::from(weights.params.junk))
+                let junk_cost = (weights.reject() + i64::from(weights.params.junk) - linker.relief)
+                    .max(0)
                     * i64::from(item.edge.to - item.edge.from)
                     + geometry;
                 steps.push(Step {
@@ -394,6 +435,7 @@ pub(crate) fn beam_with_cost(
                     last_pitched: hypothesis.last_pitched,
                     trace: steps.len() as u32 - 1,
                 });
+                let back = linker.back(weights, item);
                 for candidate in &item.ranked.items[..item.ranked.len.min(CANDIDATES)] {
                     let own = weights.distance(candidate.distance);
                     if own > weights.reject()
@@ -422,11 +464,10 @@ pub(crate) fn beam_with_cost(
                         distance: candidate.distance,
                     });
                     at_node[target].push(Hypothesis {
-                        cost: hypothesis.cost
-                            + own
+                        cost: hypothesis.cost + own - back
                             + geometry
                             + link
-                            + weights.joined(linker.kinds, candidate.class, &item.edge)
+                            + joined(join, linker.kinds, candidate.class, &item.edge)
                             + linker.script_cost(candidate.class),
                         last: candidate.class,
                         last_x0: item.edge.x0,
@@ -461,10 +502,16 @@ pub(crate) fn beam_with_cost(
     let mut chars = Vec::new();
     let mut distances = Vec::new();
     let mut scored_at = Vec::new();
+    let mut relieved = 0;
+    let noise = weights.reject() + i64::from(weights.params.junk);
     let mut trace = winner.trace;
     while trace != NO_TRACE {
         let step = steps[trace as usize];
-        if step.class != JUNK {
+        if step.class == JUNK {
+            let edge = scored[step.edge as usize].edge;
+            relieved += noise.min(linker.relief) * i64::from(edge.to - edge.from);
+        } else {
+            relieved += linker.back(weights, &scored[step.edge as usize]);
             chars.push((step.class, scored[step.edge as usize].edge));
             distances.push(step.distance);
             scored_at.push(step.edge);
@@ -480,7 +527,7 @@ pub(crate) fn beam_with_cost(
             distances,
             scored_at,
         },
-        total,
+        total + relieved,
     )
 }
 

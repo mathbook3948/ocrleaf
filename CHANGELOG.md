@@ -10,6 +10,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- Blurred letters are no longer read as one wider glyph, such as ß for the is of Dispatch or a Hangul syllable for the all of pallet in English scanned at low resolution, since a character read with the language model now gets back a share of the typical glyph distance of its line, which evens out what the model charges every character.
 - A Korean syllable that is common in letters but rare in the language model corpus, such as 했 in 처리했으며, is no longer read as a look-alike that no text holds, such as 헀, and 랍 in 바랍니다 is read as 랍 and not 람 more often, since only a class the corpus showed fewer than twice now counts as unseen.
 - Japanese く in a font that draws it like an angle bracket, as in ください, is read as く and not as the CJK left angle bracket more often, since kana and CJK symbols now carry look-alike pairs as Hangul does, leaving out a kana and its voiced or small form.
 - A small full stop, such as the one after 습니다 in a Korean sans-serif font, is no longer dropped or read as a piece of an ideograph, and a comma in small scanned print is read as a comma more often, since every glyph is now also matched against every small mark and its size and place decide.

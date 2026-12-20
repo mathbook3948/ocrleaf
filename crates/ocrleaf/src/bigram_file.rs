@@ -1,7 +1,7 @@
 /// The bytes that open a bigram file.
-pub const MAGIC: [u8; 8] = *b"OCRLBGM\x04";
+pub const MAGIC: [u8; 8] = *b"OCRLBGM\x05";
 /// The length of the fixed header.
-pub const HEADER_LEN: usize = 64;
+pub const HEADER_LEN: usize = 68;
 #[cfg(any(feature = "build", test))]
 const PARAMS_AT: usize = 8 + 4 * 4;
 /// The most classes a bigram file may hold, which matches the template file.
@@ -36,8 +36,10 @@ pub struct DecodeParams {
     pub lambda: u32,
     /// The distance above which an edge is not a character.
     pub reject: u32,
-    /// The cost of every edge, which settles between one long edge and several short ones.
-    pub edge: u32,
+    /// The percentage of the typical distance of a glyph of its line that a character read with
+    /// the language model gets back. The model charges every character, so without it a reading
+    /// of fewer characters wins, as one wide glyph over two letters.
+    pub relief: u32,
     /// The cost of an inner gap of an edge, per squared line height.
     pub inner_gap: u32,
     /// The cost of an edge wider than a character, per squared line height.
@@ -46,14 +48,17 @@ pub struct DecodeParams {
     pub space_gain: u32,
     /// The cost of an edge that stands for noise instead of a character.
     pub junk: u32,
-    /// The cost of every primitive an edge holds beyond its first, which settles between one
-    /// edge over several pieces and one edge for each piece.
+    /// The cost of every primitive an edge holds beyond its first in a reading by shape alone,
+    /// which settles between one edge over several pieces and one edge for each piece.
     pub join: u32,
     /// The cost of one bit of how unlikely the script of a character is in its line.
     pub script: u32,
     /// The cost of a class that the corpus never showed, which is about as likely a stand-in for
     /// a glyph that was cut wrong as it is a real character.
     pub unseen: u32,
+    /// What `join` is in a reading with the language model, where the relief already favours
+    /// one edge for each piece.
+    pub model_join: u32,
 }
 
 impl Default for DecodeParams {
@@ -61,7 +66,7 @@ impl Default for DecodeParams {
         Self {
             lambda: 16,
             reject: 4000,
-            edge: 0,
+            relief: 0,
             inner_gap: 400,
             wide: 400,
             space_gain: 64,
@@ -69,6 +74,7 @@ impl Default for DecodeParams {
             join: 0,
             script: 0,
             unseen: 0,
+            model_join: 0,
         }
     }
 }
@@ -78,11 +84,11 @@ impl DecodeParams {
         self.fields().iter().all(|&field| field <= MAX_WEIGHT)
     }
 
-    pub(crate) fn fields(&self) -> [u32; 10] {
+    pub(crate) fn fields(&self) -> [u32; 11] {
         [
             self.lambda,
             self.reject,
-            self.edge,
+            self.relief,
             self.inner_gap,
             self.wide,
             self.space_gain,
@@ -90,6 +96,7 @@ impl DecodeParams {
             self.join,
             self.script,
             self.unseen,
+            self.model_join,
         ]
     }
 }
@@ -148,7 +155,7 @@ impl<'a> Bigrams<'a> {
         let params = DecodeParams {
             lambda: field(4),
             reject: field(5),
-            edge: field(6),
+            relief: field(6),
             inner_gap: field(7),
             wide: field(8),
             space_gain: field(9),
@@ -156,6 +163,7 @@ impl<'a> Bigrams<'a> {
             join: field(11),
             script: field(12),
             unseen: field(13),
+            model_join: field(14),
         };
         if !(MIN_TABLE_BITS..=MAX_TABLE_BITS).contains(&bits)
             || !(1..=MAX_COST).contains(&step)

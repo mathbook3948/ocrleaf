@@ -43,7 +43,7 @@ const EM_STEPS: [u32; 5] = [3, 5, 8, 10, 12];
 const CANDIDATES: [u32; 5] = [1, 3, 5, 8, 12];
 const LAMBDAS: [u32; 9] = [0, 16, 32, 48, 64, 96, 128, 192, 256];
 const REJECTS: [u32; 8] = [3000, 4000, 5000, 6000, 7000, 8000, 10_000, 14_000];
-const EDGES: [u32; 5] = [0, 100, 200, 400, 800];
+const RELIEFS: [u32; 8] = [0, 20, 40, 50, 60, 70, 80, 100];
 const INNER_GAPS: [u32; 7] = [0, 100, 400, 1600, 6400, 25_600, 102_400];
 const WIDES: [u32; 6] = [0, 100, 400, 1600, 6400, 25_600];
 const SPACE_GAINS: [u32; 7] = [16, 64, 256, 1024, 4096, 16_384, 65_536];
@@ -81,7 +81,7 @@ pub fn axes() -> Vec<(&'static [u32], Setter)> {
         (&CANDIDATES, |w, v| w.template.candidates = v),
         (&LAMBDAS, |w, v| w.decode.lambda = v),
         (&REJECTS, |w, v| w.decode.reject = v),
-        (&EDGES, |w, v| w.decode.edge = v),
+        (&RELIEFS, |w, v| w.decode.relief = v),
         (&INNER_GAPS, |w, v| w.decode.inner_gap = v),
         (&WIDES, |w, v| w.decode.wide = v),
         (&SPACE_GAINS, |w, v| w.decode.space_gain = v),
@@ -89,6 +89,7 @@ pub fn axes() -> Vec<(&'static [u32], Setter)> {
         (&JOINS, |w, v| w.decode.join = v),
         (&SCRIPTS, |w, v| w.decode.script = v),
         (&UNSEENS, |w, v| w.decode.unseen = v),
+        (&JOINS, |w, v| w.decode.model_join = v),
     ]
 }
 

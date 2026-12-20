@@ -490,6 +490,7 @@ impl<'a> Engine<'a> {
             lambda: self.params.lambda,
             script_weight: self.params.script,
             unseen_weight: self.params.unseen,
+            relief: 0,
         };
         let mut words = Vec::new();
         let mut previous = None;
@@ -544,6 +545,7 @@ impl<'a> Engine<'a> {
             lambda: self.params.lambda,
             script_weight: self.params.script,
             unseen_weight: self.params.unseen,
+            relief: 0,
         }
     }
 
@@ -616,7 +618,14 @@ impl<'a> Engine<'a> {
             options.script_prior,
             options.page_gap,
         );
-        let linker = self.linker(spacing, options);
+        let linker = Linker {
+            relief: if options.language_model {
+                decode::relief_of(&weights, scored, &path)
+            } else {
+                0
+            },
+            ..self.linker(spacing, options)
+        };
         let contexts = decode::contexts_of(&self.recognizer, scored, &path);
         let mut tried: Vec<Option<LineContext>> = contexts.iter().copied().map(Some).collect();
         if tried.is_empty() {

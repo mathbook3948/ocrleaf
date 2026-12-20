@@ -49,14 +49,14 @@ ocrleaf는 표의 선 사이에서 표를 찾아 행과 열을 다시 짜고, `T
 
 ```text
 At a high level, the tidyverse is a language for solving data science challenges with R code lts
-primary goal is to facilitate a conversation between a human and a computer about da■ Less
+primary goal is to facilitate a conversation between a human and a computer about data Less
 abstractly, the tidyverse is a collection of R packages that share a high-level design philosophy
 and low-level grammar and data structures, so that learning one package makes it easier to
 learn the next
 The tidyverse encompasses the repeated tasks at the heart of every data science project:
 data import, tidying, manipulation, visualisation, and programming. We expect that almost
 every project will use multiple domain-specific packages outside of the tidyverse: our goal
-is to provide toolin for the most common challenæs; not to solve evew oossible problem.
+is to provide toolin for the most common challenæs; not to solve everv oossible problem.
 ```
 
 기울기를 2.5도로 재서 줄마다 똑바로 읽습니다.

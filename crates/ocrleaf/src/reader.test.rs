@@ -327,7 +327,7 @@ fn seeded_byte_flips_of_the_bigram_file_never_panic() {
 fn the_extremes_of_every_decoder_weight_run_without_overflow() {
     let image = small_page();
     let extremes = [0, crate::bigram_file::MAX_WEIGHT];
-    for slot in 0..10 {
+    for slot in 0..11 {
         for value in extremes {
             let mut reader = Engine::new().unwrap();
             let mut fields = reader.params.fields();
@@ -335,7 +335,7 @@ fn the_extremes_of_every_decoder_weight_run_without_overflow() {
             reader.params = crate::bigram_file::DecodeParams {
                 lambda: fields[0],
                 reject: fields[1],
-                edge: fields[2],
+                relief: fields[2],
                 inner_gap: fields[3],
                 wide: fields[4],
                 space_gain: fields[5],
@@ -343,6 +343,7 @@ fn the_extremes_of_every_decoder_weight_run_without_overflow() {
                 join: fields[7],
                 script: fields[8],
                 unseen: fields[9],
+                model_join: fields[10],
             };
             read_turned(&mut reader, &image);
         }

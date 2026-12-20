@@ -23,7 +23,7 @@ fn weights() -> Weights {
         params: DecodeParams {
             lambda: 48,
             reject: 3200,
-            edge: 0,
+            relief: 0,
             inner_gap: 0,
             wide: 0,
             space_gain: 4096,
@@ -31,6 +31,7 @@ fn weights() -> Weights {
             join: 0,
             script: 0,
             unseen: 0,
+            model_join: 0,
         },
         unit_x256: UNIT,
         height: HEIGHT,
@@ -210,6 +211,7 @@ fn linker_with<'a>(
         lambda: 48,
         script_weight: 0,
         unseen_weight: 0,
+        relief: 0,
     }
 }
 
@@ -274,6 +276,91 @@ fn the_language_model_can_turn_a_close_choice() {
 }
 
 #[test]
+fn the_relief_is_a_share_of_the_middle_distance_of_the_first_reading() {
+    let items = vec![
+        scored(0, 1, 0, 10, &[(0, 40)]),
+        scored(1, 2, 12, 22, &[(1, 60), (2, 10)]),
+        scored(2, 3, 24, 34, &[(2, 900)]),
+        scored(0, 3, 0, 34, &[(3, 1)]),
+    ];
+    let mut weights = weights();
+    assert_eq!(relief_of(&weights, &items, &[0, 1, 2]), 0);
+    weights.params.relief = 50;
+    assert_eq!(relief_of(&weights, &items, &[0, 1, 2]), 60 * 16 / 2);
+    assert_eq!(relief_of(&weights, &items, &[]), 0);
+}
+
+#[test]
+fn what_the_model_charges_each_character_does_not_join_two_letters_into_one_glyph() {
+    let items = vec![
+        scored(0, 1, 0, 10, &[(0, 60)]),
+        scored(1, 2, 12, 22, &[(0, 60)]),
+        scored(0, 2, 0, 22, &[(2, 130)]),
+    ];
+    let bytes = bigrams(&[]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let classes = |weights: &Weights, linker: &Linker| -> Vec<u32> {
+        let reading = beam(weights, linker, &items, 2);
+        reading.chars.iter().map(|&(class, _)| class).collect()
+    };
+    let mut weights = weights();
+    assert_eq!(classes(&weights, &linker(None, None)), vec![0, 0]);
+    assert_eq!(classes(&weights, &linker(Some(&model), None)), vec![2]);
+    weights.params.relief = 50;
+    let relieved = Linker {
+        relief: relief_of(&weights, &items, &[0, 1]),
+        ..linker(Some(&model), None)
+    };
+    assert_eq!(classes(&weights, &relieved), vec![0, 0]);
+}
+
+#[test]
+fn a_piece_that_sits_on_a_class_gets_back_no_more_than_its_distance() {
+    let items = vec![
+        scored(0, 1, 0, 10, &[(0, 10)]),
+        scored(1, 2, 12, 22, &[(0, 10)]),
+        scored(0, 2, 0, 22, &[(2, 150)]),
+    ];
+    let bytes = bigrams(&[]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let mut weights = weights();
+    weights.params.junk = 16_000;
+    let relieved = Linker {
+        relief: 3000,
+        ..linker(Some(&model), None)
+    };
+    let (reading, cost) = beam_with_cost(&weights, &relieved, &items, 2);
+    let classes: Vec<u32> = reading.chars.iter().map(|&(class, _)| class).collect();
+    assert_eq!(classes, vec![2]);
+    let plain = Linker {
+        relief: 2400,
+        ..linker(Some(&model), None)
+    };
+    assert_eq!(beam_with_cost(&weights, &plain, &items, 2).1, cost);
+}
+
+#[test]
+fn a_reading_with_the_model_pays_its_own_cost_for_an_edge_over_two_pieces() {
+    let items = vec![
+        scored(0, 1, 0, 10, &[(0, 100)]),
+        scored(1, 2, 12, 22, &[(0, 100)]),
+        scored(0, 2, 0, 22, &[(2, 130)]),
+    ];
+    let bytes = bigrams(&[]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let classes = |weights: &Weights, linker: &Linker| -> Vec<u32> {
+        let reading = beam(weights, linker, &items, 2);
+        reading.chars.iter().map(|&(class, _)| class).collect()
+    };
+    let mut weights = weights();
+    weights.params.join = 2000;
+    assert_eq!(classes(&weights, &linker(None, None)), vec![0, 0]);
+    assert_eq!(classes(&weights, &linker(Some(&model), None)), vec![2]);
+    weights.params.model_join = 2000;
+    assert_eq!(classes(&weights, &linker(Some(&model), None)), vec![0, 0]);
+}
+
+#[test]
 fn a_candidate_past_the_rejection_threshold_is_never_taken() {
     let items = vec![scored(0, 1, 0, 10, &[(0, 4_000_000)])];
     let reading = beam(&weights(), &linker(None, None), &items, 1);
@@ -329,6 +416,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         lambda: 48,
         script_weight: 0,
         unseen_weight: 0,
+        relief: 0,
     }
 }
 

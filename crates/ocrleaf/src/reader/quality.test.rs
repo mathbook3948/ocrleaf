@@ -38,6 +38,22 @@ fn a_short_cell_whose_first_syllable_is_two_pieces_reads_the_syllable() {
 }
 
 #[test]
+fn a_period_too_small_to_hold_a_shape_ends_its_sentence() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["ko-minutes"], &["clean"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(text.contains("승인이었습니다."), "{text}");
+}
+
+#[test]
+fn a_comma_in_small_scanned_print_stays_a_comma() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["ko-small"], &["scan"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(text.contains("저장하고,"), "{text}");
+}
+
+#[test]
 #[ignore = "prints the quality of one page, run by hand"]
 fn one_page_by_hand() {
     let page = std::env::var("PAGE").unwrap_or("ko-report".into());

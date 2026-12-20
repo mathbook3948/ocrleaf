@@ -737,6 +737,26 @@ fn ascii_letters_on_the_grid_are_found_on_it_and_keep_their_kind() {
 }
 
 #[test]
+fn a_full_width_mark_in_a_line_without_an_ideographic_character_becomes_its_ascii_mark() {
+    let kinds = [
+        Kind::Hangul,
+        Kind::Ideographic,
+        Kind::WideMark,
+        Kind::Neutral,
+    ];
+    let twin = |class: u32| (class == 2).then_some(3);
+    let mut korean = reading_of(&[0, 2, 0], &GRID_BOXES[..3]);
+    settle_grid(&mut korean, HEIGHT, &kinds, &twin);
+    assert_eq!(classes_of(&korean), vec![0, 3, 0]);
+    let mut japanese = reading_of(&[1, 2, 0], &GRID_BOXES[..3]);
+    settle_grid(&mut japanese, HEIGHT, &kinds, &twin);
+    assert_eq!(classes_of(&japanese), vec![1, 2, 0]);
+    let mut ascii = reading_of(&[0, 3, 1], &GRID_BOXES[..3]);
+    settle_grid(&mut ascii, HEIGHT, &kinds, &twin);
+    assert_eq!(classes_of(&ascii), vec![0, 3, 1]);
+}
+
+#[test]
 fn a_lone_ascii_digit_beside_ideographs_stays_ascii() {
     let mut reading = reading_of(&[2, ASCII_DIGIT, 3], &[(4, 28), (36, 60), (68, 92)]);
     settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);

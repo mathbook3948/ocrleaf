@@ -51,3 +51,18 @@ fn unknown_characters_break_the_context() {
     counts.add_line("a?b", &class, 1.0);
     assert_eq!(counts.pair_count(), 2);
 }
+
+#[test]
+fn a_class_the_corpus_showed_twice_however_rarely_is_not_unseen() {
+    let mut counts = Counts::new(3);
+    counts.add_line("a", &class, 1.0e9);
+    counts.add_line("b", &class, 1.0);
+    counts.add_line("c", &class, 1.0);
+    counts.add_line("c", &class, 1.0);
+    let data = counts.build(CHARS.to_string(), DecodeParams::default());
+    let bytes = serialize_bigrams(&data);
+    let bigrams = Bigrams::parse(&bytes, CHARS).unwrap();
+    assert!(!bigrams.is_unseen(2));
+    assert!(bigrams.is_unseen(1));
+    assert!(bigrams.unigram_cost(2) < bigrams.unigram_cost(1));
+}

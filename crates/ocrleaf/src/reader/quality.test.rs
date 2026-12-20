@@ -64,6 +64,15 @@ fn a_hiragana_ku_drawn_like_an_angle_bracket_reads_as_ku() {
 }
 
 #[test]
+fn a_syllable_rare_in_the_corpus_is_not_read_as_one_it_never_showed() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["ko-mixed"], &["clean"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(!text.contains('\u{D5C0}'), "{text}");
+    assert!(text.contains("처리했으며"), "{text}");
+}
+
+#[test]
 #[ignore = "prints the quality of one page, run by hand"]
 fn one_page_by_hand() {
     let page = std::env::var("PAGE").unwrap_or("ko-report".into());

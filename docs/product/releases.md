@@ -19,12 +19,7 @@ The crate is developed and released from its own repository, and users depend on
 - `CHANGELOG.md` keeps an `Unreleased` section, and each user-visible change adds a line to it in the same pull request.
 - A `feat` or breaking commit adds that line in the same commit, unless it changes only the xtask crate, the docs, the guards, the skills, the CI workflows, or `mise.toml`.
 - Cutting a release renames `Unreleased` to the new version, which becomes the GitHub release notes, and opens a new empty `Unreleased` above it.
-- Every pull request checks that the crate packages and builds from its packaged files alone.
-- The minimum supported Rust version is the toolchain that `mise.toml` pins, declared as `rust-version`.
-- docs.rs builds the documentation for one Linux target, since the API is the same on every platform.
-- The published crate carries both license texts.
 - The crate keeps a byte-identical copy of the workspace README, not a symlink, and a check fails when the copy differs.
-- Every public item has documentation, which a lint enforces.
 
 ## Open
 

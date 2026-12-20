@@ -183,6 +183,7 @@ struct Hypothesis {
     last: u32,
     last_x0: i32,
     last_x1: i32,
+    last_pitched: bool,
     trace: u32,
 }
 
@@ -239,9 +240,24 @@ impl Linker<'_> {
         miss.max(0) * i64::from(self.space_gain) / threshold
     }
 
-    /// How far a character stands from the one before it, for `link`. A digit beside a character
-    /// of another kind is measured from the edge of its advance, the digit pitch of the line,
-    /// and not from its ink, since a narrow digit such as 1 sits in the middle of its advance.
+    /// Whether a character after `before` is a digit one step of the digit pitch after a digit.
+    pub(crate) fn pitched(&self, before: Option<Tail>, class: u32, x0: i32, x1: i32) -> bool {
+        before.is_some_and(|before| {
+            is_digit_kind(kind_at(self.kinds, before.class))
+                && is_digit_kind(kind_at(self.kinds, class))
+                && self.spacing.digit_pitch > 0
+                && !breaks_pitch(
+                    step_between(before.x0 + before.x1, x0 + x1),
+                    self.spacing.digit_pitch,
+                )
+        })
+    }
+
+    /// How far a character stands from the one before it, for `link`. A digit that follows
+    /// another digit at the digit pitch of the line, and is followed by a character of another
+    /// kind, is measured from the edge of its advance and not from its ink, since its step from
+    /// the digit before shows it stands on a fixed advance, as a narrow 1 or 2 in 12 sits in the
+    /// middle of its advance. A digit with no such neighbour is measured from its ink.
     pub(crate) fn gap(&self, before: Tail, class: u32, x0: i32, x1: i32) -> i32 {
         let gap = separation(self.kinds, self.spacing.pitch, before, class, x0, x1);
         let digits = is_digit_kind(kind_at(self.kinds, before.class))
@@ -254,14 +270,12 @@ impl Linker<'_> {
         } else if digits {
             gap
         } else {
-            let room = |class: u32, x0: i32, x1: i32| {
-                if self.spacing.digit_pitch > 0 && is_digit_kind(kind_at(self.kinds, class)) {
-                    (self.spacing.digit_pitch - (x1 - x0)).max(0) / 2
-                } else {
-                    0
-                }
+            let room = if before.pitched {
+                (self.spacing.digit_pitch - (before.x1 - before.x0)).max(0) / 2
+            } else {
+                0
             };
-            (gap - room(before.class, before.x0, before.x1) - room(class, x0, x1)).max(0)
+            (gap - room).max(0)
         }
     }
 
@@ -334,6 +348,7 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
         last: space,
         last_x0: i32::MIN,
         last_x1: i32::MIN,
+        last_pitched: false,
         trace: NO_TRACE,
     });
     for node in 0..=nodes {
@@ -363,6 +378,7 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
                     last: hypothesis.last,
                     last_x0: hypothesis.last_x0,
                     last_x1: hypothesis.last_x1,
+                    last_pitched: hypothesis.last_pitched,
                     trace: steps.len() as u32 - 1,
                 });
                 for candidate in &item.ranked.items[..item.ranked.len.min(CANDIDATES)] {
@@ -372,16 +388,19 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
                     {
                         continue;
                     }
-                    let link = if hypothesis.last_x1 == i32::MIN {
-                        linker.start(candidate.class)
-                    } else {
-                        let before = Tail {
-                            class: hypothesis.last,
-                            x0: hypothesis.last_x0,
-                            x1: hypothesis.last_x1,
-                        };
-                        let gap = linker.gap(before, candidate.class, item.edge.x0, item.edge.x1);
-                        linker.link(hypothesis.last, candidate.class, gap).0
+                    let before = (hypothesis.last_x1 != i32::MIN).then_some(Tail {
+                        class: hypothesis.last,
+                        x0: hypothesis.last_x0,
+                        x1: hypothesis.last_x1,
+                        pitched: hypothesis.last_pitched,
+                    });
+                    let link = match before {
+                        None => linker.start(candidate.class),
+                        Some(before) => {
+                            let gap =
+                                linker.gap(before, candidate.class, item.edge.x0, item.edge.x1);
+                            linker.link(hypothesis.last, candidate.class, gap).0
+                        }
                     };
                     steps.push(Step {
                         previous: hypothesis.trace,
@@ -399,6 +418,12 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
                         last: candidate.class,
                         last_x0: item.edge.x0,
                         last_x1: item.edge.x1,
+                        last_pitched: linker.pitched(
+                            before,
+                            candidate.class,
+                            item.edge.x0,
+                            item.edge.x1,
+                        ),
                         trace: steps.len() as u32 - 1,
                     });
                 }
@@ -494,6 +519,7 @@ pub(crate) fn append_words(
             class,
             x0: edge.x0,
             x1: edge.x1,
+            pitched: linker.pitched(*previous, class, edge.x0, edge.x1),
         });
     }
 }

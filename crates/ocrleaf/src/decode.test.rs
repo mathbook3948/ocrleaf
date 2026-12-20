@@ -363,6 +363,7 @@ fn syllables_are_spaced_by_their_pitch_and_not_by_their_ink() {
         class: 0,
         x0: boxes[at].0,
         x1: boxes[at].1,
+        pitched: false,
     };
     let spaced = |at: usize| {
         let gap = linker.gap(tail(at), 0, boxes[at + 1].0, boxes[at + 1].1);
@@ -894,6 +895,7 @@ fn spaced_between(linker: &Linker, boxes: &[(i32, i32)], at: usize) -> bool {
         class: ASCII_DIGIT,
         x0: boxes[at - 1].0,
         x1: boxes[at - 1].1,
+        pitched: false,
     };
     let gap = linker.gap(before, ASCII_DIGIT, boxes[at].0, boxes[at].1);
     linker.link(ASCII_DIGIT, ASCII_DIGIT, gap).1
@@ -986,6 +988,7 @@ fn a_digit_pair_is_not_spaced_across_a_gap_far_under_the_word_gaps_of_its_line()
         class: ASCII_DIGIT,
         x0: 79,
         x1: 85,
+        pitched: false,
     };
     let gap = linker.gap(before, ASCII_DIGIT, 94, 100);
     assert!(!linker.link(ASCII_DIGIT, ASCII_DIGIT, gap).1);
@@ -1101,6 +1104,7 @@ fn an_oversize_mark_at_the_start_of_a_line_keeps_its_word_spaces() {
                 class: pair[0].ranked.items[0].class,
                 x0: pair[0].edge.x0,
                 x1: pair[0].edge.x1,
+                pitched: false,
             };
             let gap = linker.gap(before, 0, pair[1].edge.x0, pair[1].edge.x1);
             linker.link(before.class, 0, gap).1
@@ -1165,19 +1169,41 @@ fn pieces_a_column_apart_still_make_one_character_of_another_script() {
 }
 
 #[test]
-fn a_syllable_after_a_digit_is_measured_from_the_advance_of_the_digit() {
+fn a_syllable_after_a_digit_at_the_pitch_of_its_number_is_measured_from_its_advance() {
     let mut spacing = Spacing::new(Some(8), 0, HEIGHT);
-    let digit = Tail {
+    spacing.digit_pitch = 20;
+    let linker = kinded(spacing);
+    let first = Tail {
         class: ASCII_DIGIT,
         x0: 0,
         x1: 12,
+        pitched: false,
     };
-    let unpitched = kinded(spacing);
-    let gap = unpitched.gap(digit, 0, 21, 45);
-    assert!(unpitched.link(ASCII_DIGIT, 0, gap).1);
-    spacing.digit_pitch = 20;
-    let pitched = kinded(spacing);
-    let gap = pitched.gap(digit, 0, 21, 45);
+    assert!(linker.pitched(Some(first), ASCII_DIGIT, 20, 32));
+    let second = Tail {
+        class: ASCII_DIGIT,
+        x0: 20,
+        x1: 32,
+        pitched: true,
+    };
+    let gap = linker.gap(second, 0, 41, 65);
     assert_eq!(gap, 5);
-    assert!(!pitched.link(ASCII_DIGIT, 0, gap).1);
+    assert!(!linker.link(ASCII_DIGIT, 0, gap).1);
+}
+
+#[test]
+fn a_lone_digit_keeps_the_space_after_its_ink() {
+    let mut spacing = Spacing::new(Some(8), 0, HEIGHT);
+    spacing.digit_pitch = 20;
+    let linker = kinded(spacing);
+    assert!(!linker.pitched(None, ASCII_DIGIT, 0, 4));
+    let lone = Tail {
+        class: ASCII_DIGIT,
+        x0: 0,
+        x1: 4,
+        pitched: false,
+    };
+    let gap = linker.gap(lone, 0, 13, 37);
+    assert_eq!(gap, 9);
+    assert!(linker.link(ASCII_DIGIT, 0, gap).1);
 }

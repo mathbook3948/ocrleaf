@@ -2,7 +2,6 @@ use crate::bitmap::BitPage;
 use crate::decode::CANDIDATES;
 use crate::features::FEATURE_DIM;
 use crate::features::Feature;
-use crate::features::GRID;
 use crate::features::RASTER_SIDE;
 use crate::features::Scratch;
 use crate::features::extract;
@@ -563,9 +562,7 @@ impl<'a> Recognizer<'a> {
         }
         shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
         work::add(len as u64);
-        if (ink.x1 - ink.x0) as usize <= GRID && (ink.y1 - ink.y0) as usize <= GRID {
-            self.add_marks(&mut shortlist, &mut len);
-        }
+        self.add_marks(&mut shortlist, &mut len);
         if len >= 2 {
             let verdict = self.pairs.judge(
                 shortlist[0].class,

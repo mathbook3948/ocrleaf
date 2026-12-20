@@ -10,7 +10,8 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
-- A small full stop, such as the one after 습니다 in a Korean sans-serif font, is no longer dropped or read as a piece of an ideograph, since ink too small to hold a shape is now also matched against every small mark and its size and place decide.
+- Japanese く in a font that draws it like an angle bracket, as in ください, is read as く and not as the CJK left angle bracket more often, since kana and CJK symbols now carry look-alike pairs as Hangul does, leaving out a kana and its voiced or small form.
+- A small full stop, such as the one after 습니다 in a Korean sans-serif font, is no longer dropped or read as a piece of an ideograph, and a comma in small scanned print is read as a comma more often, since every glyph is now also matched against every small mark and its size and place decide.
 - A short Korean line that starts with 이, such as 이름, 이영희, or 케이블 in a table cell, is no longer read as 0| with the rest, since a line is now read under its two best estimates of its size and baseline and keeps the reading that costs less.
 - A number of narrow digits beside one wide digit, such as 110 in 세종대로 110, is no longer read as 1 1 0, since digits at one pitch are now also joined when the widest of them leaves less than the digit gap of that pitch unfilled.
 - A Korean counter after a number, such as 일 in 12일 or 년 in 2026년, is no longer split from the number by a space, since a digit that follows another digit at the pitch of its number is now measured from the edge of its advance to the character after it and not from its ink.

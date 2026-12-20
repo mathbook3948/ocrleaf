@@ -563,6 +563,7 @@ impl<'a> Recognizer<'a> {
         shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
         work::add(len as u64);
         self.add_marks(&mut shortlist, &mut len);
+        shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
         if len >= 2 {
             let verdict = self.pairs.judge(
                 shortlist[0].class,

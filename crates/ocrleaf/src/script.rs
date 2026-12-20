@@ -81,11 +81,12 @@ pub(crate) fn kind_of(c: char) -> Kind {
 }
 
 /// The other form of an ASCII letter or digit and of a full-width one, which has the same shape
-/// on the grid of an ideographic character or off it.
+/// on the grid of an ideographic character or off it, and the ASCII form of a full-width mark.
 pub(crate) fn twin_of(c: char) -> Option<char> {
     let shifted = match c {
         '0'..='9' | 'A'..='Z' | 'a'..='z' => c as u32 + 0xFEE0,
         '０'..='９' | 'Ａ'..='Ｚ' | 'ａ'..='ｚ' => c as u32 - 0xFEE0,
+        _ if kind_of(c) == Kind::WideMark => c as u32 - 0xFEE0,
         _ => return None,
     };
     char::from_u32(shifted)

@@ -35,6 +35,8 @@ fn a_colon_in_a_korean_line_is_not_read_in_its_full_width_form() {
         text.contains("제출 내용: 개설 강좌 수(15개 이내)"),
         "{text}"
     );
+    assert!(text.contains("교육지원과-1482"), "{text}");
+    assert!(text.contains("18:00까지"), "{text}");
 }
 
 #[test]

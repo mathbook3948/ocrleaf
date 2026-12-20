@@ -662,11 +662,19 @@ impl<'a> Engine<'a> {
             }
         }
         let templates = self.recognizer.templates();
-        settle_grid(&mut reading, segmented.height, &self.kinds, &|class| {
-            let twin = script::twin_of(templates.char_of(class as usize))?;
-            let class = templates.lower_bound(twin);
-            (class < templates.classes && templates.char_of(class) == twin).then_some(class as u32)
-        });
+        let page = options.script_prior;
+        settle_grid(
+            &mut reading,
+            segmented.height,
+            &self.kinds,
+            page,
+            &|class| {
+                let twin = script::twin_of(templates.char_of(class as usize))?;
+                let class = templates.lower_bound(twin);
+                (class < templates.classes && templates.char_of(class) == twin)
+                    .then_some(class as u32)
+            },
+        );
         (reading, spacing)
     }
 }

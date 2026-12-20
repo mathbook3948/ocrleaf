@@ -59,7 +59,9 @@ fn ascii_letters_and_digits_and_full_width_ones_are_twins_of_each_other() {
     assert_eq!(twin_of('７'), Some('7'));
     assert_eq!(twin_of(','), None);
     assert_eq!(twin_of('é'), None);
-    assert_eq!(twin_of('＠'), None);
+    assert_eq!(twin_of('＠'), Some('@'));
+    assert_eq!(twin_of('：'), Some(':'));
+    assert_eq!(twin_of('。'), None);
 }
 
 #[test]

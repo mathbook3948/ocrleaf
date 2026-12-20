@@ -17,6 +17,7 @@ use crate::recognizer::SHORTLIST;
 
 const UNIT: u32 = 256;
 const HEIGHT: i32 = 32;
+const NO_PAGE: [u32; crate::script::KINDS] = [0; crate::script::KINDS];
 
 fn weights() -> Weights {
     Weights {
@@ -737,9 +738,35 @@ fn ascii_letters_on_the_grid_are_found_on_it_and_keep_their_kind() {
 }
 
 #[test]
+fn a_full_width_mark_in_a_line_without_an_ideographic_character_becomes_its_ascii_mark() {
+    let kinds = [
+        Kind::Hangul,
+        Kind::Ideographic,
+        Kind::WideMark,
+        Kind::Neutral,
+    ];
+    let twin = |class: u32| (class == 2).then_some(3);
+    let mut korean = reading_of(&[0, 2, 0], &GRID_BOXES[..3]);
+    settle_grid(&mut korean, HEIGHT, &kinds, NO_PAGE, &twin);
+    assert_eq!(classes_of(&korean), vec![0, 3, 0]);
+    let mut japanese = reading_of(&[1, 2, 0], &GRID_BOXES[..3]);
+    settle_grid(&mut japanese, HEIGHT, &kinds, NO_PAGE, &twin);
+    assert_eq!(classes_of(&japanese), vec![1, 2, 0]);
+    let mut cell = reading_of(&[2], &GRID_BOXES[..1]);
+    settle_grid(&mut cell, HEIGHT, &kinds, [1, 6, 1, 0], &twin);
+    assert_eq!(classes_of(&cell), vec![2]);
+    let mut cell = reading_of(&[2], &GRID_BOXES[..1]);
+    settle_grid(&mut cell, HEIGHT, &kinds, [6, 2, 0, 0], &twin);
+    assert_eq!(classes_of(&cell), vec![3]);
+    let mut ascii = reading_of(&[0, 3, 1], &GRID_BOXES[..3]);
+    settle_grid(&mut ascii, HEIGHT, &kinds, NO_PAGE, &twin);
+    assert_eq!(classes_of(&ascii), vec![0, 3, 1]);
+}
+
+#[test]
 fn a_lone_ascii_digit_beside_ideographs_stays_ascii() {
     let mut reading = reading_of(&[2, ASCII_DIGIT, 3], &[(4, 28), (36, 60), (68, 92)]);
-    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    settle_grid(&mut reading, HEIGHT, &KINDS, NO_PAGE, &twin_of);
     assert_eq!(classes_of(&reading), vec![2, ASCII_DIGIT, 3]);
 }
 
@@ -749,7 +776,7 @@ fn ascii_letters_and_digits_on_the_grid_become_their_full_width_forms() {
         &[2, ASCII_DIGIT, ASCII_DIGIT, 3, ASCII_LETTER, ASCII_LETTER],
         &GRID_BOXES,
     );
-    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    settle_grid(&mut reading, HEIGHT, &KINDS, NO_PAGE, &twin_of);
     assert_eq!(
         classes_of(&reading),
         vec![2, WIDE_DIGIT, WIDE_DIGIT, 3, WIDE_LETTER, WIDE_LETTER]
@@ -768,7 +795,7 @@ fn a_run_of_both_forms_on_the_grid_is_put_into_the_full_width_form_whole() {
         ],
         &GRID_BOXES[..5],
     );
-    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    settle_grid(&mut reading, HEIGHT, &KINDS, NO_PAGE, &twin_of);
     assert_eq!(
         classes_of(&reading),
         vec![
@@ -788,7 +815,7 @@ fn a_run_of_both_forms_off_the_grid_is_put_into_the_ascii_form_whole() {
         &[ASCII_LETTER, WIDE_LETTER, ASCII_LETTER, WIDE_DIGIT],
         &LATIN_BOXES[..4],
     );
-    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    settle_grid(&mut reading, HEIGHT, &KINDS, NO_PAGE, &twin_of);
     assert_eq!(
         classes_of(&reading),
         vec![ASCII_LETTER, ASCII_LETTER, ASCII_LETTER, ASCII_DIGIT]
@@ -806,24 +833,24 @@ fn a_run_with_a_regular_end_and_an_irregular_start_is_not_converted_in_part() {
         (142, 166),
     ];
     let mut reading = reading_of(&[ASCII_LETTER; 6], &boxes);
-    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    settle_grid(&mut reading, HEIGHT, &KINDS, NO_PAGE, &twin_of);
     assert_eq!(classes_of(&reading), vec![ASCII_LETTER; 6]);
 }
 
 #[test]
 fn letters_whose_ink_does_not_fill_their_cells_stay_ascii_on_the_same_pitch() {
     let mut reading = reading_after_an_ideograph(&[ASCII_LETTER; 6], &NARROW_BOXES);
-    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    settle_grid(&mut reading, HEIGHT, &KINDS, NO_PAGE, &twin_of);
     assert_eq!(classes_of(&reading)[1..], [ASCII_LETTER; 6]);
     let mut reading = reading_after_an_ideograph(&[ASCII_LETTER; 6], &GRID_BOXES);
-    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    settle_grid(&mut reading, HEIGHT, &KINDS, NO_PAGE, &twin_of);
     assert_eq!(classes_of(&reading)[1..], [WIDE_LETTER; 6]);
 }
 
 #[test]
 fn letters_on_a_one_em_pitch_with_no_ideograph_on_the_line_stay_ascii() {
     let mut reading = reading_of(&[ASCII_LETTER, ASCII_DIGIT, ASCII_DIGIT], &GRID_BOXES[..3]);
-    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    settle_grid(&mut reading, HEIGHT, &KINDS, NO_PAGE, &twin_of);
     assert_eq!(
         classes_of(&reading),
         vec![ASCII_LETTER, ASCII_DIGIT, ASCII_DIGIT]
@@ -834,21 +861,21 @@ fn letters_on_a_one_em_pitch_with_no_ideograph_on_the_line_stay_ascii() {
 fn ascii_letters_in_a_latin_line_stay_ascii() {
     let classes = [ASCII_LETTER; 12];
     let mut reading = reading_of(&classes, &LATIN_BOXES);
-    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    settle_grid(&mut reading, HEIGHT, &KINDS, NO_PAGE, &twin_of);
     assert_eq!(classes_of(&reading), classes.to_vec());
 }
 
 #[test]
 fn a_form_with_no_twin_stays_as_it_is() {
     let mut reading = reading_after_an_ideograph(&[ASCII_LETTER; 6], &GRID_BOXES);
-    settle_grid(&mut reading, HEIGHT, &KINDS, &|_| None);
+    settle_grid(&mut reading, HEIGHT, &KINDS, NO_PAGE, &|_| None);
     assert_eq!(classes_of(&reading)[1..], [ASCII_LETTER; 6]);
 }
 
 #[test]
 fn a_settled_run_is_not_spaced_across_its_grid() {
     let mut reading = reading_after_an_ideograph(&[ASCII_LETTER; 6], &GRID_BOXES);
-    settle_grid(&mut reading, HEIGHT, &KINDS, &twin_of);
+    settle_grid(&mut reading, HEIGHT, &KINDS, NO_PAGE, &twin_of);
     let linker = kinded(Spacing::new(Some(4), 0, HEIGHT));
     let text = text_of(&reading, &linker, &|class| char::from(b'a' + class as u8));
     assert_eq!(text, "cgggggg");

@@ -84,6 +84,12 @@ pub(crate) struct Spacing {
     /// The distance between the centers of two neighbouring syllables of one word, or zero when
     /// the line has too few syllables to tell.
     pub(crate) pitch: i32,
+    /// The height of the text of the line, which stands for its em where a share of an em is
+    /// turned into pixels.
+    pub(crate) height: i32,
+    /// The mean gap between two letters of one word, or zero when the gaps of the line did not
+    /// fall into two groups.
+    pub(crate) letter_gap: i32,
     /// The gap from which two ideographic characters are spaced, which only a full-width space
     /// leaves between them.
     pub(crate) wide_gap: i32,
@@ -129,6 +135,8 @@ impl Spacing {
         Self {
             word_gap,
             pitch,
+            height,
+            letter_gap: 0,
             wide_gap: height * WIDE_GAP_PERCENT / 100,
             digit_gap: 0,
             digit_pitch: 0,
@@ -454,6 +462,7 @@ pub(crate) fn spacing_of(
     let among_digits = digits == 0 && evidence.len() >= 2 && found.iter().all(Placed::is_digit);
     let judged_by_page = among_digits && page_gap > 0;
     let page_threshold = (page_gap * height * DIGIT_WORD_PERCENT / 100_000).max(floor);
+    let mut letters = 0;
     let word_gap = if judged_by_page {
         Some(page_threshold)
     } else if digits_only {
@@ -464,6 +473,7 @@ pub(crate) fn spacing_of(
         let all_wide = gaps.iter().all(|&gap| gap >= wide);
         match otsu(&mut gaps) {
             Some((threshold, low, high)) if high >= 2 * low + 2 && high >= floor => {
+                letters = low;
                 Some(threshold.max(floor))
             }
             _ => all_wide.then_some(wide),
@@ -471,6 +481,7 @@ pub(crate) fn spacing_of(
     };
     let mut spacing = Spacing::new(word_gap, pitch, height);
     spacing.digit_pitch = digits;
+    spacing.letter_gap = letters;
     spacing.undecided = among_digits && page_gap == 0;
     if let Some(threshold) = word_gap.filter(|_| !judged_by_page) {
         let words: Vec<i32> = evidence

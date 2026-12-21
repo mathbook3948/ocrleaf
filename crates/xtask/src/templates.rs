@@ -26,6 +26,7 @@ use crate::harvest;
 use crate::held_out;
 use crate::lda;
 use crate::lda::Moments;
+use crate::reaches;
 use crate::render;
 use crate::render::SIZES;
 use crate::render::VARIANTS_PER_SIZE;
@@ -493,7 +494,32 @@ fn model(
             .iter()
             .flat_map(|&at| [at as u32; STYLES - 1])
             .collect(),
+        reaches: Vec::new(),
     }
+}
+
+fn bearings_of(chars: &[char], instances: &[&Instance]) -> Vec<Vec<[f64; 2]>> {
+    chars
+        .iter()
+        .map(|&c| {
+            instances
+                .iter()
+                .filter_map(|instance| reaches::bearings(&instance.font, c))
+                .collect()
+        })
+        .collect()
+}
+
+fn reaches_of(kept: &[char], chars: &[char], bearings: &[Vec<[f64; 2]>]) -> Vec<[u8; 2]> {
+    let found: Vec<Vec<[f64; 2]>> = kept
+        .iter()
+        .map(|c| {
+            chars
+                .binary_search(c)
+                .map_or_else(|_| Vec::new(), |at| bearings[at].clone())
+        })
+        .collect();
+    reaches::reaches(kept, &found)
 }
 
 fn restyled(committed: &[u8], chars: &[char], totals: &Totals) -> Result<TemplateData, String> {
@@ -517,6 +543,7 @@ fn restyled(committed: &[u8], chars: &[char], totals: &Totals) -> Result<Templat
         centroids: Vec::new(),
         shapes: Vec::new(),
         variants: Vec::new(),
+        reaches: Vec::new(),
     };
     for class in 0..held.classes {
         data.centroids.extend(signed(held.coarse(class)));
@@ -601,6 +628,8 @@ pub fn build(
     );
     let trained_refs: Vec<&Instance> = trained.iter().collect();
     let held_refs: Vec<&Instance> = held_out.iter().collect();
+    let drawn: Vec<&Instance> = trained_refs.iter().chain(&held_refs).copied().collect();
+    let bearings = bearings_of(&chars, &drawn);
     let training = accumulate(&chars, &trained_refs, options)?;
     let holding = accumulate(&chars, &held_refs, options)?;
     eprintln!(
@@ -638,18 +667,14 @@ pub fn build(
         return Ok(None);
     }
     let everything = combine(&training, &holding);
-    if options.styles_only {
+    let mut data = if options.styles_only {
         let committed = fs::read(workspace_root.join(OUTPUT))?;
-        return Ok(Some(restyled(&committed, &chars, &everything)?));
-    }
-    Ok(Some(model(
-        &chars,
-        &everything,
-        ridge,
-        params,
-        threads,
-        started,
-    )))
+        restyled(&committed, &chars, &everything)?
+    } else {
+        model(&chars, &everything, ridge, params, threads, started)
+    };
+    data.reaches = reaches_of(&data.chars, &chars, &bearings);
+    Ok(Some(data))
 }
 
 fn same_file(first: &Path, second: &Path) -> bool {

@@ -2,7 +2,7 @@ use crate::features::FEATURE_DIM;
 use crate::recognizer::SHORTLIST;
 
 /// The bytes that open a template file.
-pub const MAGIC: [u8; 8] = *b"OCRLTPL\x03";
+pub const MAGIC: [u8; 8] = *b"OCRLTPL\x04";
 /// How many classes one entry of the character index spans.
 pub const INDEX_SPAN: usize = 256;
 /// The length of the fixed header.
@@ -11,6 +11,8 @@ pub const HEADER_LEN: usize = 76;
 const PARAMS_AT: usize = 8 + 4 * 8;
 /// The bytes one class takes in the statistics section.
 pub const STATS_LEN: usize = 6;
+/// The bytes of the reach of one class: its left side and its right side.
+pub const REACH_LEN: usize = 2;
 /// The most projected dimensions a template file may hold, which sizes the recognizer work area.
 pub const MAX_DIM_FULL: usize = 160;
 /// The most classes a template file may hold, one per Unicode scalar value.
@@ -150,6 +152,7 @@ pub struct Templates<'a> {
     fine: &'a [u8],
     stats: &'a [u8],
     bases: &'a [u8],
+    reaches: &'a [u8],
 }
 
 fn read_u32(bytes: &[u8], at: usize) -> u32 {
@@ -212,8 +215,9 @@ impl<'a> Templates<'a> {
             product(rows, dim_full - dim_coarse)?,
             product(rows, STATS_LEN)?,
             product(variants, 4)?,
+            product(classes, REACH_LEN)?,
         ];
-        let mut sections: [&[u8]; 7] = [&[]; 7];
+        let mut sections: [&[u8]; 8] = [&[]; 8];
         let mut at = HEADER_LEN;
         for (slot, size) in sections.iter_mut().zip(sizes) {
             let end = at.checked_add(size).ok_or(TemplateError::Layout)?;
@@ -267,6 +271,7 @@ impl<'a> Templates<'a> {
             fine: sections[4],
             stats: sections[5],
             bases,
+            reaches: sections[7],
         })
     }
 
@@ -376,6 +381,15 @@ impl<'a> Templates<'a> {
             width: value(2),
         }
     }
+
+    /// The reach of every class, `REACH_LEN` bytes each: how far the ink of the class may stand
+    /// closer to its left neighbour, and then to its right one, than the ink of a typical letter
+    /// does, in thousandths of an em. It is the typical side bearing less the bearing of the
+    /// class in the template fonts, with one deviation of that bearing across the fonts added,
+    /// and zero for a class whose bearing is never that small.
+    pub fn reaches(&self) -> &'a [u8] {
+        self.reaches
+    }
 }
 
 /// Everything a template file holds, in the form the builder produces it.
@@ -405,6 +419,9 @@ pub struct TemplateData {
     /// The class of every variant, ascending. The variants of one class stand in the order of the
     /// styles.
     pub variants: Vec<u32>,
+    /// The reach of every class on its left and on its right, in thousandths of an em. A class
+    /// past the end of the list has none.
+    pub reaches: Vec<[u8; REACH_LEN]>,
 }
 
 /// The bytes of a template file with its weights replaced by `params`, everything else kept.
@@ -471,6 +488,9 @@ pub fn serialize(data: &TemplateData) -> Vec<u8> {
     }
     for base in &data.variants {
         out.extend_from_slice(&base.to_le_bytes());
+    }
+    for class in 0..classes {
+        out.extend_from_slice(&data.reaches.get(class).copied().unwrap_or_default());
     }
     out
 }

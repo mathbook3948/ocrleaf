@@ -515,6 +515,7 @@ impl<'a> Engine<'a> {
         let linker = Linker {
             bigrams: None,
             kinds: &self.kinds,
+            reaches: self.recognizer.templates().reaches(),
             spacing: Spacing::new(
                 Some(fallback_gap(segmented.height).max(2)),
                 0,
@@ -574,6 +575,7 @@ impl<'a> Engine<'a> {
         Linker {
             bigrams: options.language_model.then_some(&self.bigrams),
             kinds: &self.kinds,
+            reaches: self.recognizer.templates().reaches(),
             spacing,
             space_gain: self.params.space_gain,
             lambda: self.params.lambda,

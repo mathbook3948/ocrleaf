@@ -13,6 +13,7 @@ use crate::recognizer::Ranked;
 use crate::recognizer::Recognition;
 use crate::recognizer::Recognizer;
 use crate::script::Kind;
+use crate::template_file::REACH_LEN;
 use crate::work;
 
 pub(crate) mod spacing;
@@ -236,6 +237,7 @@ pub(crate) const STEPS_PER_EDGE: usize = BEAM * (1 + CANDIDATES);
 pub(crate) struct Linker<'a> {
     pub(crate) bigrams: Option<&'a Bigrams<'a>>,
     pub(crate) kinds: &'a [Kind],
+    pub(crate) reaches: &'a [u8],
     pub(crate) spacing: Spacing,
     pub(crate) space_gain: u32,
     pub(crate) lambda: u32,
@@ -258,17 +260,37 @@ impl Linker<'_> {
         })
     }
 
-    fn gap_penalty(&self, threshold: Option<i32>, gap: i32, spaced: bool) -> i64 {
+    fn room(&self, previous: u32, class: u32) -> i64 {
+        let proportional = |class| {
+            matches!(
+                kind_at(self.kinds, class),
+                Kind::AsciiLetter | Kind::Latin | Kind::Neutral
+            )
+        };
+        if !proportional(previous) || !proportional(class) {
+            return 0;
+        }
+        let reach = |class: u32, side: usize| {
+            self.reaches
+                .get(REACH_LEN * class as usize + side)
+                .map_or(0, |&reach| i64::from(reach))
+        };
+        (reach(previous, 1) + reach(class, 0)) * i64::from(self.spacing.height)
+    }
+
+    fn gap_penalty(&self, threshold: Option<i32>, gap: i32, room: Option<i64>) -> i64 {
         let Some(threshold) = threshold else {
-            return if spaced { i64::MAX / 4 } else { 0 };
+            return if room.is_some() { i64::MAX / 4 } else { 0 };
         };
         let threshold = i64::from(threshold).max(1);
-        let miss = if spaced {
-            threshold - i64::from(gap)
-        } else {
-            i64::from(gap) - threshold
+        let miss = match room {
+            Some(room) => {
+                let within = room.min(i64::from(self.spacing.letter_gap) * 1000);
+                (threshold - i64::from(gap)) * 1000 - within - (room - within) / 2
+            }
+            None => (i64::from(gap) - threshold) * 1000,
         };
-        miss.max(0) * i64::from(self.space_gain) / threshold
+        miss.max(0) * i64::from(self.space_gain) / threshold / 1000
     }
 
     /// Whether a character after `before` is a digit one step of the digit pitch after a digit.
@@ -327,10 +349,11 @@ impl Linker<'_> {
             return (self.lm(previous, class), false);
         }
         let space = bigrams.space();
-        let joined = self.lm(previous, class) + self.gap_penalty(threshold, gap, false);
+        let joined = self.lm(previous, class) + self.gap_penalty(threshold, gap, None);
+        let room = self.room(previous, class);
         let spaced = self.lm(previous, space)
             + self.lm(space, class)
-            + self.gap_penalty(threshold, gap, true);
+            + self.gap_penalty(threshold, gap, Some(room));
         if spaced < joined {
             (spaced, true)
         } else {

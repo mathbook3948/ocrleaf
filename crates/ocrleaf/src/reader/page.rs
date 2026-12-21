@@ -7,6 +7,7 @@ use crate::input::PageSpec;
 use crate::input::Scale;
 use crate::lines;
 use crate::lines::Line;
+use crate::options::DEFAULT_MIN_PERMILLE;
 use crate::orient;
 use crate::pipeline;
 use crate::reader::COMPONENT_BYTES;
@@ -46,6 +47,11 @@ fn line_read(line: &Line, words: &[(decode::Word, u16)]) -> Option<LineRead> {
         y: (frame_box.y0 + frame_box.y1) / 2.0,
         height: frame_box.y1 - frame_box.y0,
         glyphs,
+        kept: words
+            .iter()
+            .filter(|(_, permille)| *permille >= DEFAULT_MIN_PERMILLE)
+            .map(|(word, _)| word.chars)
+            .sum(),
         permille: (total / u64::from(glyphs)) as u32,
     })
 }

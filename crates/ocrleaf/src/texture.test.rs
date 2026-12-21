@@ -6,6 +6,7 @@ fn read_of(height: f32, at: (f32, f32), glyphs: u32, permille: u32) -> LineRead 
         y: at.1,
         height,
         glyphs,
+        kept: glyphs,
         permille,
     }
 }
@@ -54,6 +55,19 @@ fn a_long_line_is_text_however_it_matches() {
     let mut reads = scattered(5, 100.0, 40, 200);
     reads.push(read((300.0, 330.0), 3, 100));
     assert!(texture_lines(&reads).iter().all(|texture| !texture));
+}
+
+#[test]
+fn a_long_line_whose_words_the_page_drops_vouches_for_nothing() {
+    let mut reads = scattered(6, 100.0, 3, 150);
+    reads.push(LineRead {
+        kept: 0,
+        ..read_of(30.0, (220.0, 180.0), 12, 40)
+    });
+    assert_eq!(texture_lines(&reads), vec![true; 7]);
+    reads[6].kept = 12;
+    assert!(!texture_lines(&reads)[6]);
+    assert!(texture_lines(&reads)[..6].iter().any(|texture| !texture));
 }
 
 #[test]

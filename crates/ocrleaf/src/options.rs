@@ -44,7 +44,7 @@ impl Default for Limits {
     }
 }
 
-const DEFAULT_MIN_CONFIDENCE: f32 = 0.2;
+pub(crate) const DEFAULT_MIN_PERMILLE: u16 = 200;
 
 /// Settings for reading one page.
 ///
@@ -71,7 +71,7 @@ impl Default for Options {
         Self {
             limits: Limits::default(),
             language_model: true,
-            min_permille: (DEFAULT_MIN_CONFIDENCE * 1000.0) as u16,
+            min_permille: DEFAULT_MIN_PERMILLE,
         }
     }
 }

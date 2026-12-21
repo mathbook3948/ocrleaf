@@ -28,6 +28,7 @@ ocrleaf is written fresh from published methods and from the behavior of real pa
 - English books come from the `GITenberg` repositories of The Federalist Papers, the Second Treatise of Government, On Liberty, Leviathan, The Principles of Scientific Management, Utilitarianism, the Autobiography of Benjamin Franklin, The Prince, and The Art of War, each a Project Gutenberg text in the public domain in the United States.
 - Traditional variants of the Chinese corpus lines come from the one-to-one preferred mappings of `STCharacters.txt` in OpenCC, under Apache-2.0, pinned in `crates/xtask/src/lm_variants.rs` and never committed.
 - The corpus is never committed, only the file `crates/ocrleaf/data/bigram.bin` that counts it into costs.
+- Duchon, "Lanczos filtering in one and two dimensions", Journal of Applied Meteorology 18 (1979), gives the windowed sinc that enlarges a low-resolution page.
 - Tesseract is cited only for the known practice of enlarging low-resolution input before binarization.
 - GPL and AGPL engines, such as GOCR and Ocrad, are understood only through their documentation and observed behavior, and their code is never read.
 - Engines under permissive licenses are not translated either, so every stage is written from the method description.

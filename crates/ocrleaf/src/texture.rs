@@ -11,19 +11,21 @@ const TEXTURE_PERCENT: u32 = 75;
 const HEIGHT_SPREAD_PERCENT: f32 = 30.0;
 
 /// What reading one line told about whether it is text: where it sits in the page frame, how
-/// tall it is, how many glyphs it read, and how well they matched their templates on average.
+/// tall it is, how many glyphs it read, how many of them are in words above the default
+/// confidence floor, and how well they all matched their templates on average.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LineRead {
     pub(crate) x: f32,
     pub(crate) y: f32,
     pub(crate) height: f32,
     pub(crate) glyphs: u32,
+    pub(crate) kept: u32,
     pub(crate) permille: u32,
 }
 
 impl LineRead {
     fn is_poor(&self) -> bool {
-        self.glyphs == 1 || (self.glyphs < LONG_LINE_GLYPHS && self.permille <= POOR_PERMILLE)
+        self.glyphs == 1 || (self.kept < LONG_LINE_GLYPHS && self.permille <= POOR_PERMILLE)
     }
 }
 
@@ -57,8 +59,10 @@ impl Tally {
 /// a drawing, which no text is in. A line is texture when its few glyphs match their templates
 /// poorly and the lines around it, within seven line heights, are poor matches too, for at least
 /// three quarters of their glyphs, and their heights vary, with a standard deviation of 30 percent
-/// of their mean or more, as the lines of one text never do. A long line, or a line that matches well, is evidence of
-/// text, so a short label that reads poorly beside real text is kept.
+/// of their mean or more, as the lines of one text never do. A line that is long in glyphs of
+/// words above the default confidence floor, or a line that matches well, is evidence of text,
+/// so a short label that reads poorly beside real text is kept, a long line of unreadable words
+/// vouches for nothing, and the floor a caller sets never moves this judgement.
 pub(crate) fn texture_lines(reads: &[LineRead]) -> Vec<bool> {
     let typical = weighted_median(
         reads

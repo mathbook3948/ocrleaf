@@ -55,36 +55,91 @@ struct Down {
     out_row: Vec<u8>,
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Tap {
-    left: u32,
-    right: u32,
-    weight: u32,
+const STEP_DENOMINATOR: i64 = 2 * TARGET_DPI as i64;
+const WEIGHT_BITS: u32 = 12;
+const LOBES: i64 = 3;
+const TAPS: usize = 2 * LOBES as usize;
+const ANGLE_BITS: u32 = 28;
+const ANGLE_ONE: i64 = 1 << ANGLE_BITS;
+const PI: i64 = 843_314_857;
+const _: () = assert!(LOBES * PI <= 3_037_000_499);
+
+fn sine(half_turns: i64) -> i64 {
+    let within = half_turns.rem_euclid(2 * ANGLE_ONE);
+    let (folded, sign) = if within > ANGLE_ONE {
+        (within - ANGLE_ONE, -1)
+    } else {
+        (within, 1)
+    };
+    let quarter = folded.min(ANGLE_ONE - folded);
+    let angle = quarter * PI / ANGLE_ONE;
+    let square = angle * angle / ANGLE_ONE;
+    let mut term = angle;
+    let mut sum = angle;
+    for step in 1..=6 {
+        term = -(term * square / ANGLE_ONE) / (2 * step * (2 * step + 1));
+        sum += term;
+    }
+    sign * sum
 }
 
-const STEP_DENOMINATOR: i64 = 2 * TARGET_DPI as i64;
+fn kernel(distance: i64) -> i64 {
+    let distance = distance.abs();
+    if distance >= LOBES * ANGLE_ONE {
+        return 0;
+    }
+    let angle = distance * PI / ANGLE_ONE;
+    let square = angle * angle / ANGLE_ONE;
+    if square == 0 {
+        return ANGLE_ONE;
+    }
+    let wave = sine(distance) * sine(distance / LOBES) / ANGLE_ONE;
+    LOBES * wave * ANGLE_ONE / square
+}
 
-fn tap(center: usize, dpi: u32, last: usize) -> Tap {
+#[derive(Clone, Copy, Debug)]
+struct Tap {
+    near: i32,
+    weights: [i32; TAPS],
+}
+
+fn tap(center: usize, dpi: u32) -> Tap {
     let t = (2 * center as i64 + 1) * i64::from(dpi) - i64::from(TARGET_DPI);
-    let near = t.div_euclid(STEP_DENOMINATOR);
+    let past = t.rem_euclid(STEP_DENOMINATOR) * ANGLE_ONE / STEP_DENOMINATOR;
+    let raw: [i64; TAPS] =
+        core::array::from_fn(|k| kernel(past + (LOBES - 1 - k as i64) * ANGLE_ONE));
+    let total: i64 = raw.iter().sum();
+    let mut weights: [i32; TAPS] =
+        core::array::from_fn(|k| ((raw[k] << WEIGHT_BITS) / total) as i32);
+    weights[LOBES as usize - 1] += (1 << WEIGHT_BITS) - weights.iter().sum::<i32>();
     Tap {
-        left: near.clamp(0, last as i64) as u32,
-        right: (near + 1).clamp(0, last as i64) as u32,
-        weight: t.rem_euclid(STEP_DENOMINATOR) as u32,
+        near: t.div_euclid(STEP_DENOMINATOR) as i32,
+        weights,
     }
 }
 
-fn blend(a: u8, b: u8, weight: u32) -> u8 {
-    let weight = i64::from(weight);
-    ((i64::from(a) * (STEP_DENOMINATOR - weight) + i64::from(b) * weight + STEP_DENOMINATOR / 2)
-        / STEP_DENOMINATOR) as u8
+impl Tap {
+    fn sources(self, last: usize) -> [usize; TAPS] {
+        core::array::from_fn(|k| {
+            (self.near + 1 - LOBES as i32 + k as i32).clamp(0, last as i32) as usize
+        })
+    }
+
+    fn mix(self, values: [u8; TAPS]) -> u8 {
+        let sum: i32 = self
+            .weights
+            .iter()
+            .zip(values)
+            .map(|(&weight, value)| weight * i32::from(value))
+            .sum();
+        ((sum + (1 << (WEIGHT_BITS - 1))) >> WEIGHT_BITS).clamp(0, 255) as u8
+    }
 }
 
 #[derive(Debug)]
 struct Up {
     columns: Vec<Tap>,
-    previous: Vec<u8>,
-    current: Vec<u8>,
+    rows: [Vec<u8>; TAPS],
     out_row: Vec<u8>,
 }
 
@@ -97,7 +152,7 @@ enum Mode {
 
 /// Takes the rows of a page one at a time and hands out rows at a resolution between 200 and 300
 /// dpi: a page above 300 dpi is averaged down by area, and a page below 200 dpi is enlarged to 300
-/// dpi with bilinear interpolation whose step is the fixed-point ratio of the two resolutions. It
+/// dpi under a Lanczos window over the input pixels around each new one, in fixed point. It
 /// holds a few rows, never the page.
 #[derive(Debug)]
 pub(crate) struct Resampler {
@@ -177,11 +232,8 @@ impl Resampler {
                 out_row: vec![0; width],
             }),
             Plan::Up => Mode::Up(Up {
-                columns: (0..width)
-                    .map(|x| tap(x, spec.dpi, spec.width - 1))
-                    .collect(),
-                previous: vec![0; width],
-                current: vec![0; width],
+                columns: (0..width).map(|x| tap(x, spec.dpi)).collect(),
+                rows: core::array::from_fn(|_| vec![0; width]),
                 out_row: vec![0; width],
             }),
         };
@@ -251,32 +303,25 @@ impl Resampler {
             }
             Mode::Up(up) => {
                 work::add(self.scale.width as u64);
-                for (out, tap) in up.current.iter_mut().zip(&up.columns) {
-                    *out = blend(row[tap.left as usize], row[tap.right as usize], tap.weight);
+                let last_column = self.spec.width - 1;
+                for (out, tap) in up.rows[y % TAPS].iter_mut().zip(&up.columns) {
+                    *out = tap.mix(tap.sources(last_column).map(|x| row[x]));
                 }
                 let last_row = self.spec.height - 1;
                 while self.emitted < self.scale.height {
-                    let Tap {
-                        left: top,
-                        right: bottom,
-                        weight,
-                    } = tap(self.emitted, self.spec.dpi, last_row);
-                    if bottom as usize > y {
+                    let tap = tap(self.emitted, self.spec.dpi);
+                    let sources = tap.sources(last_row);
+                    if sources[TAPS - 1] > y {
                         break;
                     }
                     work::add(self.scale.width as u64);
-                    let upper = if top as usize == y {
-                        &up.current
-                    } else {
-                        &up.previous
-                    };
-                    for ((out, &a), &b) in up.out_row.iter_mut().zip(upper).zip(&up.current) {
-                        *out = blend(a, b, weight);
+                    let rows = sources.map(|source| &up.rows[source % TAPS]);
+                    for (x, out) in up.out_row.iter_mut().enumerate() {
+                        *out = tap.mix(rows.map(|row| row[x]));
                     }
                     self.emitted += 1;
                     sink(&up.out_row);
                 }
-                std::mem::swap(&mut up.previous, &mut up.current);
             }
         }
         Ok(())

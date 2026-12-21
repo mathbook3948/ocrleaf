@@ -78,6 +78,15 @@ fn a_short_line_that_matches_well_in_the_middle_of_a_texture_is_texture() {
 }
 
 #[test]
+fn a_short_line_that_matches_as_much_as_a_long_line_stands_in_a_texture() {
+    let mut reads = scattered(6, 100.0, 3, 150);
+    reads.push(read_of(30.0, (220.0, 180.0), 5, 650));
+    let verdict = texture_lines(&reads);
+    assert!(!verdict[6]);
+    assert_eq!(verdict[..6], [true; 6]);
+}
+
+#[test]
 fn short_lines_that_match_well_together_are_text_beside_a_texture() {
     let mut reads = scattered(6, 100.0, 3, 150);
     reads.extend(scattered(3, 120.0, 3, 800));

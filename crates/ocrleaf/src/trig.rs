@@ -24,6 +24,9 @@ pub(crate) fn sin_cos_q16(milli_degrees: i32) -> (i32, i32) {
     (if negative { -sin } else { sin }, to_q16(cos))
 }
 
+/// The whole of a frame pixel in the shares that `Frame::page_cover` gives.
+pub(crate) const COVER_FULL: i64 = 1 << 20;
+
 /// The turn that takes the image frame to the frame whose horizontal axis follows the text.
 ///
 /// The angle is the direction of a text baseline measured on screen, with y growing downward, so
@@ -58,11 +61,7 @@ impl Frame {
         self.quarter
     }
 
-    /// The page pixel under the center of a frame pixel, which may lie outside the page.
-    pub(crate) fn page_pixel(&self, fx: i64, fy: i64, width: usize, height: usize) -> (i64, i64) {
-        let (sin, cos) = (i64::from(self.sin), i64::from(self.cos));
-        let x = (cos * (2 * fx + 1) - sin * (2 * fy + 1)).div_euclid(1 << 17);
-        let y = (sin * (2 * fx + 1) + cos * (2 * fy + 1)).div_euclid(1 << 17);
+    fn turned(&self, x: i64, y: i64, width: usize, height: usize) -> (i64, i64) {
         let (w, h) = (width as i64, height as i64);
         match self.quarter {
             0 => (x, y),
@@ -70,6 +69,39 @@ impl Frame {
             2 => (w - 1 - x, h - 1 - y),
             _ => (w - 1 - y, x),
         }
+    }
+
+    /// The page pixel under the center of a frame pixel, which may lie outside the page.
+    pub(crate) fn page_pixel(&self, fx: i64, fy: i64, width: usize, height: usize) -> (i64, i64) {
+        let (sin, cos) = (i64::from(self.sin), i64::from(self.cos));
+        let x = (cos * (2 * fx + 1) - sin * (2 * fy + 1)).div_euclid(1 << 17);
+        let y = (sin * (2 * fx + 1) + cos * (2 * fy + 1)).div_euclid(1 << 17);
+        self.turned(x, y, width, height)
+    }
+
+    /// The four page pixels that a frame pixel lies on, each with the share of the frame pixel
+    /// on it in parts of `COVER_FULL`. Any of them may lie outside the page.
+    pub(crate) fn page_cover(
+        &self,
+        fx: i64,
+        fy: i64,
+        width: usize,
+        height: usize,
+    ) -> [((i64, i64), i64); 4] {
+        const ONE: i64 = 1 << 17;
+        const SIDE: i64 = 1 << 10;
+        let (sin, cos) = (i64::from(self.sin), i64::from(self.cos));
+        let cx = cos * (2 * fx + 1) - sin * (2 * fy + 1) - ONE / 2;
+        let cy = sin * (2 * fx + 1) + cos * (2 * fy + 1) - ONE / 2;
+        let (x, y) = (cx.div_euclid(ONE), cy.div_euclid(ONE));
+        let (right, below) = (cx.rem_euclid(ONE) >> 7, cy.rem_euclid(ONE) >> 7);
+        let (left, above) = (SIDE - right, SIDE - below);
+        [
+            (self.turned(x, y, width, height), left * above),
+            (self.turned(x + 1, y, width, height), right * above),
+            (self.turned(x, y + 1, width, height), left * below),
+            (self.turned(x + 1, y + 1, width, height), right * below),
+        ]
     }
 
     pub(crate) fn sin_q16(&self) -> i32 {

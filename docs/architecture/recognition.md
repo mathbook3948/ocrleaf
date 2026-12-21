@@ -9,6 +9,7 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 ## Decisions
 
 - A glyph is cropped to its ink in the deskewed frame by sampling the packed page along the skew angle, never from an axis-aligned crop of a skewed page.
+- Where the tilt moves a row by a pixel or more across a glyph, a frame pixel is ink when the page pixel under its center is ink or when at least half of it lies on ink, since the nearest pixel alone leaves steps along every stroke that push a small glyph away from its class, while taking ink away where less than half is covered erases dots and thin strokes.
 - The crop is fitted into a fixed square keeping its aspect ratio, so size is not a feature, and size and position are judged separately against the line.
 - The feature is Liu's 8-direction gradient feature, projected by linear discriminant analysis, and a class is the mean of its projected samples.
 - Matching is nearest class centroid, with a coarse pass on the leading dimensions to prune before the full ranking.

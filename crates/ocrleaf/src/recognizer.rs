@@ -12,6 +12,7 @@ use crate::template_file::Params;
 use crate::template_file::STYLE_SLOTS;
 use crate::template_file::TemplateError;
 use crate::template_file::Templates;
+use crate::trig::COVER_FULL;
 use crate::trig::Frame;
 use crate::work;
 
@@ -145,6 +146,7 @@ struct Grid {
 const OWN: u8 = 1;
 const FOREIGN: u8 = 2;
 const NEIGHBOUR_PERCENT: usize = 20;
+const COVER_READS: usize = 4;
 const NEIGHBOURS: [(i64, i64); 8] = [
     (-1, -1),
     (0, -1),
@@ -235,6 +237,24 @@ fn keep_within(ranked: &mut Ranked, best: Candidate, slot: usize) {
         }
     };
     ranked.items[slot..=at].rotate_right(1);
+}
+
+fn on_ink(bits: &BitPage, (x, y): (i64, i64)) -> bool {
+    x >= 0
+        && y >= 0
+        && (x as usize) < bits.width
+        && (y as usize) < bits.height
+        && bits.get(x as usize, y as usize)
+}
+
+fn mostly_on_ink(bits: &BitPage, frame: Frame, fx: i64, fy: i64) -> bool {
+    let covered: i64 = frame
+        .page_cover(fx, fy, bits.width, bits.height)
+        .iter()
+        .filter(|&&(pixel, _)| on_ink(bits, pixel))
+        .map(|&(_, share)| share)
+        .sum();
+    covered * 2 >= COVER_FULL
 }
 
 impl Cutter {
@@ -353,6 +373,7 @@ impl Cutter {
         if width == 0 || height == 0 {
             return None;
         }
+        let stepped = i64::from(frame.sin_q16().abs()) * width.max(height) as i64 >= 1 << 16;
         let step = width.max(height).div_ceil(RASTER_SIDE);
         let (raster_width, raster_height) = (width.div_ceil(step), height.div_ceil(step));
         let (mut x0, mut y0, mut x1, mut y1) = (raster_width, raster_height, 0, 0);
@@ -363,13 +384,10 @@ impl Cutter {
                     for dx in 0..step {
                         let fx = region.x0 as i64 + (rx * step + dx) as i64;
                         let fy = region.y0 as i64 + (ry * step + dy) as i64;
-                        let (x, y) = frame.page_pixel(fx, fy, bits.width, bits.height);
-                        if x >= 0
-                            && y >= 0
-                            && (x as usize) < bits.width
-                            && (y as usize) < bits.height
-                            && bits.get(x as usize, y as usize)
-                        {
+                        let pixel = frame.page_pixel(fx, fy, bits.width, bits.height);
+                        let inked =
+                            on_ink(bits, pixel) || (stepped && mostly_on_ink(bits, frame, fx, fy));
+                        if inked {
                             ink = 1;
                             break 'block;
                         }
@@ -383,7 +401,8 @@ impl Cutter {
                     y1 = y1.max(ry + 1);
                 }
             }
-            work::add((raster_width * step * step) as u64);
+            let reads = if stepped { 1 + COVER_READS } else { 1 };
+            work::add((raster_width * step * step * reads) as u64);
         }
         if x1 == 0 {
             return None;

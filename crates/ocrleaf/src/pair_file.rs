@@ -2,6 +2,7 @@ use crate::bigram_file::chars_hash;
 use crate::features::FEATURE_DIM;
 use crate::template_file::TemplateError;
 use crate::template_file::Templates;
+use crate::work;
 
 /// The bytes that open a pair file.
 pub const MAGIC: [u8; 8] = *b"OCRLPAR\x01";
@@ -116,6 +117,7 @@ impl<'a> Pairs<'a> {
         let mut low = 0;
         let mut high = self.len();
         while low < high {
+            work::add(1);
             let middle = (low + high) / 2;
             if self.classes_at(middle) < wanted {
                 low = middle + 1;
@@ -127,6 +129,7 @@ impl<'a> Pairs<'a> {
             return None;
         }
         let entry = self.entry(low);
+        work::add(self.dim as u64);
         let threshold = i64::from(read_u32(entry, 8) as i32);
         let scale = i64::from(read_u32(entry, 12));
         let score: i64 = entry[ENTRY_HEAD..]

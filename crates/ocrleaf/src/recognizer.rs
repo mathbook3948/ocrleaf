@@ -672,19 +672,21 @@ impl<'a> Recognizer<'a> {
                     shortlist[at].class,
                     &projected[..templates.dim_full],
                 );
-                work::add(templates.dim_full as u64);
                 let Some(verdict) = verdict else {
                     continue;
                 };
-                if at == 1 || verdict.winner == shortlist[at].class {
+                let beyond = nearest.saturating_add(verdict.gap);
+                if verdict.winner == shortlist[at].class {
                     shortlist[0] = Candidate {
                         class: verdict.winner,
                         distance: nearest,
                     };
                     shortlist[at] = Candidate {
                         class: verdict.loser,
-                        distance: nearest.saturating_add(verdict.gap),
+                        distance: beyond,
                     };
+                } else {
+                    shortlist[at].distance = shortlist[at].distance.max(beyond);
                 }
             }
             shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));

@@ -2,11 +2,11 @@ use crate::features::FEATURE_DIM;
 use crate::recognizer::SHORTLIST;
 
 /// The bytes that open a template file.
-pub const MAGIC: [u8; 8] = *b"OCRLTPL\x02";
+pub const MAGIC: [u8; 8] = *b"OCRLTPL\x03";
 /// How many classes one entry of the character index spans.
 pub const INDEX_SPAN: usize = 256;
 /// The length of the fixed header.
-pub const HEADER_LEN: usize = 72;
+pub const HEADER_LEN: usize = 76;
 #[cfg(any(feature = "build", test))]
 const PARAMS_AT: usize = 8 + 4 * 8;
 /// The bytes one class takes in the statistics section.
@@ -15,6 +15,8 @@ pub const STATS_LEN: usize = 6;
 pub const MAX_DIM_FULL: usize = 160;
 /// The most classes a template file may hold, one per Unicode scalar value.
 pub const MAX_CLASSES: usize = 0x11_0000;
+/// The most centroids one class holds: the merged one and one for each font style kept apart.
+pub const STYLE_SLOTS: usize = 4;
 /// The smallest right shift of a projected sum.
 pub const MIN_SHIFT: u32 = 1;
 /// The largest right shift of a projected sum, with which no step of the projection overflows.
@@ -126,6 +128,9 @@ impl Params {
 pub struct Templates<'a> {
     /// The number of classes.
     pub classes: usize,
+    /// The number of centroids: one for every class over all of its drawings, and after them one
+    /// more for each font style of every class that is kept apart by style.
+    pub rows: usize,
     /// The length of the full projection.
     pub dim_full: usize,
     /// The length of the coarse projection, which is the start of the full one.
@@ -144,6 +149,7 @@ pub struct Templates<'a> {
     coarse: &'a [u8],
     fine: &'a [u8],
     stats: &'a [u8],
+    bases: &'a [u8],
 }
 
 fn read_u32(bytes: &[u8], at: usize) -> u32 {
@@ -184,6 +190,11 @@ impl<'a> Templates<'a> {
             em_step_percent: field(14),
             candidates: field(15),
         };
+        let variants = field(16) as usize;
+        if variants > (STYLE_SLOTS - 1) * classes {
+            return Err(TemplateError::Dimensions);
+        }
+        let rows = classes + variants;
         if multiplier < 1
             || !(MIN_SHIFT..=MAX_SHIFT).contains(&shift)
             || !(1..=MAX_UNIT_X256).contains(&unit_x256)
@@ -197,11 +208,12 @@ impl<'a> Templates<'a> {
             chars_len,
             index_len,
             product(dim_full, FEATURE_DIM)?,
-            product(classes, dim_coarse)?,
-            product(classes, dim_full - dim_coarse)?,
-            product(classes, STATS_LEN)?,
+            product(rows, dim_coarse)?,
+            product(rows, dim_full - dim_coarse)?,
+            product(rows, STATS_LEN)?,
+            product(variants, 4)?,
         ];
-        let mut sections: [&[u8]; 6] = [&[]; 6];
+        let mut sections: [&[u8]; 7] = [&[]; 7];
         let mut at = HEADER_LEN;
         for (slot, size) in sections.iter_mut().zip(sizes) {
             let end = at.checked_add(size).ok_or(TemplateError::Layout)?;
@@ -228,8 +240,20 @@ impl<'a> Templates<'a> {
         if count != classes || read_u32(index, index_len - 4) as usize != offset {
             return Err(TemplateError::Layout);
         }
+        let bases = sections[6];
+        let mut last = None;
+        let mut run = 0;
+        for variant in 0..variants {
+            let base = read_u32(bases, 4 * variant) as usize;
+            run = if last == Some(base) { run + 1 } else { 1 };
+            if base >= classes || last > Some(base) || run >= STYLE_SLOTS {
+                return Err(TemplateError::Range);
+            }
+            last = Some(base);
+        }
         Ok(Self {
             classes,
+            rows,
             dim_full,
             dim_coarse,
             multiplier: i64::from(multiplier),
@@ -242,7 +266,39 @@ impl<'a> Templates<'a> {
             coarse: sections[3],
             fine: sections[4],
             stats: sections[5],
+            bases,
         })
+    }
+
+    /// The class a centroid stands for.
+    pub fn class_of_row(&self, row: usize) -> usize {
+        if row < self.classes {
+            row
+        } else {
+            read_u32(self.bases, 4 * (row - self.classes)) as usize
+        }
+    }
+
+    /// The first centroid of a class after its merged one, by search over the sorted list of them.
+    pub fn variant_of(&self, class: usize) -> Option<usize> {
+        let (mut low, mut high) = (0, self.rows - self.classes);
+        while low < high {
+            let middle = (low + high) / 2;
+            if (read_u32(self.bases, 4 * middle) as usize) < class {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        (low < self.rows - self.classes && read_u32(self.bases, 4 * low) as usize == class)
+            .then_some(self.classes + low)
+    }
+
+    /// The centroids of a class after its merged one, which stand one after another in the order
+    /// of the styles.
+    pub fn variants_of(&self, class: usize) -> impl Iterator<Item = usize> + '_ {
+        let first = self.variant_of(class).unwrap_or(self.rows);
+        (first..self.rows).take_while(move |&row| self.class_of_row(row) == class)
     }
 
     /// One row of the projection matrix, as two's complement bytes.
@@ -342,10 +398,13 @@ pub struct TemplateData {
     pub params: Params,
     /// Row-major projection, `dim_full` rows of `FEATURE_DIM` values.
     pub projection: Vec<i8>,
-    /// Row-major centroids, one row of `dim_full` values per class.
+    /// Row-major centroids, one row of `dim_full` values per class and then one per variant.
     pub centroids: Vec<i8>,
-    /// The size and position of every class.
+    /// The size and position of every class and then of every variant.
     pub shapes: Vec<ClassShape>,
+    /// The class of every variant, ascending. The variants of one class stand in the order of the
+    /// styles.
+    pub variants: Vec<u32>,
 }
 
 /// The bytes of a template file with its weights replaced by `params`, everything else kept.
@@ -389,24 +448,29 @@ pub fn serialize(data: &TemplateData) -> Vec<u8> {
     ]
     .into_iter()
     .chain(data.params.fields())
+    .chain([data.variants.len() as u32])
     {
         out.extend_from_slice(&value.to_le_bytes());
     }
     out.extend_from_slice(text.as_bytes());
     out.extend_from_slice(&index);
     out.extend(data.projection.iter().map(|&v| v as u8));
-    for class in 0..classes {
-        let row = &data.centroids[class * data.dim_full..(class + 1) * data.dim_full];
+    let rows = classes + data.variants.len();
+    for at in 0..rows {
+        let row = &data.centroids[at * data.dim_full..(at + 1) * data.dim_full];
         out.extend(row[..data.dim_coarse].iter().map(|&v| v as u8));
     }
-    for class in 0..classes {
-        let row = &data.centroids[class * data.dim_full..(class + 1) * data.dim_full];
+    for at in 0..rows {
+        let row = &data.centroids[at * data.dim_full..(at + 1) * data.dim_full];
         out.extend(row[data.dim_coarse..].iter().map(|&v| v as u8));
     }
     for shape in &data.shapes {
         for value in [shape.height, shape.offset, shape.width] {
             out.extend_from_slice(&value.to_le_bytes());
         }
+    }
+    for base in &data.variants {
+        out.extend_from_slice(&base.to_le_bytes());
     }
     out
 }

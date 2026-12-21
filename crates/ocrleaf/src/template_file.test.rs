@@ -13,14 +13,15 @@ fn sample() -> TemplateData {
         unit_x256: 700,
         params: Params::default(),
         projection: (0..6 * FEATURE_DIM).map(|i| (i % 200) as i8).collect(),
-        centroids: (0..4 * 6).map(|i| (i as i8) - 10).collect(),
-        shapes: (0..4)
+        centroids: (0..7 * 6).map(|i| (i as i8) - 10).collect(),
+        shapes: (0..7)
             .map(|i| ClassShape {
                 height: 100 * i,
                 offset: -5 * i,
                 width: 7 + i,
             })
             .collect(),
+        variants: vec![1, 1, 2],
     }
 }
 
@@ -48,6 +49,50 @@ fn a_written_file_parses_back() {
 }
 
 #[test]
+fn the_style_centroids_of_a_class_follow_the_classes_in_the_order_of_the_styles() {
+    let data = sample();
+    let bytes = serialize(&data);
+    let parsed = Templates::parse(&bytes).unwrap();
+    assert_eq!((parsed.classes, parsed.rows), (4, 7));
+    let rows = |class: usize| parsed.variants_of(class).collect::<Vec<usize>>();
+    assert_eq!(rows(0), [] as [usize; 0]);
+    assert_eq!(rows(1), [4, 5]);
+    assert_eq!(rows(2), [6]);
+    assert_eq!(rows(3), [] as [usize; 0]);
+    let classes: Vec<usize> = (0..7).map(|row| parsed.class_of_row(row)).collect();
+    assert_eq!(classes, [0, 1, 2, 3, 1, 1, 2]);
+    for row in 4..7 {
+        assert_eq!(parsed.shape(row), data.shapes[row]);
+        let stored = &data.centroids[row * 6..(row + 1) * 6];
+        let coarse: Vec<i8> = parsed.coarse(row).iter().map(|&b| b as i8).collect();
+        let fine: Vec<i8> = parsed.fine(row).iter().map(|&b| b as i8).collect();
+        assert_eq!(coarse, stored[..2]);
+        assert_eq!(fine, stored[2..]);
+    }
+}
+
+#[test]
+fn style_centroids_out_of_order_past_the_classes_or_too_many_for_a_class_are_refused() {
+    let with = |variants: Vec<u32>| {
+        let rows = 4 + variants.len();
+        serialize(&TemplateData {
+            centroids: vec![0; rows * 6],
+            shapes: vec![ClassShape::default(); rows],
+            variants,
+            ..sample()
+        })
+    };
+    assert!(Templates::parse(&with(Vec::new())).is_ok());
+    assert!(Templates::parse(&with(vec![0, 0, 0, 3])).is_ok());
+    for refused in [vec![2, 1], vec![4], vec![0, 0, 0, 0]] {
+        assert_eq!(
+            Templates::parse(&with(refused)).unwrap_err(),
+            TemplateError::Range
+        );
+    }
+}
+
+#[test]
 fn writing_twice_gives_the_same_bytes() {
     assert_eq!(serialize(&sample()), serialize(&sample()));
 }
@@ -61,6 +106,7 @@ fn character_lookup_crosses_index_blocks() {
         shapes: vec![ClassShape::default(); 600],
         centroids: vec![0; 600 * 6],
         chars: chars.clone(),
+        variants: Vec::new(),
         ..sample()
     };
     let bytes = serialize(&data);

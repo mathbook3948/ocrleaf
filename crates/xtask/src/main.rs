@@ -43,12 +43,13 @@ fn main() -> ExitCode {
         "pages" => pages::write(&workspace_root),
         "pairs" => pairs::write(&workspace_root),
         "readme" => readme::check(&workspace_root),
+        "styles" => templates::write_styles(&workspace_root),
         "tasks" => tasks::check(&workspace_root),
         "templates" => templates::write(&workspace_root),
         "tune" => tune::write(&workspace_root),
         _ => {
             eprintln!(
-                "usage: xtask <commit-msg|commits|forbidden-chars|docs|docs-write|hooks|lm|pages|pairs|readme|tasks|templates|tune>"
+                "usage: xtask <commit-msg|commits|forbidden-chars|docs|docs-write|hooks|lm|pages|pairs|readme|styles|tasks|templates|tune>"
             );
             return ExitCode::from(2);
         }

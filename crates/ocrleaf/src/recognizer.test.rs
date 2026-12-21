@@ -649,6 +649,7 @@ fn a_glyph_set_taller_than_its_templates_stays_a_candidate_of_the_decoder() {
     let mut recognition = Recognition {
         shortlist: [Candidate::default(); SHORTLIST],
         len: 0,
+        style: Style::Merged,
         ink: InkBox {
             x0: 1659,
             y0: 634,
@@ -681,6 +682,7 @@ fn recognition_of(recognizer: &Recognizer, text: &str) -> Recognition {
     let mut recognition = Recognition {
         shortlist: [Candidate::default(); SHORTLIST],
         len: 0,
+        style: Style::Merged,
         ink: InkBox {
             x0: 1659,
             y0: 634,

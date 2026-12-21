@@ -10,6 +10,7 @@ use crate::held_out::degrade;
 use crate::lda::Moments;
 use crate::render;
 use crate::templates::fnv1a;
+use crate::templates::slot_of;
 
 pub const POINT_SIZES: [f32; 4] = [7.0, 8.0, 9.5, 11.0];
 pub const PROFILES: [&str; 4] = ["clean", "scan", "scan150", "rot2"];
@@ -61,6 +62,7 @@ fn shuffled_text(letters: &[char], seed: u64, repeats: usize) -> String {
 pub fn from_font(
     name: &str,
     font: &FontVec,
+    serif: bool,
     chars: &[char],
     design: &Design,
     moments: &mut Moments,
@@ -102,7 +104,7 @@ pub fn from_font(
                 for (slot, &value) in vector.iter_mut().zip(feature.iter()) {
                     *slot = f64::from(value) / FEATURE_NORM as f64;
                 }
-                moments.add(class, &vector);
+                moments.add(slot_of(glyph.ch, class, serif), &vector);
                 samples += 1;
             }
         }

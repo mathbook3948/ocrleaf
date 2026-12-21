@@ -86,6 +86,16 @@ fn a_syllable_rare_in_the_corpus_is_not_read_as_one_it_never_showed() {
 }
 
 #[test]
+fn kana_set_in_a_mincho_font_is_read_under_the_centroids_of_its_style() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["ja-plan"], &["clean"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(text.contains("町内会では、毎年春と秋に"), "{text}");
+    assert!(text.contains("お越しください"), "{text}");
+    assert!(text.contains("ールでお知らせします"), "{text}");
+}
+
+#[test]
 fn blurred_letters_are_not_read_as_one_wider_glyph() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["en-memo"], &["scan100"])[0];

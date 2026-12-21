@@ -45,6 +45,19 @@ struct Instance {
     name: String,
     font: FontVec,
     holdout: bool,
+    serif: bool,
+}
+
+/// How many moments a class has: one for each style of font. The first style is the one most
+/// template fonts are in, which the centroid over all fonts already stands near, so only a later
+/// style gets a centroid of its own.
+pub const STYLES: usize = 2;
+
+/// Where the samples of a class from a font of a style are summed. Only a Hangul syllable and a
+/// kana are kept apart by style, and the fonts of every other character are summed together.
+pub fn slot_of(c: char, class: usize, serif: bool) -> usize {
+    let styled = matches!(c, '\u{AC00}'..='\u{D7A3}' | '\u{3041}'..='\u{30FF}');
+    STYLES * class + usize::from(serif && styled)
 }
 
 struct Totals {
@@ -71,6 +84,7 @@ pub struct Options {
     pub ridge: f64,
     pub report_only: bool,
     pub experiment: bool,
+    pub styles_only: bool,
 }
 
 impl Options {
@@ -84,6 +98,7 @@ impl Options {
             ridge: DEFAULT_RIDGE,
             report_only: false,
             experiment: false,
+            styles_only: false,
         }
     }
 
@@ -197,6 +212,7 @@ fn instances(workspace_root: &Path, only: &[String]) -> Result<Vec<Instance>, Bo
                 name: font.entry.name.clone(),
                 font: render::instance(&bytes, None)?,
                 holdout: font.holdout,
+                serif: font.serif,
             });
         }
         for &weight in &font.weights {
@@ -204,6 +220,7 @@ fn instances(workspace_root: &Path, only: &[String]) -> Result<Vec<Instance>, Bo
                 name: format!("{}-{weight}", font.entry.name),
                 font: render::instance(&bytes, Some(weight))?,
                 holdout: font.holdout,
+                serif: font.serif,
             });
         }
     }
@@ -211,9 +228,9 @@ fn instances(workspace_root: &Path, only: &[String]) -> Result<Vec<Instance>, Bo
 }
 
 fn accumulate_chunk(chars: &[char], instances: &[&Instance], sizes: &[f32]) -> ChunkResult {
-    let mut moments = Moments::new(FEATURE_DIM, chars.len());
-    let mut shapes = vec![[0f64; 3]; chars.len()];
-    let mut renders = vec![0f64; chars.len()];
+    let mut moments = Moments::new(FEATURE_DIM, STYLES * chars.len());
+    let mut shapes = vec![[0f64; 3]; STYLES * chars.len()];
+    let mut renders = vec![0f64; STYLES * chars.len()];
     let mut scratch = Scratch::new();
     let mut feature = [0i16; FEATURE_DIM];
     let mut vector = vec![0f64; FEATURE_DIM];
@@ -223,6 +240,7 @@ fn accumulate_chunk(chars: &[char], instances: &[&Instance], sizes: &[f32]) -> C
             if !render::has_glyph(&instance.font, c) {
                 continue;
             }
+            let slot = slot_of(c, class, instance.serif);
             for (size_index, &em) in sizes.iter().enumerate() {
                 let base = fnv1a(&[
                     instance.name.as_bytes(),
@@ -250,13 +268,13 @@ fn accumulate_chunk(chars: &[char], instances: &[&Instance], sizes: &[f32]) -> C
                     for (slot, &value) in vector.iter_mut().zip(feature.iter()) {
                         *slot = f64::from(value) / FEATURE_NORM as f64;
                     }
-                    moments.add(class, &vector);
+                    moments.add(slot, &vector);
                     samples += 1;
                     if variant_index == 0 {
-                        shapes[class][0] += f64::from(rendered.shape.height);
-                        shapes[class][1] += f64::from(rendered.shape.offset);
-                        shapes[class][2] += f64::from(rendered.shape.width);
-                        renders[class] += 1.0;
+                        shapes[slot][0] += f64::from(rendered.shape.height);
+                        shapes[slot][1] += f64::from(rendered.shape.offset);
+                        shapes[slot][2] += f64::from(rendered.shape.width);
+                        renders[slot] += 1.0;
                     }
                 }
             }
@@ -277,12 +295,13 @@ fn harvest_pages(
 ) -> Result<(Moments, usize), String> {
     let classes = chars.partition_point(|&c| c <= harvest::LAST_CHAR);
     let units = run_units(HARVEST_UNITS, options.threads, &|unit| {
-        let mut moments = Moments::new(FEATURE_DIM, classes);
+        let mut moments = Moments::new(FEATURE_DIM, STYLES * classes);
         let mut samples = 0;
         for instance in instances.iter().skip(unit).step_by(HARVEST_UNITS) {
             samples += harvest::from_font(
                 &instance.name,
                 &instance.font,
+                instance.serif,
                 chars,
                 &options.design,
                 &mut moments,
@@ -290,7 +309,7 @@ fn harvest_pages(
         }
         Ok::<_, String>((moments, samples))
     })?;
-    let mut total = Moments::new(FEATURE_DIM, classes);
+    let mut total = Moments::new(FEATURE_DIM, STYLES * classes);
     let mut samples = 0;
     for unit in units {
         let (moments, count) = unit?;
@@ -322,16 +341,16 @@ fn accumulate(
         accumulate_chunk(&chars[from..to], instances, &options.render_sizes)
     })?;
     let mut totals = Totals {
-        moments: Moments::new(FEATURE_DIM, chars.len()),
-        shapes: vec![[0f64; 3]; chars.len()],
-        renders: vec![0f64; chars.len()],
+        moments: Moments::new(FEATURE_DIM, STYLES * chars.len()),
+        shapes: vec![[0f64; 3]; STYLES * chars.len()],
+        renders: vec![0f64; STYLES * chars.len()],
         samples: 0,
     };
     for (result, &(from, _)) in results.into_iter().zip(&ranges) {
-        totals.moments.merge_at(&result.moments, from);
+        totals.moments.merge_at(&result.moments, STYLES * from);
         for (offset, shape) in result.shapes.iter().enumerate() {
-            totals.shapes[from + offset] = *shape;
-            totals.renders[from + offset] = result.renders[offset];
+            totals.shapes[STYLES * from + offset] = *shape;
+            totals.renders[STYLES * from + offset] = result.renders[offset];
         }
         totals.samples += result.samples;
     }
@@ -373,23 +392,57 @@ fn model(
     started: Instant,
 ) -> TemplateData {
     let all = &totals.moments;
+    let drawn = |slot: usize| all.count[slot] > 0.0;
     let kept: Vec<usize> = (0..chars.len())
-        .filter(|&class| all.count[class] > 0.0)
+        .filter(|&class| (0..STYLES).any(|style| drawn(STYLES * class + style)))
+        .collect();
+    let twice: Vec<usize> = (0..kept.len())
+        .filter(|&at| (0..STYLES).all(|style| drawn(STYLES * kept[at] + style)))
+        .collect();
+    let styled: Vec<usize> = twice
+        .iter()
+        .flat_map(|&at| {
+            let class = kept[at];
+            (1..STYLES).map(move |style| STYLES * class + style)
+        })
         .collect();
     let mut moments = Moments::new(FEATURE_DIM, kept.len());
     moments.second.copy_from_slice(&all.second);
-    for (new, &old) in kept.iter().enumerate() {
-        moments.count[new] = all.count[old];
-        moments.sums[new * FEATURE_DIM..(new + 1) * FEATURE_DIM]
-            .copy_from_slice(&all.sums[old * FEATURE_DIM..(old + 1) * FEATURE_DIM]);
+    for (new, &class) in kept.iter().enumerate() {
+        for style in 0..STYLES {
+            let old = STYLES * class + style;
+            moments.count[new] += all.count[old];
+            let sums = &all.sums[old * FEATURE_DIM..(old + 1) * FEATURE_DIM];
+            for (sum, value) in moments.sums[new * FEATURE_DIM..].iter_mut().zip(sums) {
+                *sum += value;
+            }
+        }
     }
     eprintln!(
-        "templates: {} samples, {} of {} characters have a template font",
+        "templates: {} samples, {} of {} characters have a template font, {} in two styles",
         totals.samples,
         kept.len(),
-        chars.len()
+        chars.len(),
+        twice.len()
     );
-    let projection = lda::fit(&moments, FULL_DIM, ridge, threads);
+    let mut projection = lda::fit(&moments, FULL_DIM, ridge, threads);
+    for &slot in &styled {
+        let count = all.count[slot];
+        let sums = &all.sums[slot * FEATURE_DIM..(slot + 1) * FEATURE_DIM];
+        let placed: Vec<f64> = projection
+            .matrix
+            .as_chunks::<FEATURE_DIM>()
+            .0
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .zip(sums)
+                    .map(|(a, b)| a * b / count)
+                    .sum::<f64>()
+            })
+            .collect();
+        projection.centroids.extend(placed);
+    }
     eprintln!(
         "templates: fitted in {:.1}s",
         started.elapsed().as_secs_f64()
@@ -404,17 +457,26 @@ fn model(
     let multiplier = (centroid_scale / matrix_scale / FEATURE_NORM as f64
         * (1u64 << MULTIPLIER_SHIFT) as f64)
         .round();
+    let shape_of = |slots: &[usize]| {
+        let renders = slots
+            .iter()
+            .map(|&slot| totals.renders[slot])
+            .sum::<f64>()
+            .max(1.0);
+        let milli = |axis: usize| {
+            let total: f64 = slots.iter().map(|&slot| totals.shapes[slot][axis]).sum();
+            (total / renders * 1000.0).round() as i16
+        };
+        ClassShape {
+            height: milli(0),
+            offset: milli(1),
+            width: milli(2),
+        }
+    };
     let shapes = kept
         .iter()
-        .map(|&class| {
-            let renders = totals.renders[class].max(1.0);
-            let milli = |value: f64| (value / renders * 1000.0).round() as i16;
-            ClassShape {
-                height: milli(totals.shapes[class][0]),
-                offset: milli(totals.shapes[class][1]),
-                width: milli(totals.shapes[class][2]),
-            }
-        })
+        .map(|&class| shape_of(&[STYLES * class, STYLES * class + 1]))
+        .chain(styled.iter().map(|&slot| shape_of(&[slot])))
         .collect();
     TemplateData {
         chars: kept.iter().map(|&class| chars[class]).collect(),
@@ -427,7 +489,73 @@ fn model(
         projection: quantize(&projection.matrix, matrix_scale),
         centroids: quantize(&projection.centroids, centroid_scale),
         shapes,
+        variants: twice
+            .iter()
+            .flat_map(|&at| [at as u32; STYLES - 1])
+            .collect(),
     }
+}
+
+fn restyled(committed: &[u8], chars: &[char], totals: &Totals) -> Result<TemplateData, String> {
+    let held = Templates::parse(committed).map_err(|error| format!("{error:?}"))?;
+    if !held.chars().chars().eq(chars.iter().copied()) {
+        return Err("the committed templates hold another character set".into());
+    }
+    let all = &totals.moments;
+    let signed = |bytes: &[u8]| bytes.iter().map(|&byte| byte as i8).collect::<Vec<i8>>();
+    let mut data = TemplateData {
+        chars: chars.to_vec(),
+        dim_full: held.dim_full,
+        dim_coarse: held.dim_coarse,
+        multiplier: held.multiplier as i32,
+        shift: held.shift,
+        unit_x256: held.unit_x256,
+        params: held.params,
+        projection: (0..held.dim_full)
+            .flat_map(|row| signed(held.projection_row(row)))
+            .collect(),
+        centroids: Vec::new(),
+        shapes: Vec::new(),
+        variants: Vec::new(),
+    };
+    for class in 0..held.classes {
+        data.centroids.extend(signed(held.coarse(class)));
+        data.centroids.extend(signed(held.fine(class)));
+        data.shapes.push(held.shape(class));
+    }
+    let scale = held.multiplier as f64 / (1u64 << held.shift) as f64 * FEATURE_NORM as f64;
+    for class in 0..chars.len() {
+        if !(0..STYLES).all(|style| all.count[STYLES * class + style] > 0.0) {
+            continue;
+        }
+        for slot in STYLES * class + 1..STYLES * (class + 1) {
+            let count = all.count[slot];
+            let sums = &all.sums[slot * FEATURE_DIM..(slot + 1) * FEATURE_DIM];
+            for row in 0..held.dim_full {
+                let placed: f64 = held
+                    .projection_row(row)
+                    .iter()
+                    .zip(sums)
+                    .map(|(&weight, &sum)| f64::from(weight as i8) * sum / count)
+                    .sum();
+                data.centroids
+                    .push((placed * scale).round().clamp(-127.0, 127.0) as i8);
+            }
+            let renders = totals.renders[slot].max(1.0);
+            let milli = |value: f64| (value / renders * 1000.0).round() as i16;
+            data.shapes.push(ClassShape {
+                height: milli(totals.shapes[slot][0]),
+                offset: milli(totals.shapes[slot][1]),
+                width: milli(totals.shapes[slot][2]),
+            });
+            data.variants.push(class as u32);
+        }
+    }
+    eprintln!(
+        "templates: {} style centroids placed in the committed projection",
+        data.variants.len()
+    );
+    Ok(data)
 }
 
 pub fn build(
@@ -485,7 +613,7 @@ pub fn build(
         .and_then(|committed| Templates::parse(&committed).ok().map(|found| found.params))
         .unwrap_or_default();
     eprintln!("templates: keeping the weights {params:?}");
-    if !held_out.is_empty() {
+    if !held_out.is_empty() && !options.styles_only {
         let trained_only = model(&chars, &training, ridge, params, threads, started);
         let bytes = serialize(&trained_only);
         let mut probe = Probe::new(&bytes).map_err(|error| format!("{error:?}"))?;
@@ -510,6 +638,10 @@ pub fn build(
         return Ok(None);
     }
     let everything = combine(&training, &holding);
+    if options.styles_only {
+        let committed = fs::read(workspace_root.join(OUTPUT))?;
+        return Ok(Some(restyled(&committed, &chars, &everything)?));
+    }
     Ok(Some(model(
         &chars,
         &everything,
@@ -527,9 +659,18 @@ fn same_file(first: &Path, second: &Path) -> bool {
     }
 }
 
+pub fn write_styles(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
+    write_with(workspace_root, true)
+}
+
 pub fn write(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
+    write_with(workspace_root, false)
+}
+
+fn write_with(workspace_root: &Path, styles_only: bool) -> Result<Vec<String>, Box<dyn Error>> {
     let started = Instant::now();
-    let options = Options::from_vars(&|name| std::env::var(name).ok())?;
+    let mut options = Options::from_vars(&|name| std::env::var(name).ok())?;
+    options.styles_only = styles_only;
     let committed = workspace_root.join(OUTPUT);
     let target = std::env::var("OCRLEAF_OUT")
         .map(|path| Path::new(&path).to_path_buf())

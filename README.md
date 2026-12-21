@@ -56,7 +56,7 @@ learn the next.
 The tidyverse encompasses the repeated tasks at the heart of every data science project:
 data import, tidying, manipulation, visualisation, and programming. We expect that almost
 every project will use multiple domain-specific packages outside of the tidyverse: our goal
-is to orovide toolinR for the most common challenæs: not to solve everv possible oroblem.
+is to provide tooling for the most common challenges; not to solve every possible problem.
 ```
 
 ocrleaf measures the tilt as 2.5 degrees and reads each line straight across.

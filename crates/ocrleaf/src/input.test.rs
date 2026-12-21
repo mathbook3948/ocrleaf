@@ -37,6 +37,37 @@ fn a_page_just_below_300_dpi_is_enlarged_to_it() {
 }
 
 #[test]
+fn a_page_too_large_to_enlarge_is_read_at_its_own_resolution_from_200_dpi_up() {
+    for dpi in [200, 250, 280] {
+        let scale = scale_of(spec(6000, 6000, dpi)).unwrap();
+        assert_eq!(
+            (scale.width, scale.height, scale.dpi),
+            (6000, 6000, dpi),
+            "{dpi}"
+        );
+    }
+    let scale = scale_of(spec(6000, 6000, 299)).unwrap();
+    assert_eq!((scale.width, scale.height, scale.dpi), (6020, 6020, 300));
+    assert_eq!(
+        scale_of(spec(6000, 6000, 199)).unwrap_err(),
+        StageError::TooLarge
+    );
+    assert_eq!(
+        scale_of(spec(7000, 7000, 250)).unwrap_err(),
+        StageError::TooLarge
+    );
+    let rows = vec![vec![7u8; 6000]; 2];
+    let mut resampler = Resampler::new(spec(6000, 6000, 250)).unwrap();
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    for row in &rows {
+        resampler
+            .push(row, &mut |row: &[u8]| out.push(row.to_vec()))
+            .unwrap();
+    }
+    assert_eq!(out, rows);
+}
+
+#[test]
 fn a_page_above_300_dpi_is_averaged_down_by_area() {
     let rows: Vec<Vec<u8>> = (0..8)
         .map(|y| vec![if y % 2 == 0 { 0 } else { 200 }; 8])

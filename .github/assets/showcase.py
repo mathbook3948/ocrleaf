@@ -44,7 +44,7 @@ EXAMPLES = [
         1,
         "200",
         [
-            "-crop", "1180x310+425+1360", "+repage", "-bordercolor", "white", "-border", "10",
+            "-crop", "1180x322+425+1360", "+repage", "-bordercolor", "white", "-border", "10",
             "-background", "white", "-rotate", "2.5", "+repage", "-blur", "0x0.7",
             "-attenuate", "0.6", "+noise", "Gaussian",
         ],

@@ -11,6 +11,7 @@ A page is read in stages that each hold less than the whole page in memory and d
 - Rows stream in and the whole gray page is never held.
 - Every page is normalized to 300 dpi while the rows stream, so the later stages and the templates see one scale, and the scale is kept to map boxes back to input pixels.
 - Every page below 300 dpi is enlarged, even one near it, under a Lanczos window of three lobes and not by blending neighbours, so the gap between two blurred letters keeps its contrast into binarization.
+- A page from 200 dpi up that would pass the size limit once enlarged is read at its own resolution and not refused, since a poorer reading serves better than none.
 - Binarization is Sauvola's local threshold over a band of rows, capped at the local mean minus one deviation so strokes do not grow a halo.
 - Binarization, skew, and the frame turns use integer arithmetic only, so the same input gives the same result on every platform.
 - Components are found from runs in one pass with 8-connectivity, keeping only a box, a pixel count, and an edge count each, so memory follows the page width.

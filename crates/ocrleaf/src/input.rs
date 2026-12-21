@@ -3,6 +3,8 @@ use crate::work;
 
 /// The resolution the stages are tuned for, and the most they work at.
 pub(crate) const TARGET_DPI: u32 = 300;
+/// The least resolution the stages work at, since smaller glyphs binarize badly.
+pub(crate) const MIN_DPI: u32 = 200;
 /// The most pixels a normalized page may have.
 pub(crate) const MAX_PIXELS: u64 = 40_000_000;
 /// The most pixels along one side of a normalized page.
@@ -150,7 +152,8 @@ enum Mode {
 
 /// Takes the rows of a page one at a time and hands out rows at 300 dpi: a page above it is
 /// averaged down by area, and a page below it is enlarged under a Lanczos window over the input
-/// pixels around each new one, in fixed point. It holds a few rows, never the page.
+/// pixels around each new one, in fixed point. A page from 200 dpi up that would pass the size
+/// limit once enlarged is handed out as it is. It holds a few rows, never the page.
 #[derive(Debug)]
 pub(crate) struct Resampler {
     spec: PageSpec,
@@ -196,10 +199,15 @@ fn plan_of(spec: PageSpec) -> Result<(Scale, Plan), StageError> {
             (size as u64 * u64::from(TARGET_DPI) + u64::from(spec.dpi) / 2) / u64::from(spec.dpi)
         };
         let (width, height) = (grow(spec.width), grow(spec.height));
-        if width > MAX_SIDE as u64 || height > MAX_SIDE as u64 {
+        let fits =
+            width <= MAX_SIDE as u64 && height <= MAX_SIDE as u64 && width * height <= MAX_PIXELS;
+        if fits {
+            (width as usize, height as usize, TARGET_DPI, Plan::Up)
+        } else if spec.dpi >= MIN_DPI {
+            (spec.width, spec.height, spec.dpi, Plan::Pass)
+        } else {
             return Err(StageError::TooLarge);
         }
-        (width as usize, height as usize, TARGET_DPI, Plan::Up)
     } else {
         (spec.width, spec.height, spec.dpi, Plan::Pass)
     };

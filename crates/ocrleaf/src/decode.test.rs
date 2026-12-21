@@ -542,6 +542,26 @@ fn syllables_are_spaced_by_their_pitch_and_not_by_their_ink() {
 }
 
 #[test]
+fn a_syllable_is_measured_from_the_edge_of_its_cell_to_a_character_of_another_kind() {
+    const SYLLABLE: u32 = 0;
+    const MARK: u32 = 5;
+    let pitched = kinded(Spacing::new(Some(7), 34, 40));
+    let tail = |class: u32, x0: i32, x1: i32| Tail {
+        class,
+        x0,
+        x1,
+        pitched: false,
+    };
+    assert_eq!(pitched.gap(tail(SYLLABLE, 0, 26), MARK, 34, 39), 4);
+    assert_eq!(pitched.gap(tail(SYLLABLE, 0, 34), MARK, 42, 47), 8);
+    assert_eq!(pitched.gap(tail(MARK, 0, 5), SYLLABLE, 13, 39), 4);
+    assert_eq!(pitched.gap(tail(SYLLABLE, 0, 40), MARK, 42, 47), 2);
+    assert_eq!(pitched.gap(tail(SYLLABLE, 0, 26), MARK, 28, 33), 0);
+    let unpitched = kinded(Spacing::new(Some(7), 0, 40));
+    assert_eq!(unpitched.gap(tail(SYLLABLE, 0, 26), MARK, 34, 39), 8);
+}
+
+#[test]
 fn ideographic_characters_are_spaced_only_across_a_full_width_gap() {
     let linker = kinded(Spacing::new(Some(6), 0, HEIGHT));
     assert!(!linker.link(2, 3, 12).1);

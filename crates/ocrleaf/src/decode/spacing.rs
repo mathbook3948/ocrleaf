@@ -178,6 +178,10 @@ pub(super) fn separation(
         && kind_at(kinds, class) == Kind::Hangul
     {
         ((x0 + x1) - (before.x0 + before.x1)) / 2 - pitch
+    } else if pitch > 0 && kind_at(kinds, before.class) == Kind::Hangul {
+        x0 - before.x1 - (pitch - (before.x1 - before.x0)).max(0) / 2
+    } else if pitch > 0 && kind_at(kinds, class) == Kind::Hangul {
+        x0 - before.x1 - (pitch - (x1 - x0)).max(0) / 2
     } else {
         x0 - before.x1
     }

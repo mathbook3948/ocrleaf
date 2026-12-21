@@ -208,6 +208,7 @@ fn linker_with<'a>(
     Linker {
         bigrams,
         kinds: &[],
+        reaches: &[],
         spacing: Spacing::new(word_gap, 0, HEIGHT),
         space_gain,
         lambda: 48,
@@ -240,6 +241,79 @@ fn the_language_model_decides_near_the_threshold_and_the_gap_far_from_it() {
     let model = Bigrams::parse(&bytes, "abcd").unwrap();
     assert!(linker_with(Some(&model), Some(8), 64).link(0, 1, 7).1);
     assert!(!linker_with(Some(&model), Some(8), 4096).link(0, 1, 7).1);
+}
+
+#[test]
+fn a_space_is_not_charged_for_the_part_of_a_gap_that_the_reach_of_its_letters_hides() {
+    let bytes = bigrams(&[(0, 1, 15), (0, 4, 1), (4, 1, 1)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let plain = Linker {
+        kinds: &[Kind::AsciiLetter; 2],
+        spacing: Spacing {
+            letter_gap: 3,
+            ..Spacing::new(Some(8), 0, HEIGHT)
+        },
+        ..linker(Some(&model), Some(8))
+    };
+    let reaching = Linker {
+        reaches: &[0, 70, 0, 0],
+        ..plain
+    };
+    assert!(!plain.link(0, 1, 6).1);
+    assert!(reaching.link(0, 1, 6).1);
+    assert_eq!(reaching.link(0, 1, 6).0, plain.link(0, 1, 8).0);
+    assert!(!reaching.link(1, 0, 6).1);
+    assert!(reaching.link(0, 1, 5).0 > reaching.link(0, 1, 6).0);
+    assert!(reaching.link(0, 1, 5).0 < plain.link(0, 1, 6).0);
+}
+
+#[test]
+fn the_reach_past_the_letter_gap_of_the_line_hides_half_as_much() {
+    let bytes = bigrams(&[(0, 1, 15), (0, 4, 1), (4, 1, 1)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let with_letter_gap = |letter_gap| Linker {
+        kinds: &[Kind::AsciiLetter; 2],
+        reaches: &[0, 125, 0, 0],
+        spacing: Spacing {
+            letter_gap,
+            ..Spacing::new(Some(8), 0, HEIGHT)
+        },
+        ..linker(Some(&model), Some(8))
+    };
+    let free = with_letter_gap(4).link(0, 1, 8).0;
+    assert_eq!(with_letter_gap(4).link(0, 1, 4).0, free);
+    assert_eq!(with_letter_gap(2).link(0, 1, 5).0, free);
+    assert!(with_letter_gap(2).link(0, 1, 4).0 > free);
+    assert_eq!(with_letter_gap(0).link(0, 1, 6).0, free);
+    assert!(with_letter_gap(0).link(0, 1, 5).0 > free);
+}
+
+#[test]
+fn the_reach_of_a_letter_gives_no_room_to_a_joined_reading_or_beside_a_syllable() {
+    let bytes = bigrams(&[(0, 1, 2), (0, 4, 15), (4, 1, 15)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let plain = Linker {
+        kinds: &[Kind::AsciiLetter; 2],
+        ..linker(Some(&model), Some(8))
+    };
+    let reaching = Linker {
+        reaches: &[90, 90, 90, 90],
+        ..plain
+    };
+    for gap in [8, 9, 12, 40] {
+        assert_eq!(reaching.link(0, 1, gap), plain.link(0, 1, gap));
+    }
+    let bytes = bigrams(&[(0, 1, 15), (0, 4, 1), (4, 1, 1)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let beside_a_syllable = Linker {
+        kinds: &[Kind::AsciiLetter, Kind::Hangul],
+        reaches: &[90, 90, 90, 90],
+        ..linker(Some(&model), Some(8))
+    };
+    assert_eq!(
+        beside_a_syllable.link(0, 1, 6),
+        linker(Some(&model), Some(8)).link(0, 1, 6)
+    );
 }
 
 #[test]
@@ -413,6 +487,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
     Linker {
         bigrams: None,
         kinds: &KINDS,
+        reaches: &[],
         spacing,
         space_gain: 4096,
         lambda: 48,

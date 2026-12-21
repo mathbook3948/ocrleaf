@@ -4,6 +4,7 @@ fn read_of(height: f32, at: (f32, f32), glyphs: u32, permille: u32) -> LineRead 
     LineRead {
         x: at.0,
         y: at.1,
+        width: glyphs as f32 * height,
         height,
         glyphs,
         kept: glyphs,
@@ -92,6 +93,29 @@ fn short_lines_that_match_well_together_are_text_beside_a_texture() {
     reads.extend(scattered(3, 120.0, 3, 800));
     let verdict = texture_lines(&reads);
     assert!(verdict[6..].iter().all(|texture| !texture));
+}
+
+fn blobs(count: usize) -> Vec<LineRead> {
+    (0..count)
+        .map(|index| LineRead {
+            width: 320.0,
+            ..read_of(300.0, (200.0 + 150.0 * index as f32, 400.0), 2, 250)
+        })
+        .collect()
+}
+
+#[test]
+fn poor_lines_of_one_size_that_run_through_each_other_are_texture() {
+    assert_eq!(texture_lines(&blobs(6)), vec![true; 6]);
+}
+
+#[test]
+fn poor_lines_of_one_size_that_stand_side_by_side_are_kept() {
+    let mut reads = blobs(6);
+    for (index, read) in reads.iter_mut().enumerate() {
+        read.x = 200.0 + 400.0 * index as f32;
+    }
+    assert_eq!(texture_lines(&reads), vec![false; 6]);
 }
 
 #[test]

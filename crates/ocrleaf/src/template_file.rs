@@ -13,6 +13,8 @@ const PARAMS_AT: usize = 8 + 4 * 8;
 pub const STATS_LEN: usize = 6;
 /// The bytes of the reach of one class: its left side and its right side.
 pub const REACH_LEN: usize = 2;
+/// The bytes of one class in the bearing section: its left and its right side.
+pub const BEARING_LEN: usize = 2;
 /// The most projected dimensions a template file may hold, which sizes the recognizer work area.
 pub const MAX_DIM_FULL: usize = 160;
 /// The most classes a template file may hold, one per Unicode scalar value.
@@ -217,7 +219,7 @@ impl<'a> Templates<'a> {
             product(rows, STATS_LEN)?,
             product(variants, 4)?,
             product(classes, REACH_LEN)?,
-            product(classes, REACH_LEN)?,
+            product(classes, BEARING_LEN)?,
         ];
         let mut sections: [&[u8]; 9] = [&[]; 9];
         let mut at = HEADER_LEN;
@@ -394,7 +396,7 @@ impl<'a> Templates<'a> {
         self.reaches
     }
 
-    /// The side bearings of every class, `REACH_LEN` bytes each: the room that the advance of
+    /// The side bearings of every class, `BEARING_LEN` bytes each: the room that the advance of
     /// the class leaves on the left of its ink, and then on the right, as the mean over the
     /// template fonts, in signed thousandths of an em.
     pub fn bearings(&self) -> &'a [u8] {
@@ -434,7 +436,7 @@ pub struct TemplateData {
     pub reaches: Vec<[u8; REACH_LEN]>,
     /// The mean side bearing of every class on its left and on its right, in thousandths of an
     /// em. A class past the end of the list has none.
-    pub bearings: Vec<[i8; REACH_LEN]>,
+    pub bearings: Vec<[i8; BEARING_LEN]>,
 }
 
 /// The bytes of a template file with its weights replaced by `params`, everything else kept.

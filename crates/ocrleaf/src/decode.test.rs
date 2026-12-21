@@ -326,6 +326,20 @@ fn the_reach_of_a_letter_gives_no_room_to_a_joined_reading_or_beside_a_syllable(
 }
 
 #[test]
+fn the_reach_of_a_letter_gives_no_room_on_a_line_with_a_pitch() {
+    let bytes = bigrams(&[(0, 1, 15), (0, 4, 1), (4, 1, 1)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let on = |pitch: i32, reaches: &'static [u8]| Linker {
+        kinds: &[Kind::AsciiLetter; 2],
+        reaches,
+        spacing: Spacing::new(Some(8), pitch, HEIGHT),
+        ..linker(Some(&model), Some(8))
+    };
+    assert_ne!(on(0, &[90; 4]).link(0, 1, 6), on(0, &[]).link(0, 1, 6));
+    assert_eq!(on(30, &[90; 4]).link(0, 1, 6), on(30, &[]).link(0, 1, 6));
+}
+
+#[test]
 fn without_word_gap_no_space_is_ever_put() {
     let bytes = bigrams(&[(0, 4, 1), (4, 1, 1)]);
     let model = Bigrams::parse(&bytes, "abcd").unwrap();

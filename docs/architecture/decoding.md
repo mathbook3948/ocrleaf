@@ -38,6 +38,8 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A space between two letters or marks of an alphabet is not charged for the part of a gap short of the word gap that the reach of the two accounts for, since the ink of a letter such as f stands past its advance in many fonts and the gap after a word that ends in it is narrower than the other word gaps of its line.
 - The reach of a class is what its side bearing in the template fonts falls short of that of a typical lowercase letter, with one deviation across the fonts added, since the font of a page is not known, and the template file carries it for every class.
 - The part of that reach past the mean letter gap of the line counts half, since the gap between two letters of one word cannot shrink below nothing while a word gap still can, so two letters that both reach, such as the f and j of fjord, are not parted.
+- A reach or a side bearing, which the fonts give by the em, is turned into pixels by the text height of the line, since the em of a page is not known apart from its text.
+- The reach gives room only on a line measured between the ink, since on a line with a pitch the bearings already put the reach of a letter back into its gap.
 - That room is given to a space and never to a joined reading, since a spaced reading already pays the model one step more than a joined one and the same room on the other side joined words across a narrow word gap.
 - Gaps are measured against the height of the line without its oversize glyphs, so a circled number or a tall bracket does not make every gap of its line look narrow.
 - A small mark such as a comma or a point gives no evidence for the word gap, since the room around its ink says nothing about spaces.

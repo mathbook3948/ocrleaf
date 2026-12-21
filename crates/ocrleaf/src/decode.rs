@@ -268,7 +268,7 @@ impl Linker<'_> {
                 Kind::AsciiLetter | Kind::Latin | Kind::Neutral
             )
         };
-        if !proportional(previous) || !proportional(class) {
+        if self.spacing.pitch > 0 || !proportional(previous) || !proportional(class) {
             return 0;
         }
         let reach = |class: u32, side: usize| {

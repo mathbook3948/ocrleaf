@@ -6,7 +6,7 @@ use crate::grid::Ink;
 use crate::lattice::Edge;
 use crate::script::KINDS;
 use crate::script::Kind;
-use crate::template_file::REACH_LEN;
+use crate::template_file::BEARING_LEN;
 
 const MIN_GLYPHS_FOR_BAND: usize = 4;
 const OVERSIZE_PERCENT: i32 = 125;
@@ -180,7 +180,7 @@ impl Measure<'_> {
     fn bearing(&self, class: u32, side: usize) -> i32 {
         let bearing = self
             .bearings
-            .get(REACH_LEN * class as usize + side)
+            .get(BEARING_LEN * class as usize + side)
             .map_or(0, |&bearing| i32::from(bearing as i8));
         bearing * self.height / 1000
     }

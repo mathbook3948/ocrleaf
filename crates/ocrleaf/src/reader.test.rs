@@ -210,6 +210,7 @@ fn the_work_of_a_full_read_grows_linearly_with_the_page() {
             "work {name:16} N {small} 4N {large} ratio {:.2}",
             large as f64 / small as f64
         );
+        assert!(small > 0, "{name}: the counter saw no work");
         assert!(
             large <= 5 * small + 10_000,
             "{name}: {large} against {small}"

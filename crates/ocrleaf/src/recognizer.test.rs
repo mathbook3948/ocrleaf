@@ -510,13 +510,13 @@ fn slanted_page(side: usize) -> BitPage {
 
 #[test]
 fn a_cut_along_a_tilt_fills_the_steps_of_a_stroke_and_takes_no_ink_away() {
-    let page = slanted_page(48);
+    let page = slanted_page(64);
     let frame = Frame::new(14_000);
     let region = InkBox {
         x0: 8,
         y0: 8,
         x1: 38,
-        y1: 30,
+        y1: 52,
     };
     let mut cutter = Cutter::new();
     let (width, height, ink) = cutter.cut(&page, frame, region).unwrap();
@@ -525,7 +525,7 @@ fn a_cut_along_a_tilt_fills_the_steps_of_a_stroke_and_takes_no_ink_away() {
     for fy in region.y0..region.y1 {
         for fx in region.x0..region.x1 {
             let (x, y) = frame.page_pixel(i64::from(fx), i64::from(fy), page.width, page.height);
-            let on_page = x >= 0 && y >= 0 && x < 48 && y < 48;
+            let on_page = x >= 0 && y >= 0 && x < 64 && y < 64;
             if !on_page || !page.get(x as usize, y as usize) {
                 continue;
             }
@@ -536,6 +536,27 @@ fn a_cut_along_a_tilt_fills_the_steps_of_a_stroke_and_takes_no_ink_away() {
     }
     assert_eq!(kept, nearest);
     assert!(cut.iter().filter(|&&pixel| pixel != 0).count() > nearest);
+}
+
+#[test]
+fn a_small_glyph_on_a_tilted_page_is_cut_at_twice_the_resolution() {
+    let page = slanted_page(48);
+    let region = InkBox {
+        x0: 8,
+        y0: 8,
+        x1: 38,
+        y1: 30,
+    };
+    let mut cutter = Cutter::new();
+    let (width, height, ink) = cutter.cut(&page, Frame::new(14_000), region).unwrap();
+    let cut = cutter.tight(width, height);
+    assert_eq!(height, 2 * (ink.y1 - ink.y0) as usize);
+    for row in cut.chunks_exact(width) {
+        let left = row.iter().position(|&pixel| pixel != 0).unwrap();
+        let right = row.iter().rposition(|&pixel| pixel != 0).unwrap();
+        assert!(left <= 1 && right + 2 >= width, "{row:?}");
+        assert!(row[left..=right].iter().all(|&pixel| pixel != 0), "{row:?}");
+    }
 }
 
 #[test]

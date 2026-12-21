@@ -198,6 +198,17 @@ fn small_letters_on_a_tilted_page_are_not_read_as_one_wider_glyph() {
 }
 
 #[test]
+fn fine_print_on_a_tilted_page_keeps_its_small_letters() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["en-fine-print"], &["rot15"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(
+        text.contains("the Hirer means the person or firm named on the order form, and the"),
+        "{text}"
+    );
+}
+
+#[test]
 fn blurred_letters_are_not_read_as_one_wider_glyph() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["en-memo"], &["scan100"])[0];

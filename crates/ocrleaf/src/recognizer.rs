@@ -1,6 +1,7 @@
 use crate::bitmap::BitPage;
 use crate::decode::CANDIDATES;
 use crate::features::FEATURE_DIM;
+use crate::features::FIT;
 use crate::features::Feature;
 use crate::features::RASTER_SIDE;
 use crate::features::Scratch;
@@ -271,9 +272,8 @@ fn on_ink(bits: &BitPage, (x, y): (i64, i64)) -> bool {
         && bits.get(x as usize, y as usize)
 }
 
-fn mostly_on_ink(bits: &BitPage, frame: Frame, fx: i64, fy: i64) -> bool {
-    let covered: i64 = frame
-        .page_cover(fx, fy, bits.width, bits.height)
+fn mostly_on_ink(bits: &BitPage, cover: [((i64, i64), i64); 4]) -> bool {
+    let covered: i64 = cover
         .iter()
         .filter(|&&(pixel, _)| on_ink(bits, pixel))
         .map(|&(_, share)| share)
@@ -409,8 +409,11 @@ impl Cutter {
                         let fx = region.x0 as i64 + (rx * step + dx) as i64;
                         let fy = region.y0 as i64 + (ry * step + dy) as i64;
                         let pixel = frame.page_pixel(fx, fy, bits.width, bits.height);
-                        let inked =
-                            on_ink(bits, pixel) || (stepped && mostly_on_ink(bits, frame, fx, fy));
+                        let inked = on_ink(bits, pixel)
+                            || (stepped && {
+                                let cover = frame.page_cover(fx, fy, bits.width, bits.height);
+                                mostly_on_ink(bits, cover)
+                            });
                         if inked {
                             ink = 1;
                             break 'block;
@@ -454,7 +457,53 @@ impl Cutter {
             x1: (region.x0 + (x1 * step) as i32).min(region.x1),
             y1: (region.y0 + (y1 * step) as i32).min(region.y1),
         };
+        if stepped && step == 1 && tight_width.max(tight_height) <= FIT {
+            let fine = self.refine(bits, frame, ink, (x0, y0, raster_width));
+            if let Some((fine_width, fine_height)) = fine {
+                return Some((fine_width, fine_height, ink));
+            }
+        }
         Some((tight_width, tight_height, ink))
+    }
+
+    fn refine(
+        &mut self,
+        bits: &BitPage,
+        frame: Frame,
+        ink: InkBox,
+        (left, top, raster_width): (usize, usize, usize),
+    ) -> Option<(usize, usize)> {
+        let (width, height) = (
+            2 * (ink.x1 - ink.x0) as usize,
+            2 * (ink.y1 - ink.y0) as usize,
+        );
+        let (mut x0, mut y0, mut x1, mut y1) = (width, height, 0, 0);
+        for qy in 0..height {
+            for qx in 0..width {
+                let cell = (top + qy / 2) * raster_width + left + qx / 2;
+                let at = (
+                    4 * i64::from(ink.x0) + 2 * qx as i64 + 1,
+                    4 * i64::from(ink.y0) + 2 * qy as i64 + 1,
+                );
+                let cover = frame.page_cover_at_quarter(at.0, at.1, bits.width, bits.height);
+                let inked = self.owner[cell] != FOREIGN && mostly_on_ink(bits, cover);
+                self.raster[qy * width + qx] = u8::from(inked);
+                if inked {
+                    (x0, y0, x1, y1) = (x0.min(qx), y0.min(qy), x1.max(qx + 1), y1.max(qy + 1));
+                }
+            }
+            work::add((width * COVER_READS) as u64);
+        }
+        if x1 == 0 {
+            return None;
+        }
+        let (fine_width, fine_height) = (x1 - x0, y1 - y0);
+        for qy in 0..fine_height {
+            let from = (y0 + qy) * width + x0;
+            self.tight[qy * fine_width..][..fine_width]
+                .copy_from_slice(&self.raster[from..][..fine_width]);
+        }
+        Some((fine_width, fine_height))
     }
 }
 

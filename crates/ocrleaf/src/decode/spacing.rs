@@ -6,6 +6,7 @@ use crate::grid::Ink;
 use crate::lattice::Edge;
 use crate::script::KINDS;
 use crate::script::Kind;
+use crate::template_file::BEARING_LEN;
 
 const MIN_GLYPHS_FOR_BAND: usize = 4;
 const OVERSIZE_PERCENT: i32 = 125;
@@ -165,27 +166,65 @@ pub(super) fn both_full_width(kinds: &[Kind], first: u32, second: u32) -> bool {
     wide(first) && wide(second)
 }
 
-pub(super) fn separation(
-    kinds: &[Kind],
-    pitch: i32,
-    before: Tail,
-    class: u32,
-    x0: i32,
-    x1: i32,
-) -> i32 {
-    if pitch > 0
-        && kind_at(kinds, before.class) == Kind::Hangul
-        && kind_at(kinds, class) == Kind::Hangul
-    {
-        ((x0 + x1) - (before.x0 + before.x1)) / 2 - pitch
-    } else if pitch > 0 && kind_at(kinds, before.class) == Kind::Hangul {
-        x0 - before.x1 - (pitch - (before.x1 - before.x0)).max(0) / 2
-    } else if pitch > 0 && kind_at(kinds, class) == Kind::Hangul {
-        x0 - before.x1 - (pitch - (x1 - x0)).max(0) / 2
-    } else {
-        x0 - before.x1
+/// What the gap between two neighbours of a line is measured with: the kind and the side
+/// bearings of every class, the pitch of the syllables of the line, and the height of its text.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Measure<'a> {
+    pub(crate) kinds: &'a [Kind],
+    pub(crate) bearings: &'a [u8],
+    pub(crate) pitch: i32,
+    pub(crate) height: i32,
+}
+
+impl Measure<'_> {
+    fn bearing(&self, class: u32, side: usize) -> i32 {
+        let bearing = self
+            .bearings
+            .get(BEARING_LEN * class as usize + side)
+            .map_or(0, |&bearing| i32::from(bearing as i8));
+        bearing * self.height / 1000
     }
-    .max(0)
+
+    fn room(
+        &self,
+        class: u32,
+        width: i32,
+        side: usize,
+        beside_a_digit: bool,
+        pitched: bool,
+    ) -> i32 {
+        let kind = kind_at(self.kinds, class);
+        if kind == Kind::Hangul {
+            (self.pitch - width).max(0) / 2
+        } else if pitched || (is_digit_kind(kind) && beside_a_digit) {
+            0
+        } else {
+            self.bearing(class, side)
+        }
+    }
+
+    pub(super) fn separation(&self, before: Tail, class: u32, x0: i32, x1: i32) -> i32 {
+        let (first, second) = (
+            kind_at(self.kinds, before.class),
+            kind_at(self.kinds, class),
+        );
+        if self.pitch == 0 {
+            x0 - before.x1
+        } else if first == Kind::Hangul && second == Kind::Hangul {
+            ((x0 + x1) - (before.x0 + before.x1)) / 2 - self.pitch
+        } else {
+            let left = self.room(
+                before.class,
+                before.x1 - before.x0,
+                1,
+                is_digit_kind(second),
+                before.pitched,
+            );
+            let right = self.room(class, x1 - x0, 0, is_digit_kind(first), false);
+            x0 - before.x1 - left - right
+        }
+        .max(0)
+    }
 }
 
 pub(super) fn is_digit_kind(kind: Kind) -> bool {
@@ -424,12 +463,19 @@ pub(crate) fn spacing_of(
     path: &[usize],
     height: i32,
     kinds: &[Kind],
+    bearings: &[u8],
     prior: [u32; KINDS],
     page_gap: i32,
 ) -> Spacing {
     let found = placed(scored, path, kinds, height);
     let height = text_height(&found, height);
     let pitch = syllable_pitch(&found);
+    let measure = Measure {
+        kinds,
+        bearings,
+        pitch,
+        height,
+    };
     let joined = joined_digits(&found);
     let steps = digit_steps(&found);
     let digits = if steps.count >= 2 && steps.broken {
@@ -448,7 +494,7 @@ pub(crate) fn spacing_of(
                 x1: pair[0].x1,
                 pitched: false,
             };
-            let gap = separation(kinds, pitch, before, pair[1].class, pair[1].x0, pair[1].x1);
+            let gap = measure.separation(before, pair[1].class, pair[1].x0, pair[1].x1);
             (gap, pair[0].is_digit(), pair[1].is_digit())
         })
         .collect();

@@ -23,6 +23,7 @@ fn sample() -> TemplateData {
             .collect(),
         variants: vec![1, 1, 2],
         reaches: vec![[0, 9], [12, 0], [0, 0], [3, 4]],
+        bearings: vec![[40, -10], [0, 0], [-128, 127], [5, 6]],
     }
 }
 
@@ -35,6 +36,7 @@ fn a_written_file_parses_back() {
     assert_eq!(parsed.multiplier, 1234);
     assert_eq!(parsed.unit_x256, 700);
     assert_eq!(parsed.reaches(), [0, 9, 12, 0, 0, 0, 3, 4]);
+    assert_eq!(parsed.bearings(), [40, 246, 0, 0, 128, 127, 5, 6]);
     for (class, &c) in data.chars.iter().enumerate() {
         assert_eq!(parsed.char_of(class), c);
         assert_eq!(parsed.class_of(c), Some(class));

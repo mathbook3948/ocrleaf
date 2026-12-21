@@ -30,3 +30,13 @@ fn letters_that_no_font_draws_leave_every_class_without_a_typical_bearing_to_fal
     let reached = reaches(&['가'], &[vec![[0.02, 0.02]]]);
     assert_eq!(reached, vec![[0, 0]]);
 }
+
+#[test]
+fn the_mean_bearing_of_a_class_is_kept_signed_and_within_a_byte() {
+    let found = vec![
+        vec![[0.03, -0.05], [0.05, 0.03]],
+        Vec::new(),
+        vec![[0.4, -0.4]],
+    ];
+    assert_eq!(means(&found), vec![[40, -10], [0, 0], [127, -128]]);
+}

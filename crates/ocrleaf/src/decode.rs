@@ -1,11 +1,11 @@
 use crate::bigram_file::Bigrams;
 use crate::bigram_file::DecodeParams;
+use crate::decode::spacing::Measure;
 use crate::decode::spacing::Spacing;
 use crate::decode::spacing::Tail;
 use crate::decode::spacing::both_full_width;
 use crate::decode::spacing::breaks_pitch;
 use crate::decode::spacing::is_digit_kind;
-use crate::decode::spacing::separation;
 use crate::decode::spacing::step_between;
 use crate::lattice::Edge;
 use crate::recognizer::LineContext;
@@ -238,6 +238,7 @@ pub(crate) struct Linker<'a> {
     pub(crate) bigrams: Option<&'a Bigrams<'a>>,
     pub(crate) kinds: &'a [Kind],
     pub(crate) reaches: &'a [u8],
+    pub(crate) bearings: &'a [u8],
     pub(crate) spacing: Spacing,
     pub(crate) space_gain: u32,
     pub(crate) lambda: u32,
@@ -267,7 +268,7 @@ impl Linker<'_> {
                 Kind::AsciiLetter | Kind::Latin | Kind::Neutral
             )
         };
-        if !proportional(previous) || !proportional(class) {
+        if self.spacing.pitch > 0 || !proportional(previous) || !proportional(class) {
             return 0;
         }
         let reach = |class: u32, side: usize| {
@@ -312,7 +313,13 @@ impl Linker<'_> {
     /// the digit before shows it stands on a fixed advance, as a narrow 1 or 2 in 12 sits in the
     /// middle of its advance. A digit with no such neighbour is measured from its ink.
     pub(crate) fn gap(&self, before: Tail, class: u32, x0: i32, x1: i32) -> i32 {
-        let gap = separation(self.kinds, self.spacing.pitch, before, class, x0, x1);
+        let measure = Measure {
+            kinds: self.kinds,
+            bearings: self.bearings,
+            pitch: self.spacing.pitch,
+            height: self.spacing.height,
+        };
+        let gap = measure.separation(before, class, x0, x1);
         let digits = is_digit_kind(kind_at(self.kinds, before.class))
             && is_digit_kind(kind_at(self.kinds, class));
         let step = step_between(before.x0 + before.x1, x0 + x1);

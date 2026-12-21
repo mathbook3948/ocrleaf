@@ -297,7 +297,7 @@ impl<'a> Engine<'a> {
                 .binary_search_by_key(&(edge.from, edge.to), |held| (held.from, held.to))
                 .is_ok()
         };
-        let mut gains = [(0i64, 0u64); STYLE_SLOTS];
+        let mut gains = [StyleGain::default(); STYLE_SLOTS];
         let mut scored: Vec<Scored> = lattice::edges(segmented, rich)
             .into_iter()
             .map(|edge| {
@@ -310,10 +310,8 @@ impl<'a> Engine<'a> {
                     .as_ref()
                     .and_then(|recognition| self.recognizer.styles(recognition));
                 if let Some((distances, count)) = styles {
-                    for (slot, (sum, squares)) in gains.iter_mut().enumerate().take(count) {
-                        let gain = i64::from(distances[0]) - i64::from(distances[slot]);
-                        *sum += gain;
-                        *squares += gain.unsigned_abs().pow(2);
+                    for (slot, gain) in gains.iter_mut().enumerate().take(count) {
+                        gain.add(distances[0], distances[slot]);
                     }
                 }
                 Scored {
@@ -324,11 +322,8 @@ impl<'a> Engine<'a> {
             })
             .collect();
         let style = (1..STYLE_SLOTS)
-            .filter(|&slot| {
-                let (sum, squares) = gains[slot];
-                sum > 0 && sum.unsigned_abs().pow(2) > squares
-            })
-            .max_by_key(|&slot| gains[slot].0)
+            .filter(|&slot| gains[slot].agrees())
+            .max_by_key(|&slot| gains[slot].sum)
             .map_or(Style::Merged, |slot| Style::Of(slot as u8 - 1));
         self.recognizer.set_style(style);
         for held in &mut scored {
@@ -715,6 +710,24 @@ impl<'a> Engine<'a> {
             },
         );
         (reading, spacing)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct StyleGain {
+    sum: i128,
+    squares: u128,
+}
+
+impl StyleGain {
+    fn add(&mut self, merged: u32, styled: u32) {
+        let gain = i128::from(merged) - i128::from(styled);
+        self.sum += gain;
+        self.squares += gain.unsigned_abs().pow(2);
+    }
+
+    fn agrees(&self) -> bool {
+        self.sum > 0 && self.sum.unsigned_abs().pow(2) > self.squares
     }
 }
 

@@ -13,7 +13,7 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - The feature is Liu's 8-direction gradient feature, projected by linear discriminant analysis, and a class is the mean of its projected samples.
 - Matching is nearest class centroid, with a coarse pass on the leading dimensions to prune before the full ranking.
 - A Hangul syllable or a kana that the template fonts draw in both a serif and a sans-serif style holds one centroid over all of its drawings and one more for the serif style, since the mean over all fonts stands near the sans-serif majority and away from a serif page.
-- A line is read under the serif centroids only when its glyphs sit nearer to them than to the merged ones by more than the spread among those glyphs, so a short line or a line in a script without style centroids keeps the merged ones.
+- A line is read under the serif centroids only when its glyphs sit nearer to them than to the merged ones by more than the spread among those glyphs, so a short line or a line in a script without style centroids keeps the merged ones, and a long line changes on a small lean that all of its glyphs share.
 - The style is chosen for a whole line and never glyph by glyph, since the nearest of several centroids would favour the classes that hold several over the ones that hold one.
 - The projection is fitted on whole classes and each style is only placed in it, so no dimension is spent on telling one style from another.
 - The style of a template font is a column of the font list.

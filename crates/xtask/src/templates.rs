@@ -495,6 +495,7 @@ fn model(
             .flat_map(|&at| [at as u32; STYLES - 1])
             .collect(),
         reaches: Vec::new(),
+        bearings: Vec::new(),
     }
 }
 
@@ -510,16 +511,14 @@ fn bearings_of(chars: &[char], instances: &[&Instance]) -> Vec<Vec<[f64; 2]>> {
         .collect()
 }
 
-fn reaches_of(kept: &[char], chars: &[char], bearings: &[Vec<[f64; 2]>]) -> Vec<[u8; 2]> {
-    let found: Vec<Vec<[f64; 2]>> = kept
-        .iter()
+fn kept_bearings(kept: &[char], chars: &[char], bearings: &[Vec<[f64; 2]>]) -> Vec<Vec<[f64; 2]>> {
+    kept.iter()
         .map(|c| {
             chars
                 .binary_search(c)
                 .map_or_else(|_| Vec::new(), |at| bearings[at].clone())
         })
-        .collect();
-    reaches::reaches(kept, &found)
+        .collect()
 }
 
 fn restyled(committed: &[u8], chars: &[char], totals: &Totals) -> Result<TemplateData, String> {
@@ -544,6 +543,7 @@ fn restyled(committed: &[u8], chars: &[char], totals: &Totals) -> Result<Templat
         shapes: Vec::new(),
         variants: Vec::new(),
         reaches: Vec::new(),
+        bearings: Vec::new(),
     };
     for class in 0..held.classes {
         data.centroids.extend(signed(held.coarse(class)));
@@ -673,7 +673,9 @@ pub fn build(
     } else {
         model(&chars, &everything, ridge, params, threads, started)
     };
-    data.reaches = reaches_of(&data.chars, &chars, &bearings);
+    let found = kept_bearings(&data.chars, &chars, &bearings);
+    data.reaches = reaches::reaches(&data.chars, &found);
+    data.bearings = reaches::means(&found);
     Ok(Some(data))
 }
 

@@ -166,6 +166,26 @@ fn a_mark_after_a_narrow_syllable_is_not_spaced_from_it() {
 }
 
 #[test]
+fn letters_and_digits_in_a_korean_line_are_not_spaced_from_each_other() {
+    let mut reader = Engine::new().unwrap();
+    for (page, wanted) in [
+        ("ko-terms", "38MB에서"),
+        ("ko-terms", "SDK"),
+        ("ko-terms", "4.1에서"),
+        ("ko-terms", "2GB"),
+        ("ko-invoice", "2,739,500원,"),
+        ("ko-mixed", "1분기"),
+    ] {
+        let case = &selected(&[page], &["clean"])[0];
+        let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+        assert!(
+            text.split_whitespace().any(|word| word.contains(wanted)),
+            "{page} {wanted}: {text}"
+        );
+    }
+}
+
+#[test]
 fn blurred_letters_are_not_read_as_one_wider_glyph() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["en-memo"], &["scan100"])[0];

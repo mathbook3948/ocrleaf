@@ -516,6 +516,7 @@ impl<'a> Engine<'a> {
             bigrams: None,
             kinds: &self.kinds,
             reaches: self.recognizer.templates().reaches(),
+            bearings: self.recognizer.templates().bearings(),
             spacing: Spacing::new(
                 Some(fallback_gap(segmented.height).max(2)),
                 0,
@@ -576,6 +577,7 @@ impl<'a> Engine<'a> {
             bigrams: options.language_model.then_some(&self.bigrams),
             kinds: &self.kinds,
             reaches: self.recognizer.templates().reaches(),
+            bearings: self.recognizer.templates().bearings(),
             spacing,
             space_gain: self.params.space_gain,
             lambda: self.params.lambda,
@@ -651,6 +653,7 @@ impl<'a> Engine<'a> {
             &path,
             segmented.height,
             &self.kinds,
+            self.recognizer.templates().bearings(),
             options.script_prior,
             options.page_gap,
         );

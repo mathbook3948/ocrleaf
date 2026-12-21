@@ -2,7 +2,7 @@ use crate::features::FEATURE_DIM;
 use crate::recognizer::SHORTLIST;
 
 /// The bytes that open a template file.
-pub const MAGIC: [u8; 8] = *b"OCRLTPL\x04";
+pub const MAGIC: [u8; 8] = *b"OCRLTPL\x05";
 /// How many classes one entry of the character index spans.
 pub const INDEX_SPAN: usize = 256;
 /// The length of the fixed header.
@@ -153,6 +153,7 @@ pub struct Templates<'a> {
     stats: &'a [u8],
     bases: &'a [u8],
     reaches: &'a [u8],
+    bearings: &'a [u8],
 }
 
 fn read_u32(bytes: &[u8], at: usize) -> u32 {
@@ -216,8 +217,9 @@ impl<'a> Templates<'a> {
             product(rows, STATS_LEN)?,
             product(variants, 4)?,
             product(classes, REACH_LEN)?,
+            product(classes, REACH_LEN)?,
         ];
-        let mut sections: [&[u8]; 8] = [&[]; 8];
+        let mut sections: [&[u8]; 9] = [&[]; 9];
         let mut at = HEADER_LEN;
         for (slot, size) in sections.iter_mut().zip(sizes) {
             let end = at.checked_add(size).ok_or(TemplateError::Layout)?;
@@ -272,6 +274,7 @@ impl<'a> Templates<'a> {
             stats: sections[5],
             bases,
             reaches: sections[7],
+            bearings: sections[8],
         })
     }
 
@@ -390,6 +393,13 @@ impl<'a> Templates<'a> {
     pub fn reaches(&self) -> &'a [u8] {
         self.reaches
     }
+
+    /// The side bearings of every class, `REACH_LEN` bytes each: the room that the advance of
+    /// the class leaves on the left of its ink, and then on the right, as the mean over the
+    /// template fonts, in signed thousandths of an em.
+    pub fn bearings(&self) -> &'a [u8] {
+        self.bearings
+    }
 }
 
 /// Everything a template file holds, in the form the builder produces it.
@@ -422,6 +432,9 @@ pub struct TemplateData {
     /// The reach of every class on its left and on its right, in thousandths of an em. A class
     /// past the end of the list has none.
     pub reaches: Vec<[u8; REACH_LEN]>,
+    /// The mean side bearing of every class on its left and on its right, in thousandths of an
+    /// em. A class past the end of the list has none.
+    pub bearings: Vec<[i8; REACH_LEN]>,
 }
 
 /// The bytes of a template file with its weights replaced by `params`, everything else kept.
@@ -491,6 +504,10 @@ pub fn serialize(data: &TemplateData) -> Vec<u8> {
     }
     for class in 0..classes {
         out.extend_from_slice(&data.reaches.get(class).copied().unwrap_or_default());
+    }
+    for class in 0..classes {
+        let bearing = data.bearings.get(class).copied().unwrap_or_default();
+        out.extend(bearing.map(|side| side as u8));
     }
     out
 }

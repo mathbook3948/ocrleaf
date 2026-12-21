@@ -45,6 +45,7 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A line of digits alone read before the page has shown a word gap is read again after the last line, so a row such as 1 2 3 4 5 is spaced whatever its place on the page.
 - Hangul syllables stand on a fixed pitch, so their gaps are measured from center to center minus that pitch, and every other gap between the ink.
 - A syllable beside a character of another kind is measured from the edge of its cell on the pitch and not from its ink, since a syllable with narrow ink, such as 적, leaves room in its cell that reads as a space before a point or a bracket.
+- On a line with a pitch, a character that is no syllable gives up the mean side bearing of its class in the template fonts, except a digit beside a digit, since a line of syllables sets its word gap by cells while the ink of a capital or a digit stands a bearing inside its advance on each side.
 - Gaps between two ideographic characters give no evidence for the word gap, and they are spaced only across a full-width space, where the language model decides.
 - Whether a run of letters or digits stands on the full-width grid is decided once for the whole run, only on a line with an ideograph or syllable, and the run is then written whole in the full-width or the ASCII forms, since a page shows one form and the twins share one shape.
 - The language model can be turned off, which leaves the recognizer, the geometry, and the word gap.

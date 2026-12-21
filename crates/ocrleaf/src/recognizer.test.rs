@@ -597,6 +597,68 @@ fn a_sliver_reaching_in_from_the_neighbour_is_cut_away_but_a_part_of_the_glyph_s
     assert_eq!(width, 10);
 }
 
+fn slanted_page(side: usize) -> BitPage {
+    let mut page = BitPage::with_rows(side, side);
+    for y in 0..side {
+        let mut row = vec![0u64; side.div_ceil(64)];
+        let from = 20 - y / 4;
+        for x in from..from + 6 {
+            row[x / 64] |= 1 << (x % 64);
+        }
+        page.push_row(&row);
+    }
+    page
+}
+
+#[test]
+fn a_cut_along_a_tilt_fills_the_steps_of_a_stroke_and_takes_no_ink_away() {
+    let page = slanted_page(48);
+    let frame = Frame::new(14_000);
+    let region = InkBox {
+        x0: 8,
+        y0: 8,
+        x1: 38,
+        y1: 30,
+    };
+    let mut cutter = Cutter::new();
+    let (width, height, ink) = cutter.cut(&page, frame, region).unwrap();
+    let cut = cutter.tight(width, height);
+    let (mut nearest, mut kept) = (0, 0);
+    for fy in region.y0..region.y1 {
+        for fx in region.x0..region.x1 {
+            let (x, y) = frame.page_pixel(i64::from(fx), i64::from(fy), page.width, page.height);
+            let on_page = x >= 0 && y >= 0 && x < 48 && y < 48;
+            if !on_page || !page.get(x as usize, y as usize) {
+                continue;
+            }
+            nearest += 1;
+            let (tx, ty) = ((fx - ink.x0) as usize, (fy - ink.y0) as usize);
+            kept += usize::from(cut[ty * width + tx] != 0);
+        }
+    }
+    assert_eq!(kept, nearest);
+    assert!(cut.iter().filter(|&&pixel| pixel != 0).count() > nearest);
+}
+
+#[test]
+fn a_cut_of_an_upright_page_is_the_page_itself() {
+    let page = slanted_page(48);
+    let region = InkBox {
+        x0: 8,
+        y0: 8,
+        x1: 38,
+        y1: 30,
+    };
+    let mut cutter = Cutter::new();
+    let (width, height, _) = cutter.cut(&page, Frame::new(0), region).unwrap();
+    let inked = cutter
+        .tight(width, height)
+        .iter()
+        .filter(|&&pixel| pixel != 0)
+        .count();
+    assert_eq!(inked, 6 * 22);
+}
+
 fn ranked_of(classes: &[u32]) -> Ranked {
     let mut ranked = Ranked {
         items: [Candidate::default(); OUTPUT],

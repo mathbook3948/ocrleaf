@@ -57,3 +57,30 @@ fn frame_round_trip() {
     let (back_x, back_y) = frame.to_image(x, y);
     assert!((back_x - 812.0).abs() < 0.1 && (back_y - 1500.0).abs() < 0.1);
 }
+
+#[test]
+fn the_shares_of_a_frame_pixel_add_up_to_the_whole_of_it() {
+    for milli in [0, 2_000, -15_000, 44_000] {
+        let frame = Frame::new(milli);
+        for (fx, fy) in [(0, 0), (17, 3), (250, 990)] {
+            let shares: i64 = frame
+                .page_cover(fx, fy, 2000, 2000)
+                .iter()
+                .map(|&(_, share)| share)
+                .sum();
+            assert_eq!(shares, COVER_FULL);
+        }
+    }
+}
+
+#[test]
+fn a_frame_pixel_of_an_upright_page_lies_on_one_page_pixel() {
+    let frame = Frame::new(0);
+    let cover = frame.page_cover(17, 3, 100, 100);
+    let whole: Vec<(i64, i64)> = cover
+        .iter()
+        .filter(|&&(_, share)| share == COVER_FULL)
+        .map(|&(pixel, _)| pixel)
+        .collect();
+    assert_eq!(whole, vec![frame.page_pixel(17, 3, 100, 100)]);
+}

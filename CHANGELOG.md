@@ -14,6 +14,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- Small print on a tilted page is read right more often, such as `taken` and `and` that were read with a Hangul letter for the last two letters on a page turned by 15 degrees, since a glyph cut along the tilt now also takes the pixels that lie at least half on ink, which fills the steps that the turn leaves along a stroke.
 - A point, a comma, a colon, or a bracket after a Korean syllable is spaced from it far less often, as in `목적.` and `한빛시스템(주)` that were read as `목적 .` and `한빛시스템 (주)`, since a syllable beside a character of another kind is now measured from the edge of its cell and not from its ink.
 - Letters, digits, and marks in a Korean line are spaced from each other far less often, as in `38MB`, `SDK`, and `2,739,500원` that were read as `38M B`, `SD K`, and `2, 739, 500원`, since on a line of syllables each of them is now measured between the mean side bearings of its class and not between the ink.
 - A word that ends in f, such as of or if, keeps the space after it far more often, as in `of hire` and `if the` that were read as `ofhire` and `ifthe`, since a space is no longer charged for the part of a narrow gap that the two letters beside it account for by how far their ink stands past their advance in the template fonts.

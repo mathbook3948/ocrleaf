@@ -186,6 +186,17 @@ fn letters_and_digits_in_a_korean_line_are_not_spaced_from_each_other() {
 }
 
 #[test]
+fn small_letters_on_a_tilted_page_are_not_read_as_one_wider_glyph() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["en-dense"], &["rot15"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(
+        text.contains("taken from both banks and from the middle of the span"),
+        "{text}"
+    );
+}
+
+#[test]
 fn blurred_letters_are_not_read_as_one_wider_glyph() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["en-memo"], &["scan100"])[0];

@@ -114,6 +114,34 @@ fn a_gap_one_pixel_wide_between_two_strokes_keeps_its_contrast() {
 }
 
 #[test]
+fn the_ripple_a_pixel_away_from_a_stroke_edge_stays_within_a_twentieth_of_the_step() {
+    let (ink, paper) = (30u8, 230u8);
+    let allowed = (paper - ink) / 20;
+    for dpi in [72, 100, 150, 199] {
+        let row: Vec<u8> = (0..24).map(|x| if x < 12 { ink } else { paper }).collect();
+        let (_, out) = collect(spec(24, 1, dpi), &[row]);
+        let edge = out[0].len() / 2;
+        let pixel = 300usize.div_ceil(dpi as usize);
+        assert!(
+            out[0][..edge - pixel].iter().all(|&v| v <= ink + allowed),
+            "{dpi} {:?}",
+            out[0]
+        );
+        assert!(
+            out[0][edge + pixel..].iter().all(|&v| v >= paper - allowed),
+            "{dpi} {:?}",
+            out[0]
+        );
+        let middle = ink / 2 + paper / 2;
+        let crossings = out[0]
+            .windows(2)
+            .filter(|pair| (pair[0] < middle) != (pair[1] < middle))
+            .count();
+        assert_eq!(crossings, 1, "{dpi} {:?}", out[0]);
+    }
+}
+
+#[test]
 fn the_window_is_one_at_its_centre_and_nothing_at_every_other_pixel() {
     assert_eq!(kernel(0), ANGLE_ONE);
     for pixels in 1..=LOBES {

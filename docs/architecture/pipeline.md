@@ -16,6 +16,7 @@ A page is read in stages that each hold less than the whole page in memory and d
 - Components are found from runs in one pass with 8-connectivity, keeping only a box, a pixel count, and an edge count each, so memory follows the page width.
 - Components are judged by scale-free ratios of their pixels, box, and edge count, so a letter, a bar, a solid mark, and a thin wire are told apart at any resolution.
 - Underlines, borders, grids, halftone, texture, chart bars, and drawings are split out as non-text and never read, and a lone stroke or glyph is read wherever no drawing crowds it.
+- A long line vouches for the text around it by its words above the default confidence floor and never by the floor a caller sets, so that option filters words and leaves the judgement of texture alone.
 - Skew is the projection profile of the bottom centers of glyph-sized components, voted by letters alone when the page has enough of them.
 - The page is never rotated, and the skew angle defines a frame that components, lines, and rules are turned into mathematically.
 - Rules are found inside line art in the deskewed frame and traced on the packed page for their true extent.

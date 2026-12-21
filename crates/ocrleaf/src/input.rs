@@ -62,6 +62,7 @@ const TAPS: usize = 2 * LOBES as usize;
 const ANGLE_BITS: u32 = 28;
 const ANGLE_ONE: i64 = 1 << ANGLE_BITS;
 const PI: i64 = 843_314_857;
+const _: () = assert!(LOBES * PI <= 3_037_000_499);
 
 fn sine(half_turns: i64) -> i64 {
     let within = half_turns.rem_euclid(2 * ANGLE_ONE);

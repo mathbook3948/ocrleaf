@@ -7,6 +7,7 @@ use crate::input::PageSpec;
 use crate::input::Scale;
 use crate::lines;
 use crate::lines::Line;
+use crate::options::DEFAULT_MIN_PERMILLE;
 use crate::orient;
 use crate::pipeline;
 use crate::reader::COMPONENT_BYTES;
@@ -31,7 +32,7 @@ use crate::texture::LineRead;
 use crate::trig::Frame;
 
 pub(super) const PAGE_SCRIPT_MASS: u32 = 16;
-fn line_read(line: &Line, words: &[(decode::Word, u16)], min_permille: u16) -> Option<LineRead> {
+fn line_read(line: &Line, words: &[(decode::Word, u16)]) -> Option<LineRead> {
     let glyphs: u32 = words.iter().map(|(word, _)| word.chars).sum();
     if glyphs == 0 {
         return None;
@@ -48,7 +49,7 @@ fn line_read(line: &Line, words: &[(decode::Word, u16)], min_permille: u16) -> O
         glyphs,
         kept: words
             .iter()
-            .filter(|(_, permille)| *permille >= min_permille)
+            .filter(|(_, permille)| *permille >= DEFAULT_MIN_PERMILLE)
             .map(|(word, _)| word.chars)
             .sum(),
         permille: (total / u64::from(glyphs)) as u32,
@@ -280,7 +281,7 @@ pub(crate) fn read_bits_with(
         engine.gaps.waiting = false;
         let (words, held) = engine.read_line_words(governor, &mut budget, sheet, line, options)?;
         governor.spend()?;
-        if let Some(read) = line_read(line, &words, options.min_permille) {
+        if let Some(read) = line_read(line, &words) {
             reads.push(read);
         }
         for (word, permille) in &words {
@@ -306,7 +307,7 @@ pub(crate) fn read_bits_with(
             let (words, held) =
                 engine.read_line_words(governor, &mut budget, sheet, line, options)?;
             governor.spend()?;
-            if let Some(read) = line_read(line, &words, options.min_permille) {
+            if let Some(read) = line_read(line, &words) {
                 reads[owners[at]] = read;
             }
             let rebuilt = page_line(governor, sheet, line, words, held, options.min_permille)?;

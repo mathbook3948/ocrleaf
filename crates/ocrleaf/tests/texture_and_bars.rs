@@ -101,7 +101,7 @@ fn a_textured_region_without_text_gives_no_words() {
         strays.extend(text_of(&read_at(&art.image, 150)));
     }
     println!("strays {strays:?}");
-    assert!(strays.len() <= 10, "strays {strays:?}");
+    assert!(strays.len() <= 7, "strays {strays:?}");
 }
 
 #[test]

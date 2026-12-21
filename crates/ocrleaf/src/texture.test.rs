@@ -71,6 +71,21 @@ fn a_long_line_whose_words_the_page_drops_vouches_for_nothing() {
 }
 
 #[test]
+fn a_short_line_that_matches_well_in_the_middle_of_a_texture_is_texture() {
+    let mut reads = scattered(6, 100.0, 3, 150);
+    reads.push(read_of(30.0, (220.0, 180.0), 3, 480));
+    assert_eq!(texture_lines(&reads), vec![true; 7]);
+}
+
+#[test]
+fn short_lines_that_match_well_together_are_text_beside_a_texture() {
+    let mut reads = scattered(6, 100.0, 3, 150);
+    reads.extend(scattered(3, 120.0, 3, 800));
+    let verdict = texture_lines(&reads);
+    assert!(verdict[6..].iter().all(|texture| !texture));
+}
+
+#[test]
 fn a_few_poor_lines_are_not_enough_to_call_a_texture() {
     let reads = scattered(3, 100.0, 2, 100);
     assert_eq!(texture_lines(&reads), vec![false; 3]);

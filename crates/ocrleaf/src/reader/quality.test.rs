@@ -96,6 +96,22 @@ fn kana_set_in_a_mincho_font_is_read_under_the_centroids_of_its_style() {
 }
 
 #[test]
+fn small_print_scanned_at_150_dpi_keeps_the_gaps_between_its_letters() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["en-fine-print"], &["scan150"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(
+        text.contains("In these terms, the Owner means the"),
+        "{text}"
+    );
+    assert!(text.contains("The hire charge is due in full"), "{text}");
+    assert!(
+        text.contains("The Owner is not liable for any loss of profit"),
+        "{text}"
+    );
+}
+
+#[test]
 fn blurred_letters_are_not_read_as_one_wider_glyph() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["en-memo"], &["scan100"])[0];

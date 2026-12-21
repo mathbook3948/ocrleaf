@@ -10,6 +10,8 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A texture, such as gravel or paper grain, is read as stray characters less often, since a long line counts as a sign of text around it only by the glyphs of the words the page keeps, and no longer by words it drops as unreadable.
+- Small print scanned at 150 dpi or less is read right far more often, such as the opening clause of a page of terms that came out as scattered Hangul letters and Han characters, since a page below 200 dpi is now enlarged under a Lanczos window, which keeps the gaps between blurred letters open where blending neighbours closed them.
 - Korean and Japanese set in a serif font are read right more often, such as で in 町内会では, と in 春と秋, and く in ください set in a mincho font, which were read as ゼ, も, and an angle bracket, since a Hangul syllable or a kana now holds a centroid for the serif style beside the one over all fonts, and a line whose glyphs agree on the serif style is read under it.
 - A colon, a hyphen, or a bracket in a line with no Han character or kana is never written in its full-width form.
 - A colon or a bracket in a Korean line is read in its full-width form less often, since a full-width mark no longer counts as a sign that the line is in an ideographic script.

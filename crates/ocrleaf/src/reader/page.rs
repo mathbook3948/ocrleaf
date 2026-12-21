@@ -31,7 +31,7 @@ use crate::texture::LineRead;
 use crate::trig::Frame;
 
 pub(super) const PAGE_SCRIPT_MASS: u32 = 16;
-fn line_read(line: &Line, words: &[(decode::Word, u16)]) -> Option<LineRead> {
+fn line_read(line: &Line, words: &[(decode::Word, u16)], min_permille: u16) -> Option<LineRead> {
     let glyphs: u32 = words.iter().map(|(word, _)| word.chars).sum();
     if glyphs == 0 {
         return None;
@@ -46,6 +46,11 @@ fn line_read(line: &Line, words: &[(decode::Word, u16)]) -> Option<LineRead> {
         y: (frame_box.y0 + frame_box.y1) / 2.0,
         height: frame_box.y1 - frame_box.y0,
         glyphs,
+        kept: words
+            .iter()
+            .filter(|(_, permille)| *permille >= min_permille)
+            .map(|(word, _)| word.chars)
+            .sum(),
         permille: (total / u64::from(glyphs)) as u32,
     })
 }
@@ -275,7 +280,7 @@ pub(crate) fn read_bits_with(
         engine.gaps.waiting = false;
         let (words, held) = engine.read_line_words(governor, &mut budget, sheet, line, options)?;
         governor.spend()?;
-        if let Some(read) = line_read(line, &words) {
+        if let Some(read) = line_read(line, &words, options.min_permille) {
             reads.push(read);
         }
         for (word, permille) in &words {
@@ -301,7 +306,7 @@ pub(crate) fn read_bits_with(
             let (words, held) =
                 engine.read_line_words(governor, &mut budget, sheet, line, options)?;
             governor.spend()?;
-            if let Some(read) = line_read(line, &words) {
+            if let Some(read) = line_read(line, &words, options.min_permille) {
                 reads[owners[at]] = read;
             }
             let rebuilt = page_line(governor, sheet, line, words, held, options.min_permille)?;

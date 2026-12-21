@@ -55,8 +55,8 @@ fn a_page_below_200_dpi_is_enlarged_to_300_dpi() {
     let (scale, out) = collect(spec(2, 2, 100), &[vec![0, 100], vec![0, 100]]);
     assert_eq!((scale.width, scale.height, scale.dpi), (6, 6, 300));
     assert_eq!(out.len(), 6);
-    assert_eq!(out[0], vec![0, 0, 33, 67, 100, 100]);
-    assert_eq!(out[5], vec![0, 0, 33, 67, 100, 100]);
+    assert_eq!(out[0], vec![0, 0, 30, 70, 100, 112]);
+    assert_eq!(out[5], vec![0, 0, 30, 70, 100, 112]);
 
     let (scale, out) = collect(spec(2, 2, 60), &[vec![0, 0], vec![0, 0]]);
     assert_eq!((scale.width, scale.height, scale.dpi), (10, 10, 300));
@@ -85,34 +85,54 @@ fn every_dpi_below_200_reaches_300_and_boxes_map_back_exactly() {
 }
 
 #[test]
-fn enlarging_blends_rows_and_keeps_a_flat_page_flat() {
+fn enlarging_keeps_a_step_steep_and_a_flat_page_flat() {
     let (_, out) = collect(spec(1, 2, 100), &[vec![0], vec![200]]);
     assert_eq!(
         out,
         vec![
             vec![0; 3],
             vec![0; 3],
-            vec![67; 3],
-            vec![133; 3],
+            vec![60; 3],
+            vec![140; 3],
             vec![200; 3],
-            vec![200; 3]
+            vec![223; 3]
         ]
     );
-    let (_, flat) = collect(spec(5, 3, 100), &vec![vec![77; 5]; 3]);
-    assert_eq!(flat.len(), 9);
-    assert!(
-        flat.iter()
-            .all(|row| row.len() == 15 && row.iter().all(|&v| v == 77))
-    );
+    for dpi in [199, 150, 100, 72] {
+        let (_, flat) = collect(spec(5, 9, dpi), &vec![vec![77; 5]; 9]);
+        assert!(flat.iter().flatten().all(|&v| v == 77), "{dpi}");
+    }
+}
+
+#[test]
+fn a_gap_one_pixel_wide_between_two_strokes_keeps_its_contrast() {
+    let row = vec![255, 255, 40, 40, 120, 40, 40, 255, 255];
+    let (_, out) = collect(spec(9, 1, 150), &[row]);
+    let gap = out[0][8..10].iter().copied().max().unwrap();
+    let stroke = out[0][4..8].iter().copied().min().unwrap();
+    assert!(gap - stroke >= 120 - 40, "{:?}", out[0]);
+}
+
+#[test]
+fn the_window_is_one_at_its_centre_and_nothing_at_every_other_pixel() {
+    assert_eq!(kernel(0), ANGLE_ONE);
+    for pixels in 1..=LOBES {
+        assert!(
+            kernel(pixels * ANGLE_ONE).abs() < ANGLE_ONE >> 20,
+            "{pixels}"
+        );
+    }
+    assert!((sine(ANGLE_ONE / 2) - ANGLE_ONE).abs() < ANGLE_ONE >> 20);
+    assert!((sine(3 * ANGLE_ONE / 2) + ANGLE_ONE).abs() < ANGLE_ONE >> 20);
 }
 
 #[test]
 fn rows_are_released_as_they_arrive() {
     let mut resampler = Resampler::new(spec(4, 6, 100)).unwrap();
     let mut seen = 0;
-    for _ in 0..6 {
+    for pushed in 1..=6 {
         resampler.push(&[9; 4], &mut |_| seen += 1).unwrap();
-        assert!(seen >= 1);
+        assert!(seen + 3 * LOBES as usize >= 3 * pushed, "{pushed}");
     }
     assert_eq!(seen, 18);
     resampler.finish().unwrap();

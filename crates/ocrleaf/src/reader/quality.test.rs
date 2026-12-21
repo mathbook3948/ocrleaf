@@ -148,6 +148,24 @@ fn a_word_that_ends_in_f_keeps_the_space_after_it() {
 }
 
 #[test]
+fn a_mark_after_a_narrow_syllable_is_not_spaced_from_it() {
+    let mut reader = Engine::new().unwrap();
+    for (page, wanted) in [
+        ("ko-small", "목적."),
+        ("ko-invoice", "한빛시스템(주)"),
+        ("ko-invoice", "6일(월)"),
+        ("ko-letter", "알림."),
+    ] {
+        let case = &selected(&[page], &["clean"])[0];
+        let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+        assert!(
+            text.split_whitespace().any(|word| word.contains(wanted)),
+            "{page} {wanted}: {text}"
+        );
+    }
+}
+
+#[test]
 fn blurred_letters_are_not_read_as_one_wider_glyph() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["en-memo"], &["scan100"])[0];

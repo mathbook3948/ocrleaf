@@ -45,6 +45,24 @@ fn writing_twice_gives_the_same_bytes() {
 }
 
 #[test]
+fn the_weights_of_a_file_are_read_whatever_characters_it_was_built_for() {
+    let data = BigramData {
+        params: DecodeParams {
+            lambda: 77,
+            ..DecodeParams::default()
+        },
+        ..sample()
+    };
+    let bytes = serialize(&data);
+    assert!(Bigrams::parse(&bytes, "!a").is_err());
+    assert_eq!(Bigrams::params_of(&bytes).unwrap(), data.params);
+    assert_eq!(
+        Bigrams::params_of(&bytes[..8]).unwrap_err(),
+        BigramError::Header
+    );
+}
+
+#[test]
 fn a_file_for_other_characters_is_refused() {
     let bytes = serialize(&sample());
     assert_eq!(

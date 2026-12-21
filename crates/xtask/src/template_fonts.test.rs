@@ -13,26 +13,36 @@ fn eval_fonts() -> Vec<FontEntry> {
 #[test]
 fn rows_are_parsed_with_their_weights() {
     let tsv = format!(
-        "{HEADER}\na\tofl/x/Y.ttf\t{HASH}\t400,700\ttrain\nb\tofl/z/Z.ttf\t{HASH}\t-\tholdout\n"
+        "{HEADER}\na\tofl/x/Y.ttf\t{HASH}\t400,700\ttrain\tsans\nb\tofl/z/Z.ttf\t{HASH}\t-\tholdout\tserif\n"
     );
     let fonts = parse_template_fonts(&tsv).unwrap();
     assert_eq!(fonts[0].weights, vec![400, 700]);
     assert!(fonts[1].weights.is_empty());
     assert!(!fonts[0].holdout);
     assert!(fonts[1].holdout);
+    assert!(!fonts[0].serif);
+    assert!(fonts[1].serif);
 }
 
 #[test]
 fn bad_rows_are_refused() {
     assert!(parse_template_fonts("name\tpath\tsha256\n").is_err());
     assert!(parse_template_fonts(&format!("{HEADER}\na\tofl/x/Y.ttf\t{HASH}\n")).is_err());
-    for tail in ["bold\ttrain", "-\tvalidation", "-"] {
+    for tail in [
+        "bold\ttrain\tsans",
+        "-\tvalidation\tsans",
+        "-\ttrain\tround",
+        "-\ttrain",
+    ] {
         assert!(
             parse_template_fonts(&format!("{HEADER}\na\tofl/x/Y.ttf\t{HASH}\t{tail}\n")).is_err()
         );
     }
     assert!(
-        parse_template_fonts(&format!("{HEADER}\na\tapache/x/Y.ttf\t{HASH}\t-\ttrain\n")).is_err()
+        parse_template_fonts(&format!(
+            "{HEADER}\na\tapache/x/Y.ttf\t{HASH}\t-\ttrain\tsans\n"
+        ))
+        .is_err()
     );
 }
 
@@ -45,7 +55,7 @@ fn template_fonts_never_include_an_evaluation_font() {
 fn the_overlap_check_catches_a_shared_family() {
     let eval = eval_fonts();
     let sibling = format!(
-        "{HEADER}\nx\t{}\t{HASH}\t-\ttrain\n",
+        "{HEADER}\nx\t{}\t{HASH}\t-\ttrain\tsans\n",
         eval[0].path.replace("Regular", "Bold")
     );
     assert_eq!(
@@ -62,7 +72,7 @@ fn the_overlap_check_catches_a_shared_design_under_another_family_name() {
         .find(|font| design(&font.path) == "source-han-sans")
         .unwrap();
     for directory in ["notosanskr", "notosansjp", "sourcesans3"] {
-        let template = format!("{HEADER}\nx\tofl/{directory}/X.ttf\t{HASH}\t-\ttrain\n");
+        let template = format!("{HEADER}\nx\tofl/{directory}/X.ttf\t{HASH}\t-\ttrain\tsans\n");
         assert_eq!(
             overlaps(
                 &parse_template_fonts(&template).unwrap(),

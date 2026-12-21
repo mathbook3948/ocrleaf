@@ -9,6 +9,7 @@ use crate::pair_file::Pairs;
 use crate::script::kind_of;
 use crate::template_file::MAX_DIM_FULL;
 use crate::template_file::Params;
+use crate::template_file::STYLE_SLOTS;
 use crate::template_file::TemplateError;
 use crate::template_file::Templates;
 use crate::trig::Frame;
@@ -29,6 +30,8 @@ const CONFIDENCE_PENALTY: Penalty = Penalty {
     rare_penalty: 160,
 };
 const COARSE_CLAMP: i32 = 255;
+const PLAIN_PLACE: u8 = 0;
+const MERGED_PLACE: u8 = 1;
 const CALIBRATION_BASELINES: usize = 5;
 const CALIBRATION_EMS: usize = 15;
 const EM_SCALE: i64 = 16;
@@ -93,6 +96,27 @@ pub(crate) struct Recognition {
     pub(crate) shortlist: [Candidate; SHORTLIST],
     pub(crate) len: usize,
     pub(crate) ink: InkBox,
+    pub(crate) style: Style,
+}
+
+/// Which centroid of every class a glyph is matched against. A class may hold, beside the
+/// centroid over all of its drawings, one more for each font style that stands away from it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Style {
+    /// The centroid over all drawings of every class.
+    #[default]
+    Merged,
+    /// The centroid of this style where a class has one, and the merged one elsewhere.
+    Of(u8),
+}
+
+impl Style {
+    fn reads(self, place: u8) -> bool {
+        match self {
+            Self::Merged => place <= MERGED_PLACE,
+            Self::Of(style) => place == PLAIN_PLACE || place == MERGED_PLACE + 1 + style,
+        }
+    }
 }
 
 /// The ranked candidates handed out for one glyph, by distance, except that the candidate the
@@ -148,6 +172,8 @@ pub(crate) struct Recognizer<'a> {
     pub(crate) params: Params,
     rare: [(usize, usize); RARE_RANGES.len()],
     sizes: Vec<Size>,
+    places: Vec<u8>,
+    style: Style,
     pairs: Pairs<'a>,
     buffers: Box<Buffers>,
 }
@@ -161,6 +187,20 @@ enum Size {
 
 fn as_signed(byte: u8) -> i32 {
     i32::from(byte as i8)
+}
+
+fn keep_nearest_of_each_class(sorted: &mut [Candidate]) -> usize {
+    let mut kept = 0;
+    for at in 0..sorted.len() {
+        if sorted[..kept]
+            .iter()
+            .all(|held| held.class != sorted[at].class)
+        {
+            sorted[kept] = sorted[at];
+            kept += 1;
+        }
+    }
+    kept
 }
 
 fn insert_sorted(list: &mut [Candidate], len: &mut usize, candidate: Candidate) {
@@ -378,7 +418,7 @@ impl Cutter {
 impl Recognizer<'static> {
     /// The number of classes in the embedded templates, read in place without allocating.
     pub(crate) fn embedded_classes() -> Result<usize, TemplateError> {
-        Ok(Templates::parse(EMBEDDED)?.classes)
+        Ok(Templates::parse(EMBEDDED)?.rows)
     }
 
     /// A recognizer over the embedded templates and their look-alike pairs, with its work areas
@@ -392,7 +432,7 @@ impl<'a> Recognizer<'a> {
     /// The heap bytes a recognizer over `classes` template classes holds: its work areas and the
     /// size of each class.
     pub(crate) const fn heap_bytes(classes: usize) -> usize {
-        size_of::<Buffers>() + classes * size_of::<Size>()
+        size_of::<Buffers>() + classes * (size_of::<Size>() + size_of::<u8>())
     }
 
     /// A recognizer over the given template file, with its work areas allocated once.
@@ -403,12 +443,19 @@ impl<'a> Recognizer<'a> {
             let after = char::from_u32(last as u32 + 1).unwrap_or(last);
             *slot = (templates.lower_bound(first), templates.lower_bound(after));
         }
-        let sizes = (0..templates.classes)
-            .map(|class| {
-                let shape = templates.shape(class);
+        let mut places = vec![PLAIN_PLACE; templates.rows];
+        for class in 0..templates.classes {
+            for (style, row) in templates.variants_of(class).enumerate() {
+                places[class] = MERGED_PLACE;
+                places[row] = MERGED_PLACE + 1 + style as u8;
+            }
+        }
+        let sizes = (0..templates.rows)
+            .map(|row| {
+                let shape = templates.shape(row);
                 if shape.height >= SMALL_MARK_MILLI || shape.width >= SMALL_MARK_MILLI {
                     Size::Plain
-                } else if kind_of(templates.char_of(class)).is_ideographic() {
+                } else if kind_of(templates.char_of(templates.class_of_row(row))).is_ideographic() {
                     Size::IdeographicMark
                 } else {
                     Size::Mark
@@ -420,6 +467,8 @@ impl<'a> Recognizer<'a> {
             params: templates.params,
             rare,
             sizes,
+            places,
+            style: Style::Merged,
             pairs: Pairs::EMPTY,
             buffers: Box::new(Buffers {
                 features: Scratch::new(),
@@ -435,6 +484,43 @@ impl<'a> Recognizer<'a> {
     pub(crate) fn with_pairs(mut self, bytes: &'a [u8]) -> Result<Self, TemplateError> {
         self.pairs = Pairs::parse(bytes, &self.templates)?;
         Ok(self)
+    }
+
+    /// Chooses the centroids that the glyphs recognized from now on are matched against.
+    pub(crate) fn set_style(&mut self, style: Style) {
+        self.style = style;
+    }
+
+    /// The shape distances of the glyph recognized last to the class that reads it best: first
+    /// to the merged centroid of that class, then to the one of each style. Returns `None` where
+    /// the class has a single centroid, which tells nothing of the style.
+    pub(crate) fn styles(&self, recognition: &Recognition) -> Option<([u32; STYLE_SLOTS], usize)> {
+        if recognition.len == 0 {
+            return None;
+        }
+        let class = recognition.shortlist[0].class as usize;
+        let templates = self.templates;
+        let projected = &self.buffers.projected[..templates.dim_full];
+        let coarse_width = templates.dim_coarse;
+        let mut distances = [0u32; STYLE_SLOTS];
+        let mut count = 0;
+        for row in core::iter::once(class).chain(templates.variants_of(class)) {
+            let stored = templates.coarse_all()[row * coarse_width..][..coarse_width]
+                .iter()
+                .chain(templates.fine(row));
+            let distance: i32 = projected
+                .iter()
+                .zip(stored)
+                .map(|(&target, &stored)| {
+                    let difference = target - as_signed(stored);
+                    difference * difference
+                })
+                .sum();
+            distances[count] = distance as u32;
+            count += 1;
+        }
+        work::add((count * templates.dim_full) as u64);
+        (count > 1).then_some((distances, count))
     }
 
     pub(crate) fn templates(&self) -> &Templates<'a> {
@@ -466,22 +552,66 @@ impl<'a> Recognizer<'a> {
         }
     }
 
+    fn nearest_classes(&self) -> ([Candidate; SHORTLIST], usize) {
+        let templates = self.templates;
+        let projected = &self.buffers.projected;
+        let coarse_width = templates.dim_coarse;
+        let mut shortlist = [Candidate::default(); SHORTLIST];
+        let mut len = 0;
+        for (row, centroid) in templates
+            .coarse_all()
+            .chunks_exact(coarse_width)
+            .enumerate()
+        {
+            if !self.style.reads(self.places[row]) {
+                continue;
+            }
+            let mut distance = 0i32;
+            for (&target, &stored) in projected[..coarse_width].iter().zip(centroid) {
+                let difference = target - as_signed(stored);
+                distance += difference * difference;
+            }
+            insert_sorted(
+                &mut shortlist,
+                &mut len,
+                Candidate {
+                    class: row as u32,
+                    distance: distance as u32,
+                },
+            );
+        }
+        work::add((templates.rows * coarse_width) as u64);
+        for candidate in &mut shortlist[..len] {
+            let fine = templates.fine(candidate.class as usize);
+            let mut distance = candidate.distance as i32;
+            for (&target, &stored) in projected[coarse_width..templates.dim_full].iter().zip(fine) {
+                let difference = target - as_signed(stored);
+                distance += difference * difference;
+            }
+            candidate.distance = distance as u32;
+            candidate.class = templates.class_of_row(candidate.class as usize) as u32;
+        }
+        shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
+        len = keep_nearest_of_each_class(&mut shortlist[..len]);
+        (shortlist, len)
+    }
+
     fn add_marks(&self, shortlist: &mut [Candidate], len: &mut usize) {
         let templates = self.templates;
         let projected = &self.buffers.projected[..templates.dim_full];
         let coarse_width = templates.dim_coarse;
         let mut matched = 0;
-        for (class, &size) in self.sizes.iter().enumerate() {
-            if size == Size::Plain
-                || shortlist[..*len]
-                    .iter()
-                    .any(|held| held.class as usize == class)
-            {
+        for (row, &size) in self.sizes.iter().enumerate() {
+            if size == Size::Plain || !self.style.reads(self.places[row]) {
                 continue;
             }
-            let stored = templates.coarse_all()[class * coarse_width..][..coarse_width]
+            let class = templates.class_of_row(row) as u32;
+            if row < templates.classes && shortlist[..*len].iter().any(|held| held.class == class) {
+                continue;
+            }
+            let stored = templates.coarse_all()[row * coarse_width..][..coarse_width]
                 .iter()
-                .chain(templates.fine(class));
+                .chain(templates.fine(row));
             let distance: i32 = projected
                 .iter()
                 .zip(stored)
@@ -491,16 +621,19 @@ impl<'a> Recognizer<'a> {
                 })
                 .sum();
             matched += 1;
-            insert_sorted(
-                shortlist,
-                len,
-                Candidate {
-                    class: class as u32,
-                    distance: distance as u32,
-                },
-            );
+            let found = Candidate {
+                class,
+                distance: distance as u32,
+            };
+            match shortlist[..*len]
+                .iter_mut()
+                .find(|held| held.class == class)
+            {
+                Some(held) => held.distance = held.distance.min(found.distance),
+                None => insert_sorted(shortlist, len, found),
+            }
         }
-        work::add((templates.classes + matched * templates.dim_full) as u64);
+        work::add((templates.rows + matched * templates.dim_full) as u64);
     }
 
     /// Matches the glyph inside a region of the deskewed frame, sampling the page along the frame.
@@ -525,41 +658,9 @@ impl<'a> Recognizer<'a> {
             );
         }
         self.project();
+        let (mut shortlist, mut len) = self.nearest_classes();
         let templates = self.templates;
         let projected = &self.buffers.projected;
-        let coarse_width = templates.dim_coarse;
-        let mut shortlist = [Candidate::default(); SHORTLIST];
-        let mut len = 0;
-        for (class, centroid) in templates
-            .coarse_all()
-            .chunks_exact(coarse_width)
-            .enumerate()
-        {
-            let mut distance = 0i32;
-            for (&target, &stored) in projected[..coarse_width].iter().zip(centroid) {
-                let difference = target - as_signed(stored);
-                distance += difference * difference;
-            }
-            insert_sorted(
-                &mut shortlist,
-                &mut len,
-                Candidate {
-                    class: class as u32,
-                    distance: distance as u32,
-                },
-            );
-        }
-        work::add((templates.classes * coarse_width) as u64);
-        for candidate in &mut shortlist[..len] {
-            let fine = templates.fine(candidate.class as usize);
-            let mut distance = candidate.distance as i32;
-            for (&target, &stored) in projected[coarse_width..templates.dim_full].iter().zip(fine) {
-                let difference = target - as_signed(stored);
-                distance += difference * difference;
-            }
-            candidate.distance = distance as u32;
-        }
-        shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
         work::add(len as u64);
         self.add_marks(&mut shortlist, &mut len);
         shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
@@ -587,21 +688,34 @@ impl<'a> Recognizer<'a> {
             shortlist,
             len,
             ink,
+            style: self.style,
         })
     }
 
-    fn penalty(&self, class: usize, ink: InkBox, context: &LineContext) -> u32 {
-        self.penalty_under(&Penalty::of(&self.params), class, ink, context)
+    fn penalty(&self, class: usize, style: Style, ink: InkBox, context: &LineContext) -> u32 {
+        self.penalty_under(&Penalty::of(&self.params), class, style, ink, context)
+    }
+
+    fn row_of(&self, class: usize, style: Style) -> usize {
+        match style {
+            Style::Of(style) => self
+                .templates
+                .variants_of(class)
+                .nth(usize::from(style))
+                .unwrap_or(class),
+            Style::Merged => class,
+        }
     }
 
     fn penalty_under(
         &self,
         params: &Penalty,
         class: usize,
+        style: Style,
         ink: InkBox,
         context: &LineContext,
     ) -> u32 {
-        let shape = self.templates.shape(class);
+        let shape = self.templates.shape(self.row_of(class, style));
         let em = i64::from(context.em).max(1);
         let to_milli = |pixels16: i64| pixels16 * 1000 / em;
         let height = to_milli(i64::from(ink.y1 - ink.y0) * EM_SCALE);
@@ -657,7 +771,13 @@ impl<'a> Recognizer<'a> {
         let index = class as usize;
         let extra = self.prior_under(&CONFIDENCE_PENALTY, index)
             + context.map_or(0, |context| {
-                self.penalty_under(&CONFIDENCE_PENALTY, index, recognition.ink, context)
+                self.penalty_under(
+                    &CONFIDENCE_PENALTY,
+                    index,
+                    recognition.style,
+                    recognition.ink,
+                    context,
+                )
             });
         Some(found.distance.saturating_add(extra))
     }
@@ -676,8 +796,10 @@ impl<'a> Recognizer<'a> {
         for candidate in &recognition.shortlist[..recognition.len] {
             let class = candidate.class as usize;
             let prior = self.prior_under(&Penalty::of(&self.params), class);
-            let extra =
-                prior + context.map_or(0, |context| self.penalty(class, recognition.ink, context));
+            let extra = prior
+                + context.map_or(0, |context| {
+                    self.penalty(class, recognition.style, recognition.ink, context)
+                });
             let scored = Candidate {
                 class: candidate.class,
                 distance: candidate.distance.saturating_add(extra),
@@ -744,6 +866,7 @@ impl<'a> Recognizer<'a> {
                             u64::from(candidate.distance)
                                 + u64::from(self.penalty(
                                     candidate.class as usize,
+                                    recognition.style,
                                     recognition.ink,
                                     &context,
                                 ))

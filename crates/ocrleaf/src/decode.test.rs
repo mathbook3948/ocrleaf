@@ -66,6 +66,7 @@ fn scored(from: u32, to: u32, x0: i32, x1: i32, candidates: &[(u32, u32)]) -> Sc
             shortlist,
             len: candidates.len(),
             ink: InkBox::default(),
+            style: crate::recognizer::Style::Merged,
         }),
         ranked,
     }

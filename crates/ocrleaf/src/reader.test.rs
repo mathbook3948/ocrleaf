@@ -971,3 +971,37 @@ fn a_table_set_apart_by_white_space_alone_is_rebuilt_too() {
         .collect();
     assert_eq!(shapes, [(5, 4), (5, 4)]);
 }
+
+#[test]
+fn glyphs_that_agree_on_a_style_carry_it_and_one_glyph_or_a_split_line_does_not() {
+    let mut one = StyleGain::default();
+    one.add(900, 100);
+    assert!(!one.agrees());
+    let mut split = StyleGain::default();
+    split.add(900, 100);
+    split.add(100, 900);
+    split.add(500, 400);
+    assert!(!split.agrees());
+    let mut agreed = StyleGain::default();
+    agreed.add(900, 100);
+    agreed.add(800, 300);
+    assert!(agreed.agrees());
+    let mut against = StyleGain::default();
+    against.add(100, 900);
+    against.add(300, 800);
+    assert!(!against.agrees());
+}
+
+#[test]
+fn the_style_of_a_line_of_any_length_is_judged_without_overflow() {
+    let mut gain = StyleGain::default();
+    for _ in 0..1_000_000 {
+        gain.add(u32::MAX, 0);
+    }
+    assert!(gain.agrees());
+    let mut loss = StyleGain::default();
+    for _ in 0..1_000_000 {
+        loss.add(0, u32::MAX);
+    }
+    assert!(!loss.agrees());
+}

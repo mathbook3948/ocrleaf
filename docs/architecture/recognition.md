@@ -12,6 +12,11 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - The crop is fitted into a fixed square keeping its aspect ratio, so size is not a feature, and size and position are judged separately against the line.
 - The feature is Liu's 8-direction gradient feature, projected by linear discriminant analysis, and a class is the mean of its projected samples.
 - Matching is nearest class centroid, with a coarse pass on the leading dimensions to prune before the full ranking.
+- A Hangul syllable or a kana that the template fonts draw in both a serif and a sans-serif style holds one centroid over all of its drawings and one more for the serif style, since the mean over all fonts stands near the sans-serif majority and away from a serif page.
+- A line is read under the serif centroids only when its glyphs sit nearer to them than to the merged ones by more than the spread among those glyphs, so a short line or a line in a script without style centroids keeps the merged ones, and a long line changes on a small lean that all of its glyphs share.
+- The style is chosen for a whole line and never glyph by glyph, since the nearest of several centroids would favour the classes that hold several over the ones that hold one.
+- The projection is fitted on whole classes and each style is only placed in it, so no dimension is spent on telling one style from another.
+- The style of a template font is a column of the font list.
 - Every glyph is also ranked in full against every small mark, since small or blurred ink carries too little shape for the coarse pass to keep a point or a comma.
 - Feature extraction and matching use integer arithmetic only, with the projection and centroids quantized to 8 bits, so the same glyph gives the same bits on every platform.
 - The templates are one binary file embedded in the crate and parsed in place, and parsing is the only gate between the file and the matcher, so a damaged file is refused and never panics or misreads.
@@ -28,6 +33,7 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - Templates come from font renders with seeded degradations and from small-print pages binarized by the engine itself, so they carry the stroke thickening and touching neighbours of real scans.
 - A change of the harvest design is made only when it raises the held-out mean by more than its noise.
 - The weights of the line context, the prior, and the calibration are chosen by `mise run tune` together with the decoding weights, never by hand.
+- `mise run styles` rebuilds only the centroids by style inside the committed projection, so a change of them moves no merged centroid and needs no pair rebuild.
 - `mise run templates` rebuilds the file by hand, and CI checks only that it parses and that the accuracy floors hold.
 - The feature code is shared with the template builder through a `build` feature that is off by default and adds no public item.
 
@@ -35,4 +41,5 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 
 - Fullwidth punctuation and its ASCII forms cannot be told apart by one glyph, and wait for the script of the neighbouring glyphs.
 - The harvest design is checked on held-out lines of ordinary sizes only, so very small and large print wait for real scans.
+- Letters, digits, marks, and Han characters hold one centroid each, as centroids by style read letters better on turned pages and worse on clean ones.
 - Look-alike pairs cover Hangul, kana, and CJK symbols only, as pairs that only size and position tell apart, such as l and I, would need the line context in the pair verdict.

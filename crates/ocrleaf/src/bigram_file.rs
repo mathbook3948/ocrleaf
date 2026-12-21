@@ -136,6 +136,33 @@ pub fn slot(first: u32, second: u32, bits: u32) -> (usize, u8) {
 }
 
 impl<'a> Bigrams<'a> {
+    /// The weights of the decoder in a bigram file, whatever character list it was built for, so
+    /// that a file rebuilt for other characters keeps them.
+    pub fn params_of(bytes: &[u8]) -> Result<DecodeParams, BigramError> {
+        if bytes.len() < HEADER_LEN || bytes[..8] != MAGIC {
+            return Err(BigramError::Header);
+        }
+        let field = |n: usize| read_u32(bytes, 8 + 4 * n);
+        let params = DecodeParams {
+            lambda: field(4),
+            reject: field(5),
+            relief: field(6),
+            inner_gap: field(7),
+            wide: field(8),
+            space_gain: field(9),
+            junk: field(10),
+            join: field(11),
+            script: field(12),
+            unseen: field(13),
+            model_join: field(14),
+        };
+        if params.in_range() {
+            Ok(params)
+        } else {
+            Err(BigramError::Range)
+        }
+    }
+
     /// Reads the sections of a bigram file without copying them, and refuses a file that was not
     /// built for the given character list.
     pub fn parse(bytes: &'a [u8], chars: &str) -> Result<Self, BigramError> {
@@ -152,23 +179,8 @@ impl<'a> Bigrams<'a> {
         }
         let bits = field(2);
         let step = field(3);
-        let params = DecodeParams {
-            lambda: field(4),
-            reject: field(5),
-            relief: field(6),
-            inner_gap: field(7),
-            wide: field(8),
-            space_gain: field(9),
-            junk: field(10),
-            join: field(11),
-            script: field(12),
-            unseen: field(13),
-            model_join: field(14),
-        };
-        if !(MIN_TABLE_BITS..=MAX_TABLE_BITS).contains(&bits)
-            || !(1..=MAX_COST).contains(&step)
-            || !params.in_range()
-        {
+        let params = Self::params_of(bytes)?;
+        if !(MIN_TABLE_BITS..=MAX_TABLE_BITS).contains(&bits) || !(1..=MAX_COST).contains(&step) {
             return Err(BigramError::Range);
         }
         let unigram_end = HEADER_LEN

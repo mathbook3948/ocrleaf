@@ -8,7 +8,7 @@ use crate::fonts::url;
 
 pub const TEMPLATE_FONTS_TSV: &str = "crates/xtask/templates/fonts.tsv";
 const CACHE: &str = ".cache/fonts";
-const HEADER: &str = "name\tpath\tsha256\tweights\tsplit";
+const HEADER: &str = "name\tpath\tsha256\tweights\tsplit\tstyle";
 const DESIGNS: [(&str, &[&str]); 3] = [
     (
         "source-han-sans",
@@ -40,6 +40,7 @@ pub struct TemplateFont {
     pub entry: FontEntry,
     pub weights: Vec<u16>,
     pub holdout: bool,
+    pub serif: bool,
 }
 
 pub fn parse_template_fonts(tsv: &str) -> Result<Vec<TemplateFont>, String> {
@@ -50,9 +51,9 @@ pub fn parse_template_fonts(tsv: &str) -> Result<Vec<TemplateFont>, String> {
     let mut fonts = Vec::new();
     for (index, row) in rows.enumerate() {
         let fields: Vec<&str> = row.split('\t').collect();
-        let [name, path, sha256, weights, split] = fields[..] else {
+        let [name, path, sha256, weights, split, style] = fields[..] else {
             return Err(format!(
-                "{TEMPLATE_FONTS_TSV}:{}: expected 5 columns",
+                "{TEMPLATE_FONTS_TSV}:{}: expected 6 columns",
                 index + 2
             ));
         };
@@ -76,10 +77,21 @@ pub fn parse_template_fonts(tsv: &str) -> Result<Vec<TemplateFont>, String> {
                 ));
             }
         };
+        let serif = match style {
+            "sans" => false,
+            "serif" => true,
+            other => {
+                return Err(format!(
+                    "{TEMPLATE_FONTS_TSV}:{}: style is sans or serif, not {other}",
+                    index + 2
+                ));
+            }
+        };
         fonts.push(TemplateFont {
             entry,
             weights,
             holdout,
+            serif,
         });
     }
     Ok(fonts)

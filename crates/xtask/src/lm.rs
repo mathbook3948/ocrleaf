@@ -66,14 +66,8 @@ pub fn build(workspace_root: &Path) -> Result<BigramData, Box<dyn Error>> {
         counts.pair_count(),
         started.elapsed().as_secs_f64()
     );
-    let params = std::fs::read(workspace_root.join(OUTPUT))
-        .ok()
-        .and_then(|committed| {
-            Bigrams::parse(&committed, templates.chars())
-                .ok()
-                .map(|bigrams| bigrams.params)
-        })
-        .unwrap_or_default();
+    let committed = std::fs::read(workspace_root.join(OUTPUT))?;
+    let params = Bigrams::params_of(&committed).map_err(|e| format!("{e:?}"))?;
     eprintln!("lm: keeping the weights {params:?}");
     Ok(counts.build(templates.chars().to_string(), params))
 }

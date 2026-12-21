@@ -21,6 +21,7 @@ fn template_bytes(chars: &str, seed: usize) -> Vec<u8> {
             .collect(),
         centroids: vec![0; classes * DIM],
         shapes: vec![ClassShape::default(); classes],
+        variants: Vec::new(),
     })
 }
 

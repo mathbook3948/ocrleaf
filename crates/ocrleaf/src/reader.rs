@@ -29,9 +29,11 @@ use crate::recognizer::OUTPUT;
 use crate::recognizer::Ranked;
 use crate::recognizer::Recognition;
 use crate::recognizer::Recognizer;
+use crate::recognizer::Style;
 use crate::script;
 use crate::script::KINDS;
 use crate::script::Kind;
+use crate::template_file::STYLE_SLOTS;
 use crate::template_file::TemplateError;
 use crate::trig::Frame;
 
@@ -289,19 +291,51 @@ impl<'a> Engine<'a> {
         if rich {
             budget.edges -= count;
         }
-        let scored = lattice::edges(segmented, rich)
+        let natural = lattice::natural_edges(segmented);
+        let is_natural = |edge: &lattice::Edge| {
+            natural
+                .binary_search_by_key(&(edge.from, edge.to), |held| (held.from, held.to))
+                .is_ok()
+        };
+        let mut gains = [StyleGain::default(); STYLE_SLOTS];
+        let mut scored: Vec<Scored> = lattice::edges(segmented, rich)
             .into_iter()
-            .map(|edge| Scored {
-                edge,
-                recognition: self
-                    .recognizer
-                    .recognize(bits, frame, edge.region())
-                    .filter(|recognition| {
-                        edge.to - edge.from == 1 || covers_ends(segmented, &edge, recognition.ink)
-                    }),
-                ranked: empty_ranked(),
+            .map(|edge| {
+                let recognition = if is_natural(&edge) {
+                    self.recognizer.recognize(bits, frame, edge.region())
+                } else {
+                    None
+                };
+                let styles = recognition
+                    .as_ref()
+                    .and_then(|recognition| self.recognizer.styles(recognition));
+                if let Some((distances, count)) = styles {
+                    for (slot, gain) in gains.iter_mut().enumerate().take(count) {
+                        gain.add(distances[0], distances[slot]);
+                    }
+                }
+                Scored {
+                    edge,
+                    recognition,
+                    ranked: empty_ranked(),
+                }
             })
             .collect();
+        let style = (1..STYLE_SLOTS)
+            .filter(|&slot| gains[slot].agrees())
+            .max_by_key(|&slot| gains[slot].sum)
+            .map_or(Style::Merged, |slot| Style::Of(slot as u8 - 1));
+        self.recognizer.set_style(style);
+        for held in &mut scored {
+            let edge = held.edge;
+            if style != Style::Merged || !is_natural(&edge) {
+                held.recognition = self.recognizer.recognize(bits, frame, edge.region());
+            }
+            held.recognition = held.recognition.filter(|recognition| {
+                edge.to - edge.from == 1 || covers_ends(segmented, &edge, recognition.ink)
+            });
+        }
+        self.recognizer.set_style(Style::Merged);
         Ok((scored, bytes))
     }
 
@@ -676,6 +710,24 @@ impl<'a> Engine<'a> {
             },
         );
         (reading, spacing)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct StyleGain {
+    sum: i128,
+    squares: u128,
+}
+
+impl StyleGain {
+    fn add(&mut self, merged: u32, styled: u32) {
+        let gain = i128::from(merged) - i128::from(styled);
+        self.sum += gain;
+        self.squares += gain.unsigned_abs().pow(2);
+    }
+
+    fn agrees(&self) -> bool {
+        self.sum > 0 && self.sum.unsigned_abs().pow(2) > self.squares
     }
 }
 

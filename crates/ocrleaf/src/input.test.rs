@@ -17,11 +17,54 @@ fn spec(width: usize, height: usize, dpi: u32) -> PageSpec {
 }
 
 #[test]
-fn a_page_between_200_and_300_dpi_passes_through() {
+fn a_page_at_300_dpi_passes_through() {
     let rows = vec![vec![1, 2, 3], vec![4, 5, 6]];
-    let (scale, out) = collect(spec(3, 2, 250), &rows);
+    let (scale, out) = collect(spec(3, 2, 300), &rows);
     assert_eq!(out, rows);
-    assert_eq!((scale.width, scale.height, scale.dpi), (3, 2, 250));
+    assert_eq!((scale.width, scale.height, scale.dpi), (3, 2, 300));
+}
+
+#[test]
+fn a_page_just_below_300_dpi_is_enlarged_to_it() {
+    let rows = vec![vec![90; 250]; 250];
+    let (scale, out) = collect(spec(250, 250, 250), &rows);
+    assert_eq!((scale.width, scale.height, scale.dpi), (300, 300, 300));
+    assert_eq!(out.len(), 300);
+    assert!(
+        out.iter()
+            .all(|row| row.len() == 300 && row.iter().all(|&v| v == 90))
+    );
+}
+
+#[test]
+fn a_page_too_large_to_enlarge_is_read_at_its_own_resolution_from_200_dpi_up() {
+    for dpi in [200, 250, 280] {
+        let scale = scale_of(spec(6000, 6000, dpi)).unwrap();
+        assert_eq!(
+            (scale.width, scale.height, scale.dpi),
+            (6000, 6000, dpi),
+            "{dpi}"
+        );
+    }
+    let scale = scale_of(spec(6000, 6000, 299)).unwrap();
+    assert_eq!((scale.width, scale.height, scale.dpi), (6020, 6020, 300));
+    assert_eq!(
+        scale_of(spec(6000, 6000, 199)).unwrap_err(),
+        StageError::TooLarge
+    );
+    assert_eq!(
+        scale_of(spec(7000, 7000, 250)).unwrap_err(),
+        StageError::TooLarge
+    );
+    let rows = vec![vec![7u8; 6000]; 2];
+    let mut resampler = Resampler::new(spec(6000, 6000, 250)).unwrap();
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    for row in &rows {
+        resampler
+            .push(row, &mut |row: &[u8]| out.push(row.to_vec()))
+            .unwrap();
+    }
+    assert_eq!(out, rows);
 }
 
 #[test]
@@ -51,7 +94,7 @@ fn downscaling_by_a_fraction_keeps_the_mean_and_the_row_count() {
 }
 
 #[test]
-fn a_page_below_200_dpi_is_enlarged_to_300_dpi() {
+fn a_page_below_300_dpi_is_enlarged_to_it_under_the_window() {
     let (scale, out) = collect(spec(2, 2, 100), &[vec![0, 100], vec![0, 100]]);
     assert_eq!((scale.width, scale.height, scale.dpi), (6, 6, 300));
     assert_eq!(out.len(), 6);
@@ -64,8 +107,8 @@ fn a_page_below_200_dpi_is_enlarged_to_300_dpi() {
 }
 
 #[test]
-fn every_dpi_below_200_reaches_300_and_boxes_map_back_exactly() {
-    for dpi in [199, 175, 150, 100, 72, 50] {
+fn every_dpi_below_300_reaches_it_and_boxes_map_back_exactly() {
+    for dpi in [299, 250, 200, 199, 175, 150, 100, 72, 50] {
         let (width, height) = (1000usize, 700usize);
         let resampler = Resampler::new(spec(width, height, dpi)).unwrap();
         let scale = resampler.scale();

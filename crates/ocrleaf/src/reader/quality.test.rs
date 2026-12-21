@@ -112,6 +112,22 @@ fn small_print_scanned_at_150_dpi_keeps_the_gaps_between_its_letters() {
 }
 
 #[test]
+fn small_print_scanned_at_200_dpi_keeps_the_gaps_between_its_letters() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["en-fine-print"], &["scan200"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(
+        text.contains("In these terms, the Owner means the company that lets the equipment"),
+        "{text}"
+    );
+    assert!(
+        text.contains("The hire charge is due in full seven days before"),
+        "{text}"
+    );
+    assert!(text.contains("These terms are governed by the"), "{text}");
+}
+
+#[test]
 fn blurred_letters_are_not_read_as_one_wider_glyph() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["en-memo"], &["scan100"])[0];

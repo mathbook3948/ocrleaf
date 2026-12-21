@@ -48,15 +48,15 @@ ocrleaf는 표의 선 사이에서 표를 찾아 행과 열을 다시 짜고, `T
 <img src="https://raw.githubusercontent.com/mathbook3948/ocrleaf/main/.github/assets/scan.png" alt="살짝 기울고 거친 스캔처럼 보이는 영어 두 문단" width="720">
 
 ```text
-At a high level, the tidyverse is a language for solving data science challenges with R code lts
-primary goal is to facilitate a conversation between a human and a computer about data Less
+At a high level, the tidyverse is a language for solving data science challenges with R code. lts
+primary goal is to facilitate a conversation between a human and a computer about data. Less
 abstractly, the tidyverse is a collection of R packages that share a high-level design philosophy
 and low-level grammar and data structures, so that learning one package makes it easier to
-learn the next
+learn the next.
 The tidyverse encompasses the repeated tasks at the heart of every data science project:
 data import, tidying, manipulation, visualisation, and programming. We expect that almost
 every project will use multiple domain-specific packages outside of the tidyverse: our goal
-is to provide toolin for the most common challenæs; not to solve everv oossible problem.
+is to provide tooling for the most common challenges; not to solve every possible problem.
 ```
 
 기울기를 2.5도로 재서 줄마다 똑바로 읽습니다.

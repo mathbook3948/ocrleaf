@@ -822,9 +822,10 @@ impl<'a> Recognizer<'a> {
         self.calibrations(line).into_iter().next()
     }
 
-    /// The best contexts of a line in the manner of [`Recognizer::calibrate`], best first, at
-    /// most two and each with its own baseline, since a short line whose first reading holds a
-    /// glyph cut in pieces can fit those pieces better than its true glyphs.
+    /// The best contexts of a line in the manner of [`Recognizer::calibrate`], best first: two
+    /// with baselines of their own, and the best with another em where those two share theirs,
+    /// since the pieces of glyphs cut apart in the first reading of a line, and digits drawn
+    /// small, can fit a baseline or an em that its true glyphs do not.
     pub(crate) fn calibrations(&self, line: &[Recognition]) -> Vec<LineContext> {
         let glyphs: Vec<&Recognition> = line.iter().filter(|r| r.len > 0).collect();
         if glyphs.is_empty() {
@@ -880,13 +881,20 @@ impl<'a> Recognizer<'a> {
         }
         all.sort_by_key(|&(total, _)| total);
         let mut kept: Vec<LineContext> = Vec::new();
-        for (_, context) in all {
+        for &(_, context) in &all {
             if kept.len() == CALIBRATION_KEPT {
                 break;
             }
             if kept.iter().all(|held| held.baseline != context.baseline) {
                 kept.push(context);
             }
+        }
+        if kept.iter().all(|held| held.em == kept[0].em) {
+            kept.extend(
+                all.iter()
+                    .map(|&(_, context)| context)
+                    .find(|context| context.em != kept[0].em),
+            );
         }
         kept
     }

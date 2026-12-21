@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::options::DEFAULT_MIN_PERMILLE;
 use crate::stats::weighted_median;
 use crate::work;
 
@@ -24,8 +25,17 @@ pub(crate) struct LineRead {
 }
 
 impl LineRead {
+    fn is_long(&self) -> bool {
+        self.glyphs > 1 && self.kept >= LONG_LINE_GLYPHS
+    }
+
+    fn stands_alone(&self) -> bool {
+        let floor = u32::from(DEFAULT_MIN_PERMILLE);
+        self.is_long() || (!self.is_poor() && self.kept * self.permille >= LONG_LINE_GLYPHS * floor)
+    }
+
     fn is_poor(&self) -> bool {
-        self.glyphs == 1 || (self.kept < LONG_LINE_GLYPHS && self.permille <= POOR_PERMILLE)
+        !self.is_long() && (self.glyphs == 1 || self.permille <= POOR_PERMILLE)
     }
 }
 
@@ -56,13 +66,15 @@ impl Tally {
 }
 
 /// Tells for each line whether it belongs to a texture, such as a photograph, paper grain, or
-/// a drawing, which no text is in. A line is texture when its few glyphs match their templates
-/// poorly and the lines around it, within seven line heights, are poor matches too, for at least
-/// three quarters of their glyphs, and their heights vary, with a standard deviation of 30 percent
-/// of their mean or more, as the lines of one text never do. A line that is long in glyphs of
-/// words above the default confidence floor, or a line that matches well, is evidence of text,
-/// so a short label that reads poorly beside real text is kept, a long line of unreadable words
-/// vouches for nothing, and the floor a caller sets never moves this judgement.
+/// a drawing, which no text is in. A line is texture when the lines around it, within seven
+/// line heights and itself among them, are poor matches of their templates for at least three
+/// quarters of their glyphs, and their heights vary, with a standard deviation of 30 percent of
+/// their mean or more, as the lines of one text never do. A line stands as text by itself when
+/// it is long in glyphs of words above the default confidence floor, or when it matches well
+/// and its kept glyphs match in sum as much as a long line at that floor does, as a caption
+/// under a photograph does. So a short label that reads poorly beside real text is kept, a few
+/// glyphs that happen to match well in the middle of a texture go with it, a long line of
+/// unreadable words vouches for nothing, and the floor a caller sets never moves this judgement.
 pub(crate) fn texture_lines(reads: &[LineRead]) -> Vec<bool> {
     let typical = weighted_median(
         reads
@@ -91,7 +103,7 @@ pub(crate) fn texture_lines(reads: &[LineRead]) -> Vec<bool> {
         .iter()
         .map(|read| {
             work::add(1);
-            if !read.is_poor() {
+            if read.stands_alone() {
                 return false;
             }
             let (cx, cy) = cell(read);

@@ -101,7 +101,7 @@ fn a_textured_region_without_text_gives_no_words() {
         strays.extend(text_of(&read_at(&art.image, 150)));
     }
     println!("strays {strays:?}");
-    assert!(strays.len() <= 10, "strays {strays:?}");
+    assert!(strays.len() <= 7, "strays {strays:?}");
 }
 
 #[test]
@@ -140,6 +140,40 @@ fn a_textured_region_beside_a_paragraph_leaves_the_paragraph_alone() {
     assert!(found.lost.is_empty(), "lost {:?}", found.lost);
     assert!(found.misread.is_empty(), "misread {:?}", found.misread);
     assert!(found.strays.len() <= 2, "strays {:?}", found.strays);
+}
+
+#[test]
+fn a_short_caption_under_a_textured_region_is_kept() {
+    for text in ["From:", "Date:"] {
+        let mut art = Artwork::blank(2000, 1100, 9);
+        let mut rng = SplitMix64::new(77);
+        let area = (150, 100, 1850, 750);
+        for y in area.1..area.3 {
+            for x in area.0..area.2 {
+                art.image.set(x as usize, y as usize, GROUND);
+            }
+        }
+        scribble(&mut art, &mut rng, area, 6000);
+        let label = line_label("en-memo", text);
+        let corner = (150, area.3 + 40);
+        art.paste(&label.crop, corner, 6);
+        let placed = [Placed {
+            rect: Rect::new(
+                corner.0 as f32,
+                corner.1 as f32,
+                (corner.0 as usize + label.crop.width) as f32,
+                (corner.1 as usize + label.crop.height) as f32,
+            ),
+            text: label.text.clone(),
+        }];
+        let found = report(&read(&art.image), &placed);
+        assert!(found.lost.is_empty(), "{text}: lost {:?}", found.lost);
+        assert!(
+            found.misread.is_empty(),
+            "{text}: misread {:?}",
+            found.misread
+        );
+    }
 }
 
 fn column_chart(art: &mut Artwork, rng: &mut SplitMix64, corner: (i32, i32), thickness: i32) {

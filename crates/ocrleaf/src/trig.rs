@@ -79,8 +79,10 @@ impl Frame {
         self.turned(x, y, width, height)
     }
 
-    /// The four page pixels that a frame pixel lies on, each with the share of the frame pixel
-    /// on it in parts of `COVER_FULL`. Any of them may lie outside the page.
+    /// The four page pixels around the center of a frame pixel, each with a share in parts of
+    /// `COVER_FULL`. The share is the overlap of an unturned square at that center with the page
+    /// pixel, an approximation of the overlap of the turned one. Any of them may lie outside the
+    /// page.
     pub(crate) fn page_cover(
         &self,
         fx: i64,

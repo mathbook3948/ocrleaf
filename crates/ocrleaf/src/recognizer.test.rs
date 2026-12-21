@@ -769,3 +769,51 @@ fn look_alike_pairs_read_more_hangul_right_on_the_korean_tuning_pages() {
     let with = hangul_right(&mut Recognizer::new().unwrap());
     assert!(with > without, "{with} with pairs, {without} without");
 }
+
+#[test]
+fn the_contexts_of_a_line_never_all_share_an_em() {
+    let mut recognizer = Recognizer::from_bytes(REAL).unwrap();
+    let mut lines = 0;
+    let mut thirds = 0;
+    for page in ["ja-schedule", "ko-tables", "en-memo"] {
+        let prepared = prepare(&find_case(page, "clean"));
+        let truth = &prepared.page.truth;
+        let mut start = 0;
+        while start < truth.chars.len() {
+            let line = truth.chars[start].line;
+            let end = truth.chars[start..]
+                .iter()
+                .position(|glyph| glyph.line != line)
+                .map_or(truth.chars.len(), |n| start + n);
+            let present: Vec<Recognition> = truth.chars[start..end]
+                .iter()
+                .filter_map(|glyph| {
+                    recognizer.recognize(
+                        &prepared.bits,
+                        prepared.frame,
+                        region_of(glyph, &prepared),
+                    )
+                })
+                .collect();
+            let contexts = recognizer.calibrations(&present);
+            start = end;
+            if contexts.len() < 2 {
+                continue;
+            }
+            lines += 1;
+            thirds += usize::from(contexts.len() == 3);
+            assert_eq!(recognizer.calibrate(&present), Some(contexts[0]));
+            assert!(contexts.len() <= 3, "{contexts:?}");
+            assert!(
+                contexts.iter().any(|context| context.em != contexts[0].em),
+                "{contexts:?}"
+            );
+            if contexts.len() == 3 {
+                assert_eq!(contexts[0].em, contexts[1].em);
+                assert_ne!(contexts[0].baseline, contexts[1].baseline);
+            }
+        }
+    }
+    assert!(lines > 20, "{lines}");
+    assert!(thirds > 0 && thirds < lines, "{thirds} of {lines}");
+}

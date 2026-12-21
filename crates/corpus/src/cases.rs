@@ -60,6 +60,13 @@ const SCAN: [Degradation; 3] = [
     Degradation::Noise { amplitude: 12 },
 ];
 
+const SCAN_200: [Degradation; 4] = [
+    Degradation::Rotate { degrees: 0.5 },
+    Degradation::Blur { radius: 1 },
+    Degradation::Noise { amplitude: 12 },
+    Degradation::Downscale { dpi: 200 },
+];
+
 const SCAN_150: [Degradation; 4] = [
     Degradation::Rotate { degrees: 0.5 },
     Degradation::Blur { radius: 1 },
@@ -86,7 +93,7 @@ const PHOTO: [Degradation; 5] = [
 ];
 
 /// The degradation sets every page is scored under.
-pub const PROFILES: [Profile; 10] = [
+pub const PROFILES: [Profile; 11] = [
     Profile {
         name: "clean",
         steps: &[],
@@ -110,6 +117,10 @@ pub const PROFILES: [Profile; 10] = [
     Profile {
         name: "rot90",
         steps: &[Degradation::Rotate { degrees: 90.0 }],
+    },
+    Profile {
+        name: "scan200",
+        steps: &SCAN_200,
     },
     Profile {
         name: "scan150",

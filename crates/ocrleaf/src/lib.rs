@@ -38,8 +38,8 @@
 //! one of the [`Limits`] fails with an [`Error`] of kind [`ErrorKind::LimitExceeded`], and a
 //! hostile image fails with an error or yields what can be read, and never panics.
 //!
-//! The recognizer needs a resolution near 200 to 300 dpi, and a page above that is averaged down
-//! while a page below it is enlarged. Pass the resolution of the image when it is known.
+//! The recognizer works at 300 dpi, and a page above that is averaged down while a page below it
+//! is enlarged. Pass the resolution of the image when it is known.
 
 #![warn(missing_docs)]
 

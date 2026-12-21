@@ -8,8 +8,14 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 - `Text::tables` holds the tables of the page rebuilt into rows and columns, and `Text::to_markdown` writes the page with each table as a Markdown table, for grids, tables with only rules along the lines, and tables set apart by white space alone, upright, turned, or skewed.
 
+### Changed
+
+- A page between 200 and 300 dpi now counts against the size limit at the size it has at 300 dpi, as every page below 200 dpi already did, and takes about as long to read as the same page scanned at 300 dpi.
+
 ### Fixed
 
+- A blurred scan at 200 dpi is read right far more often, such as small print whose letters ran together into Hangul letters and Han characters, since every page below 300 dpi is now enlarged to it, where a page from 200 dpi up was read at its own resolution.
+- A line with many digits, such as a Japanese line of times and prices, loses a kana less often, since a line whose two best fits of glyph size and baseline share one size is now also read under its best fit of another size.
 - A texture, such as gravel or paper grain, is read as stray characters less often, since a long line counts as a sign of text around it only by the glyphs of its words above the default confidence floor, and no longer by words too poor to read.
 - Small print scanned at 150 dpi or less is read right far more often, such as the opening clause of a page of terms that came out as scattered Hangul letters and Han characters, since a page below 200 dpi is now enlarged under a Lanczos window, which keeps the gaps between blurred letters open where blending neighbours closed them.
 - Korean and Japanese set in a serif font are read right more often, such as で in 町内会では, と in 春と秋, and く in ください set in a mincho font, which were read as ゼ, も, and an angle bracket, since a Hangul syllable or a kana now holds a centroid for the serif style beside the one over all fonts, and a line whose glyphs agree on the serif style is read under it.

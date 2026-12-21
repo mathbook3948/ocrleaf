@@ -665,24 +665,31 @@ impl<'a> Recognizer<'a> {
         self.add_marks(&mut shortlist, &mut len);
         shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
         if len >= 2 {
-            let verdict = self.pairs.judge(
-                shortlist[0].class,
-                shortlist[1].class,
-                &projected[..templates.dim_full],
-            );
-            work::add(templates.dim_full as u64);
-            if let Some(verdict) = verdict {
-                let nearest = shortlist[0].distance;
-                shortlist[0] = Candidate {
-                    class: verdict.winner,
-                    distance: nearest,
+            let nearest = shortlist[0].distance;
+            for at in 1..len {
+                let verdict = self.pairs.judge(
+                    shortlist[0].class,
+                    shortlist[at].class,
+                    &projected[..templates.dim_full],
+                );
+                let Some(verdict) = verdict else {
+                    continue;
                 };
-                shortlist[1] = Candidate {
-                    class: verdict.loser,
-                    distance: nearest.saturating_add(verdict.gap),
-                };
-                shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
+                let beyond = nearest.saturating_add(verdict.gap);
+                if verdict.winner == shortlist[at].class {
+                    shortlist[0] = Candidate {
+                        class: verdict.winner,
+                        distance: nearest,
+                    };
+                    shortlist[at] = Candidate {
+                        class: verdict.loser,
+                        distance: beyond,
+                    };
+                } else {
+                    shortlist[at].distance = shortlist[at].distance.max(beyond);
+                }
             }
+            shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
         }
         Some(Recognition {
             shortlist,

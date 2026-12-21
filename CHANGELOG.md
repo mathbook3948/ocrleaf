@@ -14,6 +14,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- Japanese く in a blurred scan is read as く and not as the CJK left angle bracket more often, as in お持ちください, since the nearest class of a glyph is now judged against every look-alike on its shortlist, where only the nearest two were judged and a third class a hair ahead of く kept its pair from being asked.
 - A blurred scan at 200 dpi is read right far more often, such as small print whose letters ran together into Hangul letters and Han characters, since every page below 300 dpi is now enlarged to it, where a page from 200 dpi up was read at its own resolution.
 - A line with many digits, such as a Japanese line of times and prices, loses a kana less often, since a line whose two best fits of glyph size and baseline share one size is now also read under its best fit of another size.
 - A texture, such as gravel or paper grain, is read as stray characters less often, since a long line counts as a sign of text around it only by the glyphs of its words above the default confidence floor, and no longer by words too poor to read.

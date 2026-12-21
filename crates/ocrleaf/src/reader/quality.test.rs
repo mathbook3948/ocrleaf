@@ -128,6 +128,17 @@ fn small_print_scanned_at_200_dpi_keeps_the_gaps_between_its_letters() {
 }
 
 #[test]
+fn a_blurred_ku_is_not_read_as_an_angle_bracket() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["ja-plan"], &["scan200"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(text.contains("お持ちください"), "{text}");
+    assert!(text.contains("ご歓談ください"), "{text}");
+    assert!(text.contains("お問い合わせください"), "{text}");
+    assert!(text.contains("よろしくお願い"), "{text}");
+}
+
+#[test]
 fn blurred_letters_are_not_read_as_one_wider_glyph() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["en-memo"], &["scan100"])[0];

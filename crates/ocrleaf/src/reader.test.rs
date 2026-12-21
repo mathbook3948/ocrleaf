@@ -9,6 +9,7 @@ use corpus::pages_dir;
 use super::*;
 use crate::ALLOCATOR;
 use crate::pipeline;
+use crate::reader::page::read_bits_with;
 use crate::reader::page::read_page;
 use crate::reader::page::read_page_with;
 use crate::text::Text;
@@ -180,9 +181,23 @@ fn tiled(clean: &GrayImage, columns: usize, rows: usize) -> GrayImage {
 }
 
 fn work_of(image: &GrayImage) -> u64 {
-    work::take();
-    read_turned(&mut Engine::new().unwrap(), image);
-    work::take()
+    let spec = PageSpec {
+        width: image.width,
+        height: image.height,
+        dpi: 300,
+    };
+    let mut governor = Governor::unlimited();
+    governor.begin();
+    let (bits, scale) = pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
+    read_bits_with(
+        &mut Engine::new().unwrap(),
+        &bits,
+        scale,
+        ReadOptions::default(),
+        &mut governor,
+    )
+    .unwrap();
+    governor.work()
 }
 
 #[test]

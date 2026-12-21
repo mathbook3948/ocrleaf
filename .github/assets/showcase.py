@@ -24,8 +24,8 @@ The script renders each page in gray with `pdftoppm` from Poppler, cuts and
 degrades it with `convert` from ImageMagick into a PNG here, and prints the
 text that the `read_pgm` example reads from each PNG. Both READMEs must hold
 each text unedited in a text block, which `mise run check` checks, so paste
-them in when they change. The scan example adds random noise, so running the
-script again changes that picture and maybe its text.
+them in when they change. The scan example adds noise from a fixed seed, so
+running the script again with the same ImageMagick gives the same picture.
 """
 
 import pathlib
@@ -46,7 +46,7 @@ EXAMPLES = [
         [
             "-crop", "1180x322+425+1360", "+repage", "-bordercolor", "white", "-border", "10",
             "-background", "white", "-rotate", "2.5", "+repage", "-blur", "0x0.7",
-            "-attenuate", "0.6", "+noise", "Gaussian",
+            "-seed", "1", "-attenuate", "0.6", "+noise", "Gaussian",
         ],
         "scan.png",
     ),

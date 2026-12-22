@@ -11,6 +11,7 @@ use ocrleaf::build::Pair;
 use ocrleaf::build::Probe;
 use ocrleaf::build::Scratch;
 use ocrleaf::build::Templates;
+use ocrleaf::build::WEIGHT_PEAK;
 use ocrleaf::build::extract;
 use ocrleaf::build::serialize_pairs;
 
@@ -25,9 +26,8 @@ use crate::templates::run_units;
 
 pub const OUTPUT: &str = "crates/ocrleaf/data/pairs.bin";
 const THREADS: usize = 4;
-const NEIGHBOURS: usize = 4;
+const NEIGHBOURS: usize = 6;
 const SHRINK: f64 = 0.3;
-const WEIGHT_PEAK: f64 = 127.0;
 
 const HANGUL: (char, char) = ('\u{AC00}', '\u{D7A3}');
 const CJK_SYMBOLS_AND_KANA: (char, char) = ('\u{3000}', '\u{30FF}');
@@ -333,7 +333,7 @@ fn quantized(
     if peak == 0.0 {
         return None;
     }
-    let per_step = WEIGHT_PEAK / peak;
+    let per_step = f64::from(WEIGHT_PEAK) / peak;
     let weights: Vec<i8> = weights
         .iter()
         .map(|weight| (weight * per_step).round() as i8)

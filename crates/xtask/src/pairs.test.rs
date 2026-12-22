@@ -44,13 +44,13 @@ fn a_pair_told_apart_by_a_quiet_axis_beats_the_nearest_mean_on_unseen_fonts() {
 }
 
 #[test]
-fn a_kept_pair_weighs_the_quiet_axis_and_peaks_at_the_byte_limit() {
+fn a_kept_pair_weighs_the_quiet_axis_and_peaks_at_the_stored_limit() {
     let (first, second) = classes(3);
     let pair = quantized(&first, &second, (5, 9), 2, (&[0.0, 40.0], &[20.0, 0.0])).unwrap();
     assert_eq!((pair.first, pair.second), (5, 9));
     assert_eq!(
         pair.weights.iter().map(|w| w.unsigned_abs()).max(),
-        Some(127)
+        Some(WEIGHT_PEAK.unsigned_abs())
     );
     assert!(pair.weights[1].unsigned_abs() > pair.weights[0].unsigned_abs());
     let score = |values: &[f64]| -> f64 {

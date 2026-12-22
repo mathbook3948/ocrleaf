@@ -207,6 +207,19 @@ fn the_short_last_line_of_a_paragraph_is_spaced_by_the_pitch_of_its_page() {
 }
 
 #[test]
+fn the_room_a_full_width_mark_leaves_in_its_cell_is_not_read_as_a_space() {
+    let mut reader = Engine::new().unwrap();
+    for (page, wanted) in [
+        ("ja-notice", "中は、これらの"),
+        ("zh-hans-forum", "星期日，图书角会举办"),
+    ] {
+        let case = &selected(&[page], &["clean"])[0];
+        let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+        assert!(text.contains(wanted), "{page}: {text}");
+    }
+}
+
+#[test]
 fn a_word_broken_between_two_lines_is_read_with_the_line_above() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["ko-report"], &["clean"])[0];

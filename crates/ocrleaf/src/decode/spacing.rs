@@ -7,7 +7,7 @@ use crate::lattice::Edge;
 use crate::script::KINDS;
 use crate::script::Kind;
 use crate::script::tells_system;
-use crate::template_file::BEARING_LEN;
+use crate::template_file::Bearings;
 use crate::template_file::SYSTEMS;
 
 const MIN_GLYPHS_FOR_BAND: usize = 4;
@@ -21,6 +21,7 @@ const MIN_GAPS_FOR_CLUSTERS: usize = 4;
 const MIN_PITCHES: usize = 5;
 const PITCH_PERCENTILE: usize = 30;
 const WIDE_GAP_PERCENT: i32 = 85;
+const PITCHED_BEARING_MILLI: (i32, i32) = (-128, 127);
 const MIN_SCRIPT_CHARS: usize = 3;
 const DIGIT_WORD_PERCENT: i32 = 70;
 const DIGIT_BREAK_PERCENT: i32 = 120;
@@ -96,6 +97,9 @@ pub(crate) struct Spacing {
     /// The gap from which two ideographic characters are spaced, which only a full-width space
     /// leaves between them.
     pub(crate) wide_gap: i32,
+    /// Whether the first reading of the line shows an ideographic character, whose cells the
+    /// full-width characters of the line then stand in.
+    pub(crate) cells: bool,
     /// The gap from which two digits are spaced, which is a share of the mean word gap between
     /// the characters of the line that are not both digits, or zero when the line has none.
     pub(crate) digit_gap: i32,
@@ -174,6 +178,7 @@ impl Spacing {
             height,
             letter_gap: 0,
             wide_gap: height * WIDE_GAP_PERCENT / 100,
+            cells: false,
             digit_gap: 0,
             digit_pitch: 0,
             digit_step: 0,
@@ -195,33 +200,33 @@ fn without_evidence(first: &Placed, second: &Placed) -> bool {
     standing(first) && standing(second)
 }
 
+fn full_width(kind: Kind) -> bool {
+    matches!(
+        kind,
+        Kind::Ideographic | Kind::WideMark | Kind::WideLetter | Kind::WideDigit
+    )
+}
+
 pub(super) fn both_full_width(kinds: &[Kind], first: u32, second: u32) -> bool {
-    let wide = |class| {
-        matches!(
-            kind_at(kinds, class),
-            Kind::Ideographic | Kind::WideMark | Kind::WideLetter | Kind::WideDigit
-        )
-    };
-    wide(first) && wide(second)
+    full_width(kind_at(kinds, first)) && full_width(kind_at(kinds, second))
 }
 
 /// What the gap between two neighbours of a line is measured with: the kind and the side
 /// bearings of every class, the pitch of the syllables of the line, and the height of its text.
+/// A character on a line with a pitch gives up its bearing only within the bounds a signed byte
+/// of thousandths holds, since a piece of a syllable read as a narrow full-width character
+/// would otherwise give up most of a cell it does not stand in.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Measure<'a> {
     pub(crate) kinds: &'a [Kind],
-    pub(crate) bearings: &'a [u8],
+    pub(crate) bearings: Bearings<'a>,
     pub(crate) pitch: i32,
     pub(crate) height: i32,
 }
 
 impl Measure<'_> {
-    fn bearing(&self, class: u32, side: usize) -> i32 {
-        let bearing = self
-            .bearings
-            .get(BEARING_LEN * class as usize + side)
-            .map_or(0, |&bearing| i32::from(bearing as i8));
-        bearing * self.height / 1000
+    pub(super) fn bearing(&self, class: u32, side: usize) -> i32 {
+        self.bearings.of(class as usize, side) * self.height / 1000
     }
 
     fn room(
@@ -238,7 +243,8 @@ impl Measure<'_> {
         } else if pitched || (is_digit_kind(kind) && beside_a_digit) {
             0
         } else {
-            self.bearing(class, side)
+            let (least, most) = PITCHED_BEARING_MILLI;
+            self.bearings.of(class as usize, side).clamp(least, most) * self.height / 1000
         }
     }
 
@@ -503,7 +509,7 @@ pub(crate) fn spacing_of(
     path: &[usize],
     height: i32,
     kinds: &[Kind],
-    bearings: &[u8],
+    bearings: Bearings,
     prior: [u32; KINDS],
     page: PageSpacing,
 ) -> Spacing {
@@ -516,6 +522,7 @@ pub(crate) fn spacing_of(
         shown
     };
     let page_gap = page.word_gap;
+    let cells = found.iter().any(|glyph| glyph.kind == Kind::Ideographic);
     let measure = Measure {
         kinds,
         bearings,
@@ -625,6 +632,7 @@ pub(crate) fn spacing_of(
         };
     }
     spacing.script = script_costs(&found, prior);
+    spacing.cells = cells;
     spacing
 }
 

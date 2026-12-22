@@ -45,6 +45,7 @@ use crate::script::KINDS;
 use crate::script::Kind;
 use crate::shapes::FloatBox;
 use crate::template_file::BEARING_LEN;
+use crate::template_file::Bearings;
 use crate::template_file::STYLE_SLOTS;
 use crate::template_file::SYSTEMS;
 use crate::template_file::TemplateError;
@@ -845,14 +846,14 @@ impl StyleGain {
     }
 }
 
-fn typical_bearing(chars: &str, bearings: &[u8]) -> Option<[i32; BEARING_LEN]> {
+fn typical_bearing(chars: &str, bearings: Bearings) -> Option<[i32; BEARING_LEN]> {
     let mut sums = [0i32; BEARING_LEN];
     let mut letters = 0;
-    for (c, bearing) in chars.chars().zip(bearings.as_chunks::<BEARING_LEN>().0) {
+    for (class, c) in chars.chars().take(bearings.classes()).enumerate() {
         if c.is_ascii_lowercase() {
             letters += 1;
-            for (sum, &side) in sums.iter_mut().zip(bearing) {
-                *sum += i32::from(side as i8);
+            for (side, sum) in sums.iter_mut().enumerate() {
+                *sum += bearings.of(class, side);
             }
         }
     }

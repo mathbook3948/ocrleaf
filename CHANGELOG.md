@@ -17,6 +17,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A space is no longer read after a full-width comma or full stop, or before an opening bracket, in Chinese and Japanese text. The gap between two full-width characters is now measured between their cells, and the template file stores the side bearings of every class whole.
 - The first character of a Korean, Chinese, or Japanese line is read with the last character of the line just above it in view, so a word broken between two lines is no longer read as if its second part began a word.
 - A short Korean line, such as the last line of a paragraph or a heading like `제1장 총강`, is no longer spaced inside a word, since a line with too few syllables to show their pitch now takes the pitch the page has shown.
 - A two-digit number beside Korean syllables, such as `12일` or `제12차`, is no longer spaced inside when it is the only number of its line, since one pair of digits now shows the digit pitch of a line and a line with too few digits takes the pitch the page has shown.

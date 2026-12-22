@@ -15,6 +15,7 @@ use crate::recognizer::Recognizer;
 use crate::script::Kind;
 use crate::script::Systems;
 use crate::template_file::BEARING_LEN;
+use crate::template_file::Bearings;
 use crate::template_file::REACH_LEN;
 use crate::work;
 
@@ -240,7 +241,7 @@ pub(crate) struct Linker<'a> {
     pub(crate) bigrams: Option<&'a Bigrams<'a>>,
     pub(crate) kinds: &'a [Kind],
     pub(crate) reaches: &'a [u8],
-    pub(crate) bearings: &'a [u8],
+    pub(crate) bearings: Bearings<'a>,
     pub(crate) typical: Option<[i32; BEARING_LEN]>,
     pub(crate) systems: &'a [u8],
     pub(crate) spacing: Spacing,
@@ -300,11 +301,10 @@ impl Linker<'_> {
             return 0;
         };
         let short = |class: u32, side: usize| {
-            self.bearings
-                .get(BEARING_LEN * class as usize + side)
-                .map_or(0, |&bearing| {
-                    i64::from((typical[side] - i32::from(bearing as i8)).max(0))
-                })
+            if class as usize >= self.bearings.classes() {
+                return 0;
+            }
+            i64::from((typical[side] - self.bearings.of(class as usize, side)).max(0))
         };
         (short(previous, 1) + short(class, 0)) * i64::from(self.spacing.height)
     }
@@ -353,6 +353,10 @@ impl Linker<'_> {
             pitch: self.spacing.pitch,
             height: self.spacing.height,
         };
+        if self.spacing.cells && both_full_width(self.kinds, before.class, class) {
+            let room = measure.bearing(before.class, 1) + measure.bearing(class, 0);
+            return (x0 - before.x1 - room).max(0);
+        }
         let gap = measure.separation(before, class, x0, x1);
         let digits = is_digit_kind(kind_at(self.kinds, before.class))
             && is_digit_kind(kind_at(self.kinds, class));

@@ -2,7 +2,7 @@ use crate::features::FEATURE_DIM;
 use crate::recognizer::SHORTLIST;
 
 /// The bytes that open a template file.
-pub const MAGIC: [u8; 8] = *b"OCRLTPL\x06";
+pub const MAGIC: [u8; 8] = *b"OCRLTPL\x07";
 /// How many classes one entry of the character index spans.
 pub const INDEX_SPAN: usize = 256;
 /// The length of the fixed header.
@@ -13,8 +13,38 @@ const PARAMS_AT: usize = 8 + 4 * 8;
 pub const STATS_LEN: usize = 6;
 /// The bytes of the reach of one class: its left side and its right side.
 pub const REACH_LEN: usize = 2;
-/// The bytes of one class in the bearing section: its left and its right side.
+/// The sides of one class in the bearing section: its left and its right.
 pub const BEARING_LEN: usize = 2;
+const BEARING_BYTES: usize = 2;
+
+/// The mean side bearings of every class: the room that the advance of a class leaves on the
+/// left of its ink, and then on the right, as the mean over the template fonts, in signed
+/// thousandths of an em, two little-endian bytes a side.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Bearings<'a> {
+    bytes: &'a [u8],
+}
+
+impl<'a> Bearings<'a> {
+    /// The bearings held in the bytes of a bearing section.
+    pub fn over(bytes: &'a [u8]) -> Self {
+        Self { bytes }
+    }
+
+    /// The bearing of a class on one side, with 0 for the left and 1 for the right. A class past
+    /// the end of the section has none.
+    pub fn of(&self, class: usize, side: usize) -> i32 {
+        let at = BEARING_BYTES * (BEARING_LEN * class + side);
+        self.bytes
+            .get(at..at + BEARING_BYTES)
+            .map_or(0, |pair| i32::from(i16::from_le_bytes([pair[0], pair[1]])))
+    }
+
+    /// How many classes the section holds.
+    pub fn classes(&self) -> usize {
+        self.bytes.len() / (BEARING_LEN * BEARING_BYTES)
+    }
+}
 /// How many writing systems of Han characters a class is marked with.
 pub const SYSTEMS: usize = 3;
 /// The most projected dimensions a template file may hold, which sizes the recognizer work area.
@@ -222,7 +252,7 @@ impl<'a> Templates<'a> {
             product(rows, STATS_LEN)?,
             product(variants, 4)?,
             product(classes, REACH_LEN)?,
-            product(classes, BEARING_LEN)?,
+            product(classes, BEARING_LEN * BEARING_BYTES)?,
             classes,
         ];
         let mut sections: [&[u8]; 10] = [&[]; 10];
@@ -404,11 +434,9 @@ impl<'a> Templates<'a> {
         self.reaches
     }
 
-    /// The side bearings of every class, `BEARING_LEN` bytes each: the room that the advance of
-    /// the class leaves on the left of its ink, and then on the right, as the mean over the
-    /// template fonts, in signed thousandths of an em.
-    pub fn bearings(&self) -> &'a [u8] {
-        self.bearings
+    /// The mean side bearings of every class.
+    pub fn bearings(&self) -> Bearings<'a> {
+        Bearings::over(self.bearings)
     }
 
     /// The writing systems of every class, one byte each: bit 0 for a Han character of
@@ -452,7 +480,7 @@ pub struct TemplateData {
     pub reaches: Vec<[u8; REACH_LEN]>,
     /// The mean side bearing of every class on its left and on its right, in thousandths of an
     /// em. A class past the end of the list has none.
-    pub bearings: Vec<[i8; BEARING_LEN]>,
+    pub bearings: Vec<[i16; BEARING_LEN]>,
     /// The writing systems of every class, as bits. A class past the end of the list has none.
     pub systems: Vec<u8>,
 }
@@ -527,7 +555,7 @@ pub fn serialize(data: &TemplateData) -> Vec<u8> {
     }
     for class in 0..classes {
         let bearing = data.bearings.get(class).copied().unwrap_or_default();
-        out.extend(bearing.map(|side| side as u8));
+        out.extend(bearing.iter().flat_map(|side| side.to_le_bytes()));
     }
     out.extend((0..classes).map(|class| data.systems.get(class).copied().unwrap_or_default()));
     out

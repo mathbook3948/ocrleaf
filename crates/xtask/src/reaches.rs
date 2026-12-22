@@ -65,9 +65,9 @@ pub fn reaches(chars: &[char], found: &[Vec<[f64; SIDES]>]) -> Vec<[u8; SIDES]> 
         .collect()
 }
 
-/// The mean side bearings of every class over the fonts that draw it, in thousandths of an em,
-/// held to what a signed byte takes. A class that no font draws has none.
-pub fn means(found: &[Vec<[f64; SIDES]>]) -> Vec<[i8; SIDES]> {
+/// The mean side bearings of every class over the fonts that draw it, in thousandths of an em.
+/// A class that no font draws has none.
+pub fn means(found: &[Vec<[f64; SIDES]>]) -> Vec<[i16; SIDES]> {
     found
         .iter()
         .map(|bearings| {
@@ -75,7 +75,9 @@ pub fn means(found: &[Vec<[f64; SIDES]>]) -> Vec<[i8; SIDES]> {
                 if bearings.is_empty() {
                     return 0;
                 }
-                (mean(bearings, side) * 1000.0).round().clamp(-128.0, 127.0) as i8
+                (mean(bearings, side) * 1000.0)
+                    .round()
+                    .clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16
             })
         })
         .collect()

@@ -213,9 +213,10 @@ pub(super) fn both_full_width(kinds: &[Kind], first: u32, second: u32) -> bool {
 
 /// What the gap between two neighbours of a line is measured with: the kind and the side
 /// bearings of every class, the pitch of the syllables of the line, and the height of its text.
-/// A character on a line with a pitch gives up its bearing only within the bounds a signed byte
-/// of thousandths holds, since a piece of a syllable read as a narrow full-width character
-/// would otherwise give up most of a cell it does not stand in.
+/// A character on a line with a pitch gives up its bearing only within the bounds the one-byte
+/// storage of earlier template files held. That is a kept limit and not a measure of the line:
+/// a piece of a syllable read as a narrow full-width character would otherwise give up most of
+/// a cell it does not stand in, and half of the pitch less its ink does not bound it either.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Measure<'a> {
     pub(crate) kinds: &'a [Kind],

@@ -894,3 +894,48 @@ fn the_kind_of_every_class_is_the_kind_of_its_character() {
         assert_eq!(kind, script::kind_of(templates.char_of(class)));
     }
 }
+
+fn read_on(threads: usize, memory: usize, image: &GrayImage) -> (Text, u64, usize) {
+    let spec = PageSpec {
+        width: image.width,
+        height: image.height,
+        dpi: 300,
+    };
+    let mut engine = Engine::new().unwrap();
+    engine.threads = threads;
+    let mut governor = Governor::new(memory, u64::MAX);
+    governor.begin();
+    let (bits, scale) = pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
+    let options = ReadOptions::default();
+    let text = read_bits_with(&mut engine, &bits, scale, options, &mut governor).unwrap();
+    (text, governor.work(), governor.peak())
+}
+
+#[test]
+fn a_page_read_on_several_threads_is_the_page_read_on_one() {
+    for name in ["ko-report", "en-dense", "ja-notice"] {
+        let image = image_of(&find_case(name, "scan")).0;
+        let (text, work, peak) = read_on(1, usize::MAX, &image);
+        assert!(!text.lines.is_empty(), "{name}");
+        for threads in [2, 4, 7] {
+            let (threaded, threaded_work, threaded_peak) = read_on(threads, usize::MAX, &image);
+            assert_eq!(threaded, text, "{name} on {threads} threads");
+            assert_eq!(threaded_work, work, "{name} on {threads} threads");
+            let helpers = threads - 1;
+            assert!(threaded_peak > peak, "{name} on {threads} threads");
+            assert!(threaded_peak <= peak + helpers * size_of::<Buffers>());
+        }
+    }
+}
+
+#[test]
+fn threads_without_memory_for_work_areas_of_their_own_leave_the_read_to_one() {
+    let image = image_of(&find_case("ko-report", "clean")).0;
+    let (text, work, peak) = read_on(1, usize::MAX, &image);
+    for spare in [0, size_of::<Buffers>() - 1, size_of::<Buffers>()] {
+        let (threaded, threaded_work, threaded_peak) = read_on(4, peak + spare, &image);
+        assert_eq!(threaded, text, "{spare} spare bytes");
+        assert_eq!(threaded_work, work, "{spare} spare bytes");
+        assert!(threaded_peak <= peak + spare);
+    }
+}

@@ -20,6 +20,9 @@ Document readers call it with pages decoded row by row from PDF image streams an
 - The memory limit is kept by a crate-internal governor that charges every buffer the page decides from its size before it is allocated, and a test asserts that the heap never passes the limit, whether the page is read or refused.
 - Components get the memory left after the page, and a page with more is read from its largest components, so a dithered photo or a noisy region costs no text line outside it.
 - Work is a crate-internal stage counter rather than time, so a work limit is the same on every machine.
+- A read uses every thread the machine offers unless `Options::threads` sets fewer, since most callers read one page at a time, and a caller that reads pages side by side sets one.
+- The threads share only the matching of the glyphs of one line, and its results are placed by glyph, so the text, the work counted, and every choice the memory decides are the same for any number of threads.
+- The work areas of the helping threads are charged for the span of that matching alone, and a read that cannot afford them goes on with fewer threads rather than fail.
 
 ## Open
 

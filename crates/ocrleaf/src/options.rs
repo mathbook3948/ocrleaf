@@ -1,3 +1,7 @@
+use std::num::NonZeroUsize;
+use std::sync::OnceLock;
+use std::thread;
+
 /// Bounds on the resources that reading one page may take.
 ///
 /// A page that passes a bound fails with [`ErrorKind::LimitExceeded`](crate::ErrorKind::LimitExceeded)
@@ -64,6 +68,7 @@ pub struct Options {
     pub(crate) limits: Limits,
     pub(crate) language_model: bool,
     pub(crate) min_permille: u16,
+    pub(crate) threads: Option<NonZeroUsize>,
 }
 
 impl Default for Options {
@@ -72,6 +77,7 @@ impl Default for Options {
             limits: Limits::default(),
             language_model: true,
             min_permille: DEFAULT_MIN_PERMILLE,
+            threads: None,
         }
     }
 }
@@ -82,6 +88,24 @@ impl Options {
     pub fn limits(mut self, limits: Limits) -> Self {
         self.limits = limits;
         self
+    }
+
+    /// The most threads a read uses at one time, the calling thread among them, so `1` reads on
+    /// the calling thread alone and `0` reads like `1`. By default a read uses as many as
+    /// [`std::thread::available_parallelism`] reports. The text read is the same for every
+    /// number, and a caller that reads several pages at once does well to set `1`.
+    #[must_use]
+    pub fn threads(mut self, threads: usize) -> Self {
+        self.threads = Some(NonZeroUsize::new(threads).unwrap_or(NonZeroUsize::MIN));
+        self
+    }
+
+    /// The threads a read may use.
+    pub(crate) fn thread_count(&self) -> usize {
+        static OFFERED: OnceLock<usize> = OnceLock::new();
+        let offered = || thread::available_parallelism().map_or(1, NonZeroUsize::get);
+        self.threads
+            .map_or_else(|| *OFFERED.get_or_init(offered), NonZeroUsize::get)
     }
 
     /// Whether a character bigram model helps choose between characters that look alike, which

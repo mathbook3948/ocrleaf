@@ -168,6 +168,7 @@ impl Reader {
     fn read(&mut self, bits: &BitPage, scale: Scale) -> Result<Text> {
         self.governor.charge(Engine::embedded_bytes()?)?;
         let mut engine = Engine::new()?;
+        engine.threads = self.options.thread_count();
         let options = ReadOptions {
             language_model: self.options.language_model,
             orientation: true,

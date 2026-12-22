@@ -1,4 +1,8 @@
+use std::panic;
+use std::sync::Mutex;
 use std::sync::OnceLock;
+use std::sync::PoisonError;
+use std::thread;
 
 use crate::bigram_file::BigramError;
 use crate::bigram_file::Bigrams;
@@ -24,9 +28,11 @@ use crate::input::Scale;
 use crate::lattice;
 use crate::lines::Line;
 use crate::pipeline::Layout;
+use crate::recognizer::Buffers;
 use crate::recognizer::Candidate;
 use crate::recognizer::InkBox;
 use crate::recognizer::LineContext;
+use crate::recognizer::Matcher;
 use crate::recognizer::OUTPUT;
 use crate::recognizer::Ranked;
 use crate::recognizer::Recognition;
@@ -38,6 +44,7 @@ use crate::script::Kind;
 use crate::template_file::STYLE_SLOTS;
 use crate::template_file::TemplateError;
 use crate::trig::Frame;
+use crate::work;
 
 mod orientation;
 pub(crate) mod page;
@@ -133,6 +140,8 @@ pub(crate) struct Engine<'a> {
     kinds: Vec<Kind>,
     pub(crate) params: crate::bigram_file::DecodeParams,
     gaps: PageGaps,
+    /// The most threads that recognize the glyphs of a line at one time.
+    pub(crate) threads: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -264,6 +273,7 @@ impl<'a> Engine<'a> {
             kinds,
             recognizer,
             gaps: PageGaps::default(),
+            threads: 1,
         }
     }
 
@@ -307,46 +317,87 @@ impl<'a> Engine<'a> {
                 .binary_search_by_key(&(edge.from, edge.to), |held| (held.from, held.to))
                 .is_ok()
         };
-        let mut gains = [StyleGain::default(); STYLE_SLOTS];
         let mut scored: Vec<Scored> = lattice::edges(segmented, rich)
             .into_iter()
-            .map(|edge| {
-                let recognition = if is_natural(&edge) {
-                    self.recognizer.recognize(bits, frame, edge.region())
-                } else {
-                    None
-                };
-                let styles = recognition
-                    .as_ref()
-                    .and_then(|recognition| self.recognizer.styles(recognition));
-                if let Some((distances, count)) = styles {
-                    for (slot, gain) in gains.iter_mut().enumerate().take(count) {
-                        gain.add(distances[0], distances[slot]);
-                    }
-                }
-                Scored {
-                    edge,
-                    recognition,
-                    ranked: empty_ranked(),
-                }
+            .map(|edge| Scored {
+                edge,
+                recognition: None,
+                ranked: empty_ranked(),
             })
             .collect();
+        let gains = Mutex::new([StyleGain::default(); STYLE_SLOTS]);
+        self.on_every(governor, &mut scored, |matcher, buffers, held| {
+            if !is_natural(&held.edge) {
+                return;
+            }
+            let merged = Style::Merged;
+            held.recognition = matcher.recognize(buffers, merged, bits, frame, held.edge.region());
+            let styles = held
+                .recognition
+                .as_ref()
+                .and_then(|recognition| matcher.styles(buffers, recognition));
+            let (Some((distances, count)), Ok(mut gains)) = (styles, gains.lock()) else {
+                return;
+            };
+            for (slot, gain) in gains.iter_mut().enumerate().take(count) {
+                gain.add(distances[0], distances[slot]);
+            }
+        });
+        let gains = gains.into_inner().unwrap_or_else(PoisonError::into_inner);
         let style = (1..STYLE_SLOTS)
             .filter(|&slot| gains[slot].agrees())
             .max_by_key(|&slot| gains[slot].sum)
             .map_or(Style::Merged, |slot| Style::Of(slot as u8 - 1));
-        self.recognizer.set_style(style);
-        for held in &mut scored {
+        self.on_every(governor, &mut scored, |matcher, buffers, held| {
             let edge = held.edge;
             if style != Style::Merged || !is_natural(&edge) {
-                held.recognition = self.recognizer.recognize(bits, frame, edge.region());
+                held.recognition = matcher.recognize(buffers, style, bits, frame, edge.region());
             }
             held.recognition = held.recognition.filter(|recognition| {
                 edge.to - edge.from == 1 || covers_ends(segmented, &edge, recognition.ink)
             });
-        }
-        self.recognizer.set_style(Style::Merged);
+        });
         Ok((scored, bytes))
+    }
+
+    fn on_every<Item: Send>(
+        &mut self,
+        governor: &mut Governor,
+        items: &mut [Item],
+        read: impl Fn(&Matcher<'a>, &mut Buffers, &mut Item) + Sync,
+    ) {
+        let (matcher, own) = self.recognizer.parts();
+        let wanted = self.threads.min(items.len()).saturating_sub(1);
+        let helpers = wanted.min(governor.available() / size_of::<Buffers>());
+        let bytes = helpers * size_of::<Buffers>();
+        let charged = governor.charge(bytes).is_ok();
+        let helpers = if charged { helpers } else { 0 };
+        let queue = Mutex::new(items.iter_mut());
+        let take = || queue.lock().ok().and_then(|mut items| items.next());
+        let run = |buffers: &mut Buffers| {
+            while let Some(item) = take() {
+                read(matcher, buffers, item);
+            }
+        };
+        thread::scope(|scope| {
+            let help = || {
+                run(&mut Buffers::boxed());
+                work::take()
+            };
+            let helpers: Vec<_> = (0..helpers)
+                .filter_map(|_| thread::Builder::new().spawn_scoped(scope, help).ok())
+                .collect();
+            run(own);
+            for helper in helpers {
+                match helper.join() {
+                    Ok(units) => work::add(units),
+                    Err(panic) => panic::resume_unwind(panic),
+                }
+            }
+        });
+        if charged {
+            governor.release(bytes);
+        }
     }
 
     #[cfg(test)]

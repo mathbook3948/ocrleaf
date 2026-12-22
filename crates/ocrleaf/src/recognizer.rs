@@ -1,3 +1,5 @@
+use std::ops::Deref;
+use std::ops::DerefMut;
 use std::sync::OnceLock;
 
 use crate::bitmap::BitPage;
@@ -132,11 +134,23 @@ pub(crate) struct Ranked {
 }
 
 #[derive(Debug)]
-struct Buffers {
+pub(crate) struct Buffers {
     features: Scratch,
     cutter: Cutter,
     feature: Feature,
     projected: [i16; MAX_DIM_FULL],
+}
+
+impl Buffers {
+    /// Work areas for one thread, on the heap.
+    pub(crate) fn boxed() -> Box<Self> {
+        Box::new(Self {
+            features: Scratch::new(),
+            cutter: Cutter::new(),
+            feature: [0; FEATURE_DIM],
+            projected: [0; MAX_DIM_FULL],
+        })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -173,14 +187,34 @@ pub(crate) struct Cutter {
 /// Matches glyph images against the templates built into the crate.
 #[derive(Debug)]
 pub(crate) struct Recognizer<'a> {
+    matcher: Matcher<'a>,
+    buffers: Box<Buffers>,
+}
+
+/// What every recognition reads and none changes, so several threads match glyphs against it at
+/// once, each with work areas of its own.
+#[derive(Debug)]
+pub(crate) struct Matcher<'a> {
     templates: Templates<'a>,
     pub(crate) params: Params,
     rare: [(usize, usize); RARE_RANGES.len()],
     sizes: Vec<Size>,
     places: Vec<u8>,
-    style: Style,
     pairs: Pairs<'a>,
-    buffers: Box<Buffers>,
+}
+
+impl<'a> Deref for Recognizer<'a> {
+    type Target = Matcher<'a>;
+
+    fn deref(&self) -> &Matcher<'a> {
+        &self.matcher
+    }
+}
+
+impl<'a> DerefMut for Recognizer<'a> {
+    fn deref_mut(&mut self) -> &mut Matcher<'a> {
+        &mut self.matcher
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -539,7 +573,7 @@ impl Recognizer<'static> {
     pub(crate) fn new() -> Result<Self, TemplateError> {
         let (templates, pairs) = Self::embedded()?;
         let mut recognizer = Self::over(templates);
-        recognizer.pairs = pairs;
+        recognizer.matcher.pairs = pairs;
         Ok(recognizer)
     }
 }
@@ -585,19 +619,15 @@ impl<'a> Recognizer<'a> {
             })
             .collect();
         Self {
-            templates,
-            params: templates.params,
-            rare,
-            sizes,
-            places,
-            style: Style::Merged,
-            pairs: Pairs::EMPTY,
-            buffers: Box::new(Buffers {
-                features: Scratch::new(),
-                cutter: Cutter::new(),
-                feature: [0; FEATURE_DIM],
-                projected: [0; MAX_DIM_FULL],
-            }),
+            matcher: Matcher {
+                templates,
+                params: templates.params,
+                rare,
+                sizes,
+                places,
+                pairs: Pairs::EMPTY,
+            },
+            buffers: Buffers::boxed(),
         }
     }
 
@@ -605,19 +635,51 @@ impl<'a> Recognizer<'a> {
     /// The recognizer with the look-alike pairs of the given pair file, which must be built for
     /// its templates.
     pub(crate) fn with_pairs(mut self, bytes: &'a [u8]) -> Result<Self, TemplateError> {
-        self.pairs = Pairs::parse(bytes, &self.templates)?;
+        self.matcher.pairs = Pairs::parse(bytes, &self.matcher.templates)?;
         Ok(self)
     }
 
-    /// Chooses the centroids that the glyphs recognized from now on are matched against.
-    pub(crate) fn set_style(&mut self, style: Style) {
-        self.style = style;
+    /// The projected feature vector of a raw one, as the recognizer matches it.
+    #[cfg(feature = "build")]
+    pub(crate) fn projected(&mut self, feature: &Feature) -> &[i16] {
+        self.buffers.feature = *feature;
+        self.matcher.project(&mut self.buffers);
+        &self.buffers.projected[..self.matcher.templates.dim_full]
     }
 
-    /// The shape distances of the glyph recognized last to the class that reads it best: first
-    /// to the merged centroid of that class, then to the one of each style. Returns `None` where
-    /// the class has a single centroid, which tells nothing of the style.
-    pub(crate) fn styles(&self, recognition: &Recognition) -> Option<([u32; STYLE_SLOTS], usize)> {
+    /// Matches the glyph inside a region of the deskewed frame, sampling the page along the frame.
+    ///
+    /// The region only has to hold the glyph. The ink inside it is cropped tight, so a region a
+    /// pixel or two too large changes nothing unless it reaches the ink of a neighbour.
+    pub(crate) fn recognize(
+        &mut self,
+        bits: &BitPage,
+        frame: Frame,
+        region: InkBox,
+    ) -> Option<Recognition> {
+        let style = Style::Merged;
+        (self.matcher).recognize(&mut self.buffers, style, bits, frame, region)
+    }
+
+    /// What the recognizer matches against and its own work areas, for a caller that matches
+    /// glyphs on other threads beside this one.
+    pub(crate) fn parts(&mut self) -> (&Matcher<'a>, &mut Buffers) {
+        (&self.matcher, &mut self.buffers)
+    }
+}
+
+impl<'a> Matcher<'a> {
+    pub(crate) fn templates(&self) -> &Templates<'a> {
+        &self.templates
+    }
+
+    /// The shape distances of the glyph last recognized in `buffers` to the class that reads it
+    /// best: first to the merged centroid of that class, then to the one of each style.
+    pub(crate) fn styles(
+        &self,
+        buffers: &Buffers,
+        recognition: &Recognition,
+    ) -> Option<([u32; STYLE_SLOTS], usize)> {
         if recognition.len == 0 {
             return None;
         }
@@ -626,36 +688,23 @@ impl<'a> Recognizer<'a> {
         let mut distances = [0u32; STYLE_SLOTS];
         let mut count = 0;
         for row in core::iter::once(class).chain(templates.variants_of(class)) {
-            distances[count] = self.full_distance(row);
+            distances[count] = self.full_distance(buffers, row);
             count += 1;
         }
         work::add((count * templates.dim_full) as u64);
         (count > 1).then_some((distances, count))
     }
 
-    pub(crate) fn templates(&self) -> &Templates<'a> {
-        &self.templates
-    }
-
-    fn full_distance(&self, row: usize) -> u32 {
+    fn full_distance(&self, buffers: &Buffers, row: usize) -> u32 {
         let templates = self.templates;
         let width = templates.dim_coarse;
-        let (coarse, fine) = self.buffers.projected[..templates.dim_full].split_at(width);
+        let (coarse, fine) = buffers.projected[..templates.dim_full].split_at(width);
         squared_distance(coarse, &templates.coarse_all()[row * width..][..width])
             + squared_distance(fine, templates.fine(row))
     }
 
-    /// The projected feature vector of a raw one, as the recognizer matches it.
-    #[cfg(feature = "build")]
-    pub(crate) fn projected(&mut self, feature: &Feature) -> &[i16] {
-        self.buffers.feature = *feature;
-        self.project();
-        &self.buffers.projected[..self.templates.dim_full]
-    }
-
-    fn project(&mut self) {
+    fn project(&self, buffers: &mut Buffers) {
         let templates = self.templates;
-        let buffers = &mut *self.buffers;
         for row in 0..templates.dim_full {
             let accumulated = dot_product(templates.projection_row(row), &buffers.feature);
             let scaled = (accumulated * templates.multiplier + (1i64 << (templates.shift - 1)))
@@ -667,6 +716,7 @@ impl<'a> Recognizer<'a> {
 
     fn keep_nearest<Row>(
         &self,
+        style: Style,
         shortlist: &mut [Candidate; SHORTLIST],
         len: &mut usize,
         rows: impl Iterator<Item = Row>,
@@ -674,7 +724,7 @@ impl<'a> Recognizer<'a> {
     ) {
         let mut bar = u32::MAX;
         for (row, centroid) in rows.enumerate() {
-            if !self.style.reads(self.places[row]) {
+            if !style.reads(self.places[row]) {
                 continue;
             }
             let distance = distance_to(centroid);
@@ -689,22 +739,22 @@ impl<'a> Recognizer<'a> {
         }
     }
 
-    fn nearest_classes(&self) -> ([Candidate; SHORTLIST], usize) {
+    fn nearest_classes(&self, buffers: &Buffers, style: Style) -> ([Candidate; SHORTLIST], usize) {
         let templates = self.templates;
-        let projected = &self.buffers.projected;
+        let projected = &buffers.projected;
         let coarse_width = templates.dim_coarse;
         let mut shortlist = [Candidate::default(); SHORTLIST];
         let mut len = 0;
         match <[i16; COARSE_LANES]>::try_from(&projected[..coarse_width]) {
             Ok(target) => {
                 let (rows, _) = templates.coarse_all().as_chunks::<COARSE_LANES>();
-                self.keep_nearest(&mut shortlist, &mut len, rows.iter(), |centroid| {
+                self.keep_nearest(style, &mut shortlist, &mut len, rows.iter(), |centroid| {
                     squared_distance_of_lanes(&target, centroid)
                 });
             }
             Err(_) => {
                 let rows = templates.coarse_all().chunks_exact(coarse_width);
-                self.keep_nearest(&mut shortlist, &mut len, rows, |centroid| {
+                self.keep_nearest(style, &mut shortlist, &mut len, rows, |centroid| {
                     squared_distance(&projected[..coarse_width], centroid)
                 });
             }
@@ -721,11 +771,17 @@ impl<'a> Recognizer<'a> {
         (shortlist, len)
     }
 
-    fn add_marks(&self, shortlist: &mut [Candidate], len: &mut usize) {
+    fn add_marks(
+        &self,
+        buffers: &Buffers,
+        style: Style,
+        shortlist: &mut [Candidate],
+        len: &mut usize,
+    ) {
         let templates = self.templates;
         let mut matched = 0;
         for (row, &size) in self.sizes.iter().enumerate() {
-            if size == Size::Plain || !self.style.reads(self.places[row]) {
+            if size == Size::Plain || !style.reads(self.places[row]) {
                 continue;
             }
             let class = templates.class_of_row(row) as u32;
@@ -735,7 +791,7 @@ impl<'a> Recognizer<'a> {
             matched += 1;
             let found = Candidate {
                 class,
-                distance: self.full_distance(row),
+                distance: self.full_distance(buffers, row),
             };
             match shortlist[..*len]
                 .iter_mut()
@@ -748,17 +804,16 @@ impl<'a> Recognizer<'a> {
         work::add((templates.rows + matched * templates.dim_full) as u64);
     }
 
-    /// Matches the glyph inside a region of the deskewed frame, sampling the page along the frame.
-    ///
-    /// The region only has to hold the glyph. The ink inside it is cropped tight, so a region a
-    /// pixel or two too large changes nothing unless it reaches the ink of a neighbour.
+    /// Matches the glyph inside a region of the deskewed frame against the centroids `style`
+    /// reads, with `buffers` as the work areas.
     pub(crate) fn recognize(
-        &mut self,
+        &self,
+        buffers: &mut Buffers,
+        style: Style,
         bits: &BitPage,
         frame: Frame,
         region: InkBox,
     ) -> Option<Recognition> {
-        let buffers = &mut *self.buffers;
         let (width, height, ink) = buffers.cutter.cut(bits, frame, region)?;
         {
             extract(
@@ -769,12 +824,12 @@ impl<'a> Recognizer<'a> {
                 &mut buffers.feature,
             );
         }
-        self.project();
-        let (mut shortlist, mut len) = self.nearest_classes();
+        self.project(buffers);
+        let (mut shortlist, mut len) = self.nearest_classes(buffers, style);
         let templates = self.templates;
-        let projected = &self.buffers.projected;
+        let projected = &buffers.projected;
         work::add(len as u64);
-        self.add_marks(&mut shortlist, &mut len);
+        self.add_marks(buffers, style, &mut shortlist, &mut len);
         shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
         if len >= 2 {
             let nearest = shortlist[0].distance;
@@ -807,7 +862,7 @@ impl<'a> Recognizer<'a> {
             shortlist,
             len,
             ink,
-            style: self.style,
+            style,
         })
     }
 

@@ -705,6 +705,30 @@ fn a_skewed_page_of_small_print_keeps_its_orientation() {
     }
 }
 
+#[test]
+fn an_upright_page_stays_upright_under_every_memory_limit() {
+    let mut reader = Engine::new().unwrap();
+    for page in ["en-dense", "ko-minutes", "ja-notice"] {
+        let (image, _) = turned_case(page, 0.0);
+        let rows = image.height / 8;
+        let spec = PageSpec {
+            width: image.width,
+            height: rows,
+            dpi: 300,
+        };
+        let top = &image.pixels[..rows * image.width];
+        let (bits, scale) = pipeline::binarize(spec, top.chunks_exact(image.width)).unwrap();
+        let split = pipeline::find_components(&bits, scale);
+        for bytes in (40..=104).map(|step| ((1usize << (step / 4)) / 4) * (4 + step % 4)) {
+            let mut governor = Governor::new(bytes, u64::MAX);
+            let (quarter, _) = reader
+                .choose_orientation(&mut governor, &bits, &split, scale)
+                .unwrap();
+            assert_eq!(quarter, 0, "{page} within {bytes} bytes");
+        }
+    }
+}
+
 fn primitives(spans: &[(i32, i32)]) -> lattice::Segmented {
     lattice::Segmented {
         height: 42,

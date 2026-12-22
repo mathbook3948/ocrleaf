@@ -47,10 +47,13 @@ impl Engine<'_> {
             let height = (probe.frame_box.y1 - probe.frame_box.y0) as i32;
             let weights = self.weights(height);
             let read = self.read_line_words(governor, &mut budget, sheet, &probe, options);
-            governor.spend()?;
             let (words, held) = match read {
                 Ok(read) => read,
-                Err(Exceeded::Memory) => continue,
+                Err(Exceeded::Memory) => {
+                    governor.spend()?;
+                    score.skipped = true;
+                    continue;
+                }
                 Err(exceeded) => return Err(exceeded),
             };
             for (word, _) in &words {
@@ -68,6 +71,7 @@ impl Engine<'_> {
                 }
             }
             governor.release(held);
+            governor.spend()?;
         }
         Ok(score)
     }
@@ -75,8 +79,9 @@ impl Engine<'_> {
     /// Decides how many quarter turns the page needs to read upright, by reading the start of
     /// the longest lines in each of the four orientations, without the language model, and
     /// keeping the one whose characters match their templates best. A character as thin as a
-    /// bar is left out, since a text line seen from its side is a bar too, and a line that the
-    /// memory limit cannot hold is left out as well. The best orientation wins, where a glyph that an orientation cannot supply, counted
+    /// bar is left out, since a text line seen from its side is a bar too. A line that the
+    /// memory limit cannot hold is left out as well, and a page that lost an upright line this
+    /// way stays upright, since the lines it lost would count against upright alone. The best orientation wins, where a glyph that an orientation cannot supply, counted
     /// against the orientation that supplies the most on this page, costs as much as noise, so
     /// that sideways lines of single glyphs cannot win on the few they read well, while a short
     /// page is not diluted by slots that no orientation can fill. A page leaves upright only for an orientation that matches better on average, by a margin
@@ -109,7 +114,9 @@ impl Engine<'_> {
         let upright_score = self.orientation_score(governor, bits, &upright)?;
         drop(upright);
         let reject = GLYPH_REJECT as u64;
-        if upright_score.cost(upright_score.count) <= reject / 100 * ORIENTATION_SURE_PERCENT {
+        if upright_score.skipped
+            || upright_score.cost(upright_score.count) <= reject / 100 * ORIENTATION_SURE_PERCENT
+        {
             return Ok(0);
         }
         let mut turned = Vec::with_capacity(3);
@@ -148,6 +155,7 @@ struct OrientationScore {
     total: i64,
     count: i64,
     confident: u32,
+    skipped: bool,
 }
 
 impl OrientationScore {
@@ -155,6 +163,7 @@ impl OrientationScore {
         total: 0,
         count: 0,
         confident: 0,
+        skipped: false,
     };
 
     fn cost(self, slots: i64) -> u64 {

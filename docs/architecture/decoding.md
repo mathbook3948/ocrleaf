@@ -53,6 +53,7 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - The language model can be turned off, which leaves the recognizer, the geometry, and the word gap.
 - The orientation of a page is one of four quarter turns, chosen by reading the start of its longest lines in each as the page itself is read, without the language model, and the upright page is kept unless another clearly wins, since noise must never turn an upright page.
 - A character as thin as a bar says nothing about the orientation, since a text line seen from its side is a bar too.
+- A page whose upright lines the memory limit cannot hold while its orientation is judged stays upright.
 - A quarter turn is a turn of how the page is looked up and of the component boxes, never of the pixels, so a turned page reads exactly like the upright one.
 - The bigram file is parsed through one validating gate that refuses a file with a wrong size, a value out of range, or a character list other than that of the templates in use.
 

@@ -191,6 +191,7 @@ enum Size {
 const LARGEST_DIFFERENCE: i32 = COARSE_CLAMP - i8::MIN as i32;
 const _: () = assert!(LARGEST_DIFFERENCE.pow(2) as usize <= i32::MAX as usize / MAX_DIM_FULL);
 const PRODUCTS_PER_SUM: usize = 256;
+const COARSE_LANES: usize = 32;
 const _: () =
     assert!(i8::MIN as i64 * i16::MIN as i64 <= i32::MAX as i64 / PRODUCTS_PER_SUM as i64);
 
@@ -201,6 +202,15 @@ fn squared_distance(target: &[i16], stored: &[u8]) -> u32 {
         difference.wrapping_mul(difference)
     });
     squares.fold(0, i32::wrapping_add) as u32
+}
+
+fn squared_distance_of_lanes(target: &[i16; COARSE_LANES], stored: &[u8; COARSE_LANES]) -> u32 {
+    let mut sum = 0i32;
+    for at in 0..COARSE_LANES {
+        let difference = i32::from(target[at].wrapping_sub(i16::from(stored[at] as i8)));
+        sum = sum.wrapping_add(difference.wrapping_mul(difference));
+    }
+    sum as u32
 }
 
 fn dot_product(weights: &[u8], feature: &Feature) -> i64 {
@@ -634,28 +644,49 @@ impl<'a> Recognizer<'a> {
         }
     }
 
+    fn keep_nearest<Row>(
+        &self,
+        shortlist: &mut [Candidate; SHORTLIST],
+        len: &mut usize,
+        rows: impl Iterator<Item = Row>,
+        distance_to: impl Fn(Row) -> u32,
+    ) {
+        let mut bar = u32::MAX;
+        for (row, centroid) in rows.enumerate() {
+            if !self.style.reads(self.places[row]) {
+                continue;
+            }
+            let distance = distance_to(centroid);
+            if distance >= bar {
+                continue;
+            }
+            let class = row as u32;
+            insert_sorted(shortlist, len, Candidate { class, distance });
+            if *len == SHORTLIST {
+                bar = shortlist[SHORTLIST - 1].distance;
+            }
+        }
+    }
+
     fn nearest_classes(&self) -> ([Candidate; SHORTLIST], usize) {
         let templates = self.templates;
         let projected = &self.buffers.projected;
         let coarse_width = templates.dim_coarse;
         let mut shortlist = [Candidate::default(); SHORTLIST];
         let mut len = 0;
-        for (row, centroid) in templates
-            .coarse_all()
-            .chunks_exact(coarse_width)
-            .enumerate()
-        {
-            if !self.style.reads(self.places[row]) {
-                continue;
+        match <[i16; COARSE_LANES]>::try_from(&projected[..coarse_width]) {
+            Ok(target) => {
+                let (rows, _) = templates.coarse_all().as_chunks::<COARSE_LANES>();
+                self.keep_nearest(&mut shortlist, &mut len, rows.iter(), |centroid| {
+                    squared_distance_of_lanes(&target, centroid)
+                });
             }
-            insert_sorted(
-                &mut shortlist,
-                &mut len,
-                Candidate {
-                    class: row as u32,
-                    distance: squared_distance(&projected[..coarse_width], centroid),
-                },
-            );
+            Err(_) => {
+                let rows = templates.coarse_all().chunks_exact(coarse_width);
+                self.keep_nearest(&mut shortlist, &mut len, rows, |centroid| {
+                    squared_distance(&projected[..coarse_width], centroid)
+                });
+            }
         }
         work::add((templates.rows * coarse_width) as u64);
         for candidate in &mut shortlist[..len] {

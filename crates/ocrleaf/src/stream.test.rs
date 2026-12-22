@@ -1079,8 +1079,8 @@ struct ShortTurns {
     upright_turned: Vec<String>,
 }
 
-fn short_turns(pages: Vec<&'static str>) -> ShortTurns {
-    let list = Mutex::new(pages);
+fn short_turns() -> ShortTurns {
+    let list = Mutex::new(tuning_pages());
     let found = Mutex::new(ShortTurns {
         cases: 0,
         missed: Vec::new(),
@@ -1136,31 +1136,22 @@ fn short_turns(pages: Vec<&'static str>) -> ShortTurns {
     found.into_inner().unwrap()
 }
 
-#[test]
-fn short_latin_pages_turned_by_a_half_or_a_quarter_are_detected() {
-    let latin = tuning_pages()
-        .into_iter()
-        .filter(|page| page.starts_with("en-"))
-        .collect();
-    let found = short_turns(latin);
-    assert!(
-        found.upright_turned.is_empty(),
-        "{:#?}",
-        found.upright_turned
-    );
-    assert!(found.missed.is_empty(), "{:#?}", found.missed);
-}
-
 const SHORT_TURNS_MISSED_CEILING_PERCENT: usize = 1;
 
 #[test]
-fn short_tuning_pages_turned_by_a_half_or_a_quarter_are_mostly_detected() {
-    let found = short_turns(tuning_pages());
+fn short_pages_turned_by_a_half_or_a_quarter_are_detected_in_latin_and_mostly_in_korean() {
+    let found = short_turns();
     assert!(
         found.upright_turned.is_empty(),
         "{:#?}",
         found.upright_turned
     );
+    let latin: Vec<_> = found
+        .missed
+        .iter()
+        .filter(|case| case.starts_with("en-"))
+        .collect();
+    assert!(latin.is_empty(), "{latin:#?}");
     let missed = found.missed.len() * 100 / found.cases;
     assert!(
         missed <= SHORT_TURNS_MISSED_CEILING_PERCENT,

@@ -68,13 +68,6 @@ struct Totals {
     samples: usize,
 }
 
-struct ChunkResult {
-    moments: Moments,
-    shapes: Vec<[f64; 3]>,
-    renders: Vec<f64>,
-    samples: usize,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
     pub threads: usize,
@@ -159,11 +152,11 @@ fn parse_list<T: FromStr>(name: &str, text: &str) -> Result<Vec<T>, String> {
     text.split(',').map(|part| parse_one(name, part)).collect()
 }
 
-fn run_units<T: Send>(
+pub fn run_units<T: Send>(
     units: usize,
     threads: usize,
     work: &(dyn Fn(usize) -> T + Sync),
-) -> Result<Vec<T>, String> {
+) -> Vec<T> {
     let next = AtomicUsize::new(0);
     let slots: Mutex<Vec<Option<T>>> = Mutex::new((0..units).map(|_| None).collect());
     std::thread::scope(|scope| {
@@ -175,20 +168,13 @@ fn run_units<T: Send>(
                         break;
                     }
                     let result = work(unit);
-                    if let Ok(mut finished) = slots.lock() {
-                        finished[unit] = Some(result);
-                    }
+                    slots.lock().unwrap()[unit] = Some(result);
                 }
             });
         }
     });
-    let finished = slots
-        .into_inner()
-        .map_err(|_| "a worker panicked".to_string())?;
-    finished
-        .into_iter()
-        .map(|slot| slot.ok_or_else(|| "a unit produced nothing".to_string()))
-        .collect()
+    let finished = slots.into_inner().unwrap();
+    finished.into_iter().map(|slot| slot.unwrap()).collect()
 }
 
 pub fn fnv1a(parts: &[&[u8]]) -> u64 {
@@ -228,7 +214,7 @@ fn instances(workspace_root: &Path, only: &[String]) -> Result<Vec<Instance>, Bo
     Ok(out)
 }
 
-fn accumulate_chunk(chars: &[char], instances: &[&Instance], sizes: &[f32]) -> ChunkResult {
+fn accumulate_chunk(chars: &[char], instances: &[&Instance], sizes: &[f32]) -> Totals {
     let mut moments = Moments::new(FEATURE_DIM, STYLES * chars.len());
     let mut shapes = vec![[0f64; 3]; STYLES * chars.len()];
     let mut renders = vec![0f64; STYLES * chars.len()];
@@ -281,7 +267,7 @@ fn accumulate_chunk(chars: &[char], instances: &[&Instance], sizes: &[f32]) -> C
             }
         }
     }
-    ChunkResult {
+    Totals {
         moments,
         shapes,
         renders,
@@ -309,7 +295,7 @@ fn harvest_pages(
             )?;
         }
         Ok::<_, String>((moments, samples))
-    })?;
+    });
     let mut total = Moments::new(FEATURE_DIM, STYLES * classes);
     let mut samples = 0;
     for unit in units {
@@ -340,7 +326,7 @@ fn accumulate(
     let results = run_units(ranges.len(), options.threads, &|index| {
         let (from, to) = ranges[index];
         accumulate_chunk(&chars[from..to], instances, &options.render_sizes)
-    })?;
+    });
     let mut totals = Totals {
         moments: Moments::new(FEATURE_DIM, STYLES * chars.len()),
         shapes: vec![[0f64; 3]; STYLES * chars.len()],

@@ -2,9 +2,6 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::fs;
 use std::path::Path;
-use std::sync::Mutex;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use ab_glyph::FontVec;
@@ -24,6 +21,7 @@ use crate::render::Variant;
 use crate::template_fonts;
 use crate::templates;
 use crate::templates::fnv1a;
+use crate::templates::run_units;
 
 pub const OUTPUT: &str = "crates/ocrleaf/data/pairs.bin";
 const THREADS: usize = 4;
@@ -370,31 +368,6 @@ fn quantized(
     })
 }
 
-fn parallel<T: Send>(count: usize, work: &(dyn Fn(usize) -> T + Sync)) -> Vec<T> {
-    let next = AtomicUsize::new(0);
-    let slots: Mutex<Vec<Option<T>>> = Mutex::new((0..count).map(|_| None).collect());
-    std::thread::scope(|scope| {
-        for _ in 0..THREADS {
-            scope.spawn(|| {
-                loop {
-                    let at = next.fetch_add(1, Ordering::SeqCst);
-                    if at >= count {
-                        break;
-                    }
-                    let found = work(at);
-                    slots.lock().unwrap()[at] = Some(found);
-                }
-            });
-        }
-    });
-    slots
-        .into_inner()
-        .unwrap()
-        .into_iter()
-        .map(|slot| slot.unwrap())
-        .collect()
-}
-
 fn neighbour_pairs(templates: &Templates, scope: &[usize]) -> Vec<(u32, u32)> {
     let centroid = |class: usize| -> Vec<i32> {
         templates
@@ -405,7 +378,7 @@ fn neighbour_pairs(templates: &Templates, scope: &[usize]) -> Vec<(u32, u32)> {
             .collect()
     };
     let centroids: Vec<Vec<i32>> = scope.iter().map(|&class| centroid(class)).collect();
-    let nearest = parallel(scope.len(), &|at| {
+    let nearest = run_units(scope.len(), THREADS, &|at| {
         let mut found: Vec<(i64, usize)> = centroids
             .iter()
             .enumerate()
@@ -441,7 +414,7 @@ fn render_samples(
     fonts: &[(String, FontVec)],
     chars: &[char],
 ) -> Result<Vec<Vec<Sample>>, String> {
-    let rendered = parallel(chars.len(), &|at| {
+    let rendered = run_units(chars.len(), THREADS, &|at| {
         let c = chars[at];
         let mut probe = Probe::new(template_bytes).map_err(|error| format!("{error:?}"))?;
         let mut scratch = Scratch::new();
@@ -543,7 +516,7 @@ pub fn write(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
             .map(|&byte| f64::from(byte as i8))
             .collect()
     };
-    let judged = parallel(candidates.len(), &|at| {
+    let judged = run_units(candidates.len(), THREADS, &|at| {
         let (first, second) = candidates[at];
         let (pair_right, nearest_right) = held_out_wins(of(first), of(second), fonts.len(), dim);
         if pair_right <= nearest_right {

@@ -5,6 +5,36 @@ use crate::bitmap::BitPage;
 use crate::components::Component;
 use crate::input::Scale;
 
+/// The peak heap no read may pass, which is the default memory limit.
+pub(crate) const HEAP_BOUND: isize = 20 << 20;
+
+/// The top rows of the clean `ko-minutes` page.
+pub(crate) fn small_page(height: usize) -> GrayImage {
+    let case = corpus::find_case("ko-minutes", "clean");
+    let clean = case.load_clean(&corpus::pages_dir()).unwrap().image;
+    GrayImage {
+        width: clean.width,
+        height,
+        pixels: clean.pixels[..clean.width * height].to_vec(),
+    }
+}
+
+/// A page of `columns` by `rows` copies of the top left `tile_width` by `tile_height` pixels.
+pub(crate) fn tiled(
+    clean: &GrayImage,
+    (tile_width, tile_height): (usize, usize),
+    columns: usize,
+    rows: usize,
+) -> GrayImage {
+    let mut image = GrayImage::filled(tile_width * columns, tile_height * rows, 255);
+    for y in 0..image.height {
+        for x in 0..image.width {
+            image.set(x, y, clean.get(x % tile_width, y % tile_height));
+        }
+    }
+    image
+}
+
 pub(crate) fn bits_from(
     width: usize,
     height: usize,
@@ -46,17 +76,7 @@ pub(crate) fn scale_300(width: usize, height: usize) -> Scale {
 }
 
 pub(crate) fn dots(width: usize, height: usize, side: usize, step: usize) -> GrayImage {
-    let mut image = GrayImage::filled(width, height, 255);
-    for top in (step..height - step).step_by(step) {
-        for left in (step..width - step).step_by(step) {
-            for y in top..top + side {
-                for x in left..left + side {
-                    image.set(x, y, 0);
-                }
-            }
-        }
-    }
-    image
+    dotted_rows(width, height, step, side, step)
 }
 
 pub(crate) fn dotted_rows(

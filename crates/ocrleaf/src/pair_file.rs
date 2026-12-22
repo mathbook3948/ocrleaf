@@ -2,6 +2,7 @@ use crate::bigram_file::chars_hash;
 use crate::features::FEATURE_DIM;
 use crate::template_file::TemplateError;
 use crate::template_file::Templates;
+use crate::template_file::read_u32;
 use crate::work;
 
 /// The bytes that open a pair file.
@@ -46,10 +47,6 @@ pub struct Verdict {
     pub loser: u32,
     /// The distance the loser lies beyond the winner.
     pub gap: u32,
-}
-
-fn read_u32(bytes: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
 }
 
 impl<'a> Pairs<'a> {

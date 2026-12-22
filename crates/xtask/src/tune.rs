@@ -4,10 +4,9 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use corpus::Degradation;
-use corpus::EvalCase;
 use corpus::GrayImage;
 use corpus::char_error_rate;
+use corpus::dpi_of;
 use corpus::word_accuracy;
 use ocrleaf::build::Bigrams;
 use ocrleaf::build::DecodeParams;
@@ -91,17 +90,6 @@ pub fn axes() -> Vec<(&'static [u32], Setter)> {
         (&UNSEENS, |w, v| w.decode.unseen = v),
         (&JOINS, |w, v| w.decode.model_join = v),
     ]
-}
-
-pub fn dpi_of(case: &EvalCase) -> u32 {
-    case.profile
-        .steps
-        .iter()
-        .find_map(|step| match step {
-            Degradation::Downscale { dpi } => Some(*dpi),
-            _ => None,
-        })
-        .unwrap_or(300)
 }
 
 fn pages() -> Result<Vec<TunePage>, Box<dyn Error>> {

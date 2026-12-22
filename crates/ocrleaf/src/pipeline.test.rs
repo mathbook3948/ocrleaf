@@ -7,29 +7,20 @@ use corpus::GrayImage;
 use corpus::Page;
 use corpus::Rect;
 use corpus::SplitMix64;
+use corpus::dpi_of;
 use corpus::line_recall;
 use corpus::pages_dir;
 use corpus::skew_error;
 
 use super::*;
 use crate::ALLOCATOR;
+use crate::testkit::HEAP_BOUND;
 use crate::testkit::dithered;
+use crate::testkit::tiled;
 use crate::work;
 
 const SKEW_TOLERANCE: f32 = 0.2;
 const PIPELINE_HEAP_BUDGET: isize = 4 << 20;
-const HEAP_BOUND: isize = 20 << 20;
-
-fn dpi_of(case: &EvalCase) -> u32 {
-    case.profile
-        .steps
-        .iter()
-        .find_map(|step| match step {
-            Degradation::Downscale { dpi } => Some(*dpi),
-            _ => None,
-        })
-        .unwrap_or(300)
-}
 
 fn rows_of(image: &GrayImage) -> impl Iterator<Item = &[u8]> {
     image.pixels.chunks_exact(image.width)
@@ -300,21 +291,6 @@ fn quarter_turned_pages_are_a_known_gap() {
     assert_eq!(results.len(), corpus::PAGES.len());
 }
 
-fn tiled(clean: &GrayImage, columns: usize, rows: usize, quarter: bool) -> GrayImage {
-    let (tile_width, tile_height) = if quarter {
-        (clean.width / 2, clean.height / 2)
-    } else {
-        (clean.width, clean.height)
-    };
-    let mut image = GrayImage::filled(tile_width * columns, tile_height * rows, 255);
-    for y in 0..image.height {
-        for x in 0..image.width {
-            image.set(x, y, clean.get(x % tile_width, y % tile_height));
-        }
-    }
-    image
-}
-
 fn work_of(image: &GrayImage) -> u64 {
     work::take();
     analyze(spec_of(image, 300), rows_of(image)).unwrap();
@@ -329,8 +305,9 @@ fn work_grows_linearly_with_the_page() {
             profile: &corpus::PROFILES[0],
         };
         let clean = case.load_clean(&pages_dir()).unwrap().image;
-        let once = tiled(&clean, 1, 1, true);
-        let four_times = tiled(&clean, 2, 2, true);
+        let half = (clean.width / 2, clean.height / 2);
+        let once = tiled(&clean, half, 1, 1);
+        let four_times = tiled(&clean, half, 2, 2);
         let (small, large) = (work_of(&once), work_of(&four_times));
         println!(
             "work {name:16} N {small} 4N {large} ratio {:.2}",
@@ -363,7 +340,7 @@ fn work_grows_linearly_on_a_page_with_a_table_grid() {
                 })
                 .collect(),
         };
-        let four = tiled(&top_left, 2, 2, false);
+        let four = tiled(&top_left, (top_left.width, top_left.height), 2, 2);
         (work_of(&top_left), work_of(&four))
     };
     println!("work grid N {small} 4N {large}");

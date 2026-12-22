@@ -117,18 +117,7 @@ fn a_generated_page_of_thousands_of_marks_stays_within_the_bound() {
 fn a_generated_page_of_marks_in_packed_rows_stays_within_the_bound() {
     let image = generated_dots(2480, 1754, 15);
     let options = Options::default();
-    let packed = {
-        let stride = image.width.div_ceil(8);
-        let mut rows = vec![0xFFu8; stride * image.height];
-        for y in 0..image.height {
-            for x in 0..image.width {
-                if image.get(x, y) < 128 {
-                    rows[y * stride + x / 8] &= !(0x80 >> (x % 8));
-                }
-            }
-        }
-        (rows, stride)
-    };
+    let packed = image.packed(128);
     let (outcome, peak) = peak_of(|| {
         let mut reader = Reader::new(image.width, image.height, Some(300), &options)?;
         for row in packed.0.chunks_exact(packed.1) {

@@ -1,3 +1,5 @@
+use crate::template_file::read_u32;
+
 /// The bytes that open a bigram file.
 pub const MAGIC: [u8; 8] = *b"OCRLBGM\x05";
 /// The length of the fixed header.
@@ -113,10 +115,6 @@ pub struct Bigrams<'a> {
     unigrams: &'a [u8],
     backoffs: &'a [u8],
     cells: &'a [u8],
-}
-
-fn read_u32(bytes: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
 }
 
 /// A hash of the character list that a bigram file is built for, so that it is refused next to

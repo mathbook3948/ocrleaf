@@ -165,22 +165,3 @@ fn a_page_with_a_logo_and_a_chart_reads_as_it_does_without_them() {
     assert!(strays.is_empty(), "strays {strays:?}");
     assert!(report.lost.is_empty(), "lost {:?}", report.lost);
 }
-
-#[test]
-#[ignore = "prints the labels kept and the strays over many seeds, run by hand"]
-fn map_statistics() {
-    let (mut labels_total, mut found, mut strays, mut misread) = (0, 0, 0, 0);
-    for seed in 1..=24 {
-        let (image, placed) = map_with_labels(seed);
-        let report = report(&read(&image), &placed);
-        labels_total += placed.len();
-        found += placed.len() - report.lost.len();
-        strays += report.strays.len();
-        misread += report.misread.len();
-        println!(
-            "seed {seed}: strays {:?} lost {:?} misread {:?}",
-            report.strays, report.lost, report.misread
-        );
-    }
-    println!("labels {labels_total} found {found} misread {misread} strays {strays}");
-}

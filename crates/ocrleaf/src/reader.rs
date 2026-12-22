@@ -43,6 +43,7 @@ use crate::recognizer::Style;
 use crate::script;
 use crate::script::KINDS;
 use crate::script::Kind;
+use crate::shapes::FloatBox;
 use crate::template_file::BEARING_LEN;
 use crate::template_file::STYLE_SLOTS;
 use crate::template_file::SYSTEMS;
@@ -100,6 +101,8 @@ pub(crate) struct ReadOptions {
     pub(crate) page_pitch: i32,
     /// The mean pitch of the syllables the page has shown, in thousandths of a line height.
     pub(crate) page_syllable_pitch: i32,
+    /// The class the line above ended with, when the line may go on with its last word.
+    pub(crate) above: Option<u32>,
 }
 
 impl Default for ReadOptions {
@@ -114,6 +117,7 @@ impl Default for ReadOptions {
             page_gap: 0,
             page_pitch: 0,
             page_syllable_pitch: 0,
+            above: None,
         }
     }
 }
@@ -610,6 +614,7 @@ impl<'a> Engine<'a> {
             script_weight: self.params.script,
             unseen_weight: self.params.unseen,
             relief: 0,
+            above: None,
         };
         let mut words = Vec::new();
         let mut previous = None;
@@ -655,6 +660,19 @@ impl<'a> Engine<'a> {
         Ok(words)
     }
 
+    /// The class a line may go on from: the last one of the line that ended just above it, when
+    /// that class is of a script that breaks a word between two lines.
+    pub(crate) fn above(&self, ended: Option<(FloatBox, u32)>, line: &FloatBox) -> Option<u32> {
+        let (above, last) = ended?;
+        let beneath = line.y0 >= above.y1 && line.y0 - above.y1 < above.height();
+        let under = beneath && line.x0 < above.x1 && above.x0 < line.x1;
+        let wraps = matches!(
+            self.kinds.get(last as usize),
+            Some(Kind::Hangul | Kind::Ideographic)
+        );
+        (under && wraps).then_some(last)
+    }
+
     fn linker(&self, spacing: Spacing, options: ReadOptions) -> Linker<'_> {
         Linker {
             bigrams: options.language_model.then_some(&self.bigrams),
@@ -669,6 +687,7 @@ impl<'a> Engine<'a> {
             script_weight: self.params.script,
             unseen_weight: self.params.unseen,
             relief: 0,
+            above: options.above,
         }
     }
 

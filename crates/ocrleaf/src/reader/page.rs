@@ -281,8 +281,10 @@ pub(crate) fn read_bits_with(
     let mut owners: Vec<usize> = Vec::with_capacity(layout.lines.len());
     let mut waiting: Vec<(usize, &Line)> = Vec::new();
     engine.gaps = PageGaps::default();
+    let mut ended: Option<(FloatBox, u32)> = None;
     for line in &layout.lines {
         engine.gaps.waiting = false;
+        options.above = engine.above(ended, &line.frame_box);
         let (words, held) = engine.read_line_words(governor, &mut budget, sheet, line, options)?;
         governor.spend()?;
         if let Some(read) = line_read(line, &words) {
@@ -297,6 +299,7 @@ pub(crate) fn read_bits_with(
         options.page_gap = engine.gaps.shown.mean();
         options.page_pitch = engine.gaps.pitches.mean();
         options.page_syllable_pitch = engine.gaps.syllables.mean();
+        ended = words.last().map(|(word, _)| (line.frame_box, word.last));
         let undecided = engine.gaps.waiting;
         let Some((built, boxes)) =
             page_line(governor, sheet, line, words, held, options.min_permille)?
@@ -310,6 +313,7 @@ pub(crate) fn read_bits_with(
         lines.push(built);
         placed.push((line.frame_box, boxes));
     }
+    options.above = None;
     if options.page_gap > 0 {
         for (at, line) in waiting {
             let (words, held) =

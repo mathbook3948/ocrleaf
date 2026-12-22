@@ -946,3 +946,29 @@ fn the_typical_bearing_is_the_mean_over_the_lowercase_ascii_letters() {
     assert_eq!(typical_bearing("Aabé", &bearings), Some([20, -10]));
     assert_eq!(typical_bearing("AB", &bearings), None);
 }
+
+#[test]
+fn a_line_goes_on_from_the_line_just_above_it_only_in_a_script_that_breaks_words() {
+    let engine = Engine::new().unwrap();
+    let class = |wanted| engine.recognizer.templates().class_of(wanted).unwrap() as u32;
+    let frame = |x0, y0, x1, y1| crate::shapes::FloatBox { x0, y0, x1, y1 };
+    let above = frame(100.0, 100.0, 900.0, 140.0);
+    let under = frame(100.0, 160.0, 400.0, 200.0);
+    let syllable = class('귀');
+    assert_eq!(
+        engine.above(Some((above, syllable)), &under),
+        Some(syllable)
+    );
+    assert_eq!(
+        engine.above(Some((above, class('中'))), &under),
+        Some(class('中'))
+    );
+    assert_eq!(engine.above(Some((above, class('e'))), &under), None);
+    assert_eq!(engine.above(None, &under), None);
+    let beside = frame(950.0, 100.0, 1200.0, 140.0);
+    assert_eq!(engine.above(Some((above, syllable)), &beside), None);
+    let far = frame(100.0, 400.0, 400.0, 440.0);
+    assert_eq!(engine.above(Some((above, syllable)), &far), None);
+    let other_column = frame(950.0, 160.0, 1200.0, 200.0);
+    assert_eq!(engine.above(Some((above, syllable)), &other_column), None);
+}

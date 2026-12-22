@@ -207,6 +207,14 @@ fn the_short_last_line_of_a_paragraph_is_spaced_by_the_pitch_of_its_page() {
 }
 
 #[test]
+fn a_word_broken_between_two_lines_is_read_with_the_line_above() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["ko-report"], &["clean"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(text.contains("사귀\n었다고 답하였습니다."), "{text}");
+}
+
+#[test]
 fn a_two_digit_number_beside_syllables_is_not_spaced_inside() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["ko-minutes"], &["clean"])[0];
@@ -339,7 +347,9 @@ fn read_pair(reader: &mut Engine, case: &EvalCase) -> Pair {
     let mut budget = PageBudget::new();
     let mut systems = crate::script::Systems::default();
     let mut shown = crate::script::Tally::default();
+    let mut ended = None;
     for line in &layout.lines {
+        let above = reader.above(ended, &line.frame_box);
         let Some((segmented, mut scored)) =
             reader.score_line(&mut budget, &bits, frame, line, scale)
         else {
@@ -351,6 +361,7 @@ fn read_pair(reader: &mut Engine, case: &EvalCase) -> Pair {
                 orientation: true,
                 script_prior: shown.prior(PAGE_SCRIPT_MASS),
                 systems_seen: systems.prior(1, PAGE_SCRIPT_MASS),
+                above,
                 ..ReadOptions::default()
             };
             slot.push(reader.decode_line(&segmented, &mut scored, options));
@@ -358,6 +369,11 @@ fn read_pair(reader: &mut Engine, case: &EvalCase) -> Pair {
         if let Some(text) = texts[1].last() {
             shown.add(text, 1000);
             let templates = reader.recognizer.templates();
+            ended = text
+                .chars()
+                .last()
+                .and_then(|last| templates.class_of(last))
+                .map(|class| (line.frame_box, class as u32));
             for class in text.chars().filter_map(|c| templates.class_of(c)) {
                 systems.add(templates.systems()[class]);
             }

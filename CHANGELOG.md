@@ -14,6 +14,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A page of a few lines that is turned by a quarter or a half is found far more often, since the orientation is now judged on whole characters read as the page is read and no longer on loose pieces of them.
 - A texture that breaks into large blobs of about one size is no longer read as lines of rare ideographs, since lines that match poorly and run through each other are now a texture whatever their sizes are.
 - A photograph or other texture with no text gives stray characters less often, since a few glyphs that happen to match well in the middle of a texture are now judged with the lines around them and no longer count as text by themselves.
 - Small print on a tilted page is read right more often, such as `taken` and `and` that were read with a Hangul letter for the last two letters on a page turned by 15 degrees, since a glyph cut along the tilt now also takes the pixels that lie at least half on ink, which fills the steps that the turn leaves along a stroke.

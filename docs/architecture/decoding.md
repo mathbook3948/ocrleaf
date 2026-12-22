@@ -11,7 +11,7 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A line is cut in its deskewed frame by looking up the page through the frame, never by turning pixels.
 - A line is over-segmented at the valleys of its vertical projection, between kerned letters that share columns, and by forced cuts in runs too wide to be one glyph, and the lattice chooses which cuts to keep by recognition.
 - A valley that holds one thin stroke is cut at the right end of that stroke, since such a stroke is far more often the reach of the left letter, such as the arm of r or the bar of f and t, while a valley with strokes above and below, such as the inside of o, is cut at its middle so round letters split the same way whichever way up the page is read.
-- A piece that only a forced or kerned cut made is flagged, so a line read without joins, and the glyphs that choose the orientation, never read half a character.
+- A piece that only a forced or kerned cut made is flagged, so a line read without joins, never reads half a character.
 - An edge of several primitives whose crop sets aside a whole end primitive as a neighbour's ink is not a glyph, so it cannot read as the shorter glyph and swallow that primitive unread.
 - Noise costs the rejection threshold for every primitive it spans, so a run of unreadable primitives never beats the characters inside it.
 - An ASCII letter or digit is never taken from an edge that holds an empty column, since it is one piece across its width in every font, so r and n a column apart do not read as m.
@@ -51,7 +51,8 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - Gaps between two ideographic characters give no evidence for the word gap, and they are spaced only across a full-width space, where the language model decides.
 - Whether a run of letters or digits stands on the full-width grid is decided once for the whole run, only on a line with an ideograph or syllable, and the run is then written whole in the full-width or the ASCII forms, since a page shows one form and the twins share one shape.
 - The language model can be turned off, which leaves the recognizer, the geometry, and the word gap.
-- The orientation of a page is one of four quarter turns, chosen by recognizing a sample of glyphs of its longest lines in each, and the upright page is kept unless another clearly wins, since noise must never turn an upright page.
+- The orientation of a page is one of four quarter turns, chosen by reading the start of its longest lines in each as the page itself is read, without the language model, and the upright page is kept unless another clearly wins, since noise must never turn an upright page.
+- A character as thin as a bar says nothing about the orientation, since a text line seen from its side is a bar too.
 - A quarter turn is a turn of how the page is looked up and of the component boxes, never of the pixels, so a turned page reads exactly like the upright one.
 - The bigram file is parsed through one validating gate that refuses a file with a wrong size, a value out of range, or a character list other than that of the templates in use.
 

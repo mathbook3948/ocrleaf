@@ -150,10 +150,12 @@ jobs:
       - run: cargo publish --dry-run --package ocrleaf --locked
       - run: |
           cargo package --package ocrleaf --locked --no-verify
+          test "$(stat -c %s target/package/ocrleaf-[0-9]*.crate)" -lt "$CRATE_LIMIT"
           tar -xzf target/package/ocrleaf-[0-9]*.crate -C "$RUNNER_TEMP"
           cargo test --doc --manifest-path "$RUNNER_TEMP"/ocrleaf-[0-9]*/Cargo.toml
         env:
           CARGO_TARGET_DIR: target
+          CRATE_LIMIT: 10485760
 
   commits:
     runs-on: ubuntu-latest

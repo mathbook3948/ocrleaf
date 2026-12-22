@@ -8,7 +8,9 @@ Every change is reviewed against the same rules, so the rules live in tools that
 
 ## Decisions
 
-- Every pull request runs `mise run check` on Linux, macOS, and Windows, and merges only when it passes.
+- Every pull request runs `mise run check`, and merges only when it passes.
+- A pull request runs on macOS and Windows only when a file it changes can behave differently there, since those runners are scarce, and every push to `main` runs all three systems and keeps an issue open while one fails.
+- A run that GitHub cancelled for want of a free runner alone is started again, up to six attempts.
 - The Git hooks run the same `mise` tasks as CI, so a push that passes locally passes the same checks there.
 - Every pull request also checks each of its commit subjects, that the crate packages and builds from its packaged files alone, and that it builds on the stable toolchain, which may fail without failing the workflow.
 - Every push to `main` checks the subject of each commit it adds, which is the pull request title, since pull requests merge by squash.

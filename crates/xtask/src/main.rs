@@ -19,6 +19,7 @@ mod pairs;
 mod reaches;
 mod readme;
 mod render;
+mod systems;
 mod tasks;
 mod template_fonts;
 mod templates;
@@ -45,12 +46,13 @@ fn main() -> ExitCode {
         "pairs" => pairs::write(&workspace_root),
         "readme" => readme::check(&workspace_root),
         "styles" => templates::write_styles(&workspace_root),
+        "systems" => systems::run(&workspace_root),
         "tasks" => tasks::check(&workspace_root),
         "templates" => templates::write(&workspace_root),
         "tune" => tune::write(&workspace_root),
         _ => {
             eprintln!(
-                "usage: xtask <commit-msg|commits|forbidden-chars|docs|docs-write|hooks|lm|pages|pairs|readme|styles|tasks|templates|tune>"
+                "usage: xtask <commit-msg|commits|forbidden-chars|docs|docs-write|hooks|lm|pages|pairs|readme|styles|systems|tasks|templates|tune>"
             );
             return ExitCode::from(2);
         }

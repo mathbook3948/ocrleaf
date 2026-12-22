@@ -104,7 +104,11 @@ fn a_map_keeps_its_labels_and_drops_its_linework() {
 #[test]
 fn a_page_with_a_logo_and_a_chart_reads_as_it_does_without_them() {
     let source = page("en-memo");
-    let limit = 950;
+    let above = source.truth.lines.iter().map(|line| line.rect.y1);
+    let above = above.filter(|&bottom| bottom < 1000.0).fold(0.0, f32::max);
+    let below = source.truth.lines.iter().map(|line| line.rect.y0);
+    let below = below.filter(|&top| top > above).fold(f32::MAX, f32::min);
+    let limit = ((above + below) / 2.0) as usize;
     let region: Vec<&corpus::TruthLine> = source
         .truth
         .lines

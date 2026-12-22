@@ -18,6 +18,7 @@ A page is read in stages that each hold less than the whole page in memory and d
 - Components are judged by scale-free ratios of their pixels, box, and edge count, so a letter, a bar, a solid mark, and a thin wire are told apart at any resolution.
 - Underlines, borders, grids, halftone, texture, chart bars, and drawings are split out as non-text and never read, and a lone stroke or glyph is read wherever no drawing crowds it.
 - A long line vouches for the text around it by its words above the default confidence floor and never by the floor a caller sets, so that option filters words and leaves the judgement of texture alone.
+- The lines around a line are the ones in a window centered on it and never the ones that share the cells of a grid with it, so the judgement of a line does not turn on where the page starts.
 - Poor lines of one size are kept as a damaged page unless most of them run through another line, which the lines of a text never do and the blobs of a texture do.
 - A short line that matches well stands as text by itself only when its glyphs match in sum as much as a long line at the default confidence floor, so a caption under a photograph is kept and a few glyphs that match by chance in the middle of a texture are dropped with it.
 - Skew is the projection profile of the bottom centers of glyph-sized components, voted by letters alone when the page has enough of them.

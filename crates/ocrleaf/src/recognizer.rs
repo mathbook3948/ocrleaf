@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use crate::bitmap::BitPage;
 use crate::decode::CANDIDATES;
 use crate::features::FEATURE_DIM;
@@ -520,13 +522,25 @@ impl Cutter {
 impl Recognizer<'static> {
     /// The number of classes in the embedded templates, read in place without allocating.
     pub(crate) fn embedded_classes() -> Result<usize, TemplateError> {
-        Ok(Templates::parse(EMBEDDED)?.rows)
+        Ok(Self::embedded()?.0.rows)
+    }
+
+    fn embedded() -> Result<(Templates<'static>, Pairs<'static>), TemplateError> {
+        static PARSED: OnceLock<Result<(Templates<'static>, Pairs<'static>), TemplateError>> =
+            OnceLock::new();
+        *PARSED.get_or_init(|| {
+            let templates = Templates::parse(EMBEDDED)?;
+            Ok((templates, Pairs::parse(EMBEDDED_PAIRS, &templates)?))
+        })
     }
 
     /// A recognizer over the embedded templates and their look-alike pairs, with its work areas
     /// allocated once.
     pub(crate) fn new() -> Result<Self, TemplateError> {
-        Self::from_bytes(EMBEDDED)?.with_pairs(EMBEDDED_PAIRS)
+        let (templates, pairs) = Self::embedded()?;
+        let mut recognizer = Self::over(templates);
+        recognizer.pairs = pairs;
+        Ok(recognizer)
     }
 }
 
@@ -537,20 +551,26 @@ impl<'a> Recognizer<'a> {
         size_of::<Buffers>() + classes * (size_of::<Size>() + size_of::<u8>())
     }
 
+    #[cfg(any(test, feature = "build"))]
     /// A recognizer over the given template file, with its work areas allocated once.
     pub(crate) fn from_bytes(bytes: &'a [u8]) -> Result<Self, TemplateError> {
-        let templates = Templates::parse(bytes)?;
+        Ok(Self::over(Templates::parse(bytes)?))
+    }
+
+    fn over(templates: Templates<'a>) -> Self {
         let mut rare = [(0, 0); RARE_RANGES.len()];
         for (slot, &(first, last)) in rare.iter_mut().zip(RARE_RANGES.iter()) {
             let after = char::from_u32(last as u32 + 1).unwrap_or(last);
             *slot = (templates.lower_bound(first), templates.lower_bound(after));
         }
         let mut places = vec![PLAIN_PLACE; templates.rows];
-        for class in 0..templates.classes {
-            for (style, row) in templates.variants_of(class).enumerate() {
-                places[class] = MERGED_PLACE;
-                places[row] = MERGED_PLACE + 1 + style as u8;
-            }
+        let mut style = 0;
+        for row in templates.classes..templates.rows {
+            let class = templates.class_of_row(row);
+            let follows = row > templates.classes && templates.class_of_row(row - 1) == class;
+            style = if follows { style + 1 } else { 0 };
+            places[class] = MERGED_PLACE;
+            places[row] = MERGED_PLACE + 1 + style;
         }
         let sizes = (0..templates.rows)
             .map(|row| {
@@ -564,7 +584,7 @@ impl<'a> Recognizer<'a> {
                 }
             })
             .collect();
-        Ok(Self {
+        Self {
             templates,
             params: templates.params,
             rare,
@@ -578,9 +598,10 @@ impl<'a> Recognizer<'a> {
                 feature: [0; FEATURE_DIM],
                 projected: [0; MAX_DIM_FULL],
             }),
-        })
+        }
     }
 
+    #[cfg(any(test, feature = "build"))]
     /// The recognizer with the look-alike pairs of the given pair file, which must be built for
     /// its templates.
     pub(crate) fn with_pairs(mut self, bytes: &'a [u8]) -> Result<Self, TemplateError> {

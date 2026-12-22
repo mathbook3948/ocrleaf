@@ -22,6 +22,7 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - Every glyph is also ranked in full against every small mark, since small or blurred ink carries too little shape for the coarse pass to keep a point or a comma.
 - Feature extraction and matching use integer arithmetic only, with the projection and centroids quantized to 8 bits, so the same glyph gives the same bits on every platform.
 - The templates are one binary file embedded in the crate and parsed in place, and parsing is the only gate between the file and the matcher, so a damaged file is refused and never panics or misreads.
+- The embedded files pass their gates once in a process, and every read shares the parsed views, which hold no heap.
 - A line context holds the em and baseline of the line, estimated from what the best candidates of every glyph agree on, and a candidate whose class shape disagrees with the ink box gets a penalty, which separates o from O and the comma from the apostrophe.
 - The candidate that the shape alone ranks first always stays among the decoder's candidates, so a font that sets a glyph larger than the template fonts do cannot hide it from the language model.
 - Rare look-alikes, such as fullwidth Latin letters and digits, carry a prior penalty.

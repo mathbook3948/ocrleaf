@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use crate::bigram_file::BigramError;
 use crate::bigram_file::Bigrams;
 use crate::bitmap::BitPage;
@@ -226,8 +228,11 @@ impl Engine<'static> {
 
     /// A reader over the templates and the bigram table built into the crate.
     pub(crate) fn new() -> Result<Self, ReadError> {
+        static PARSED: OnceLock<Result<Bigrams<'static>, BigramError>> = OnceLock::new();
         let recognizer = Recognizer::new().map_err(ReadError::Templates)?;
-        Self::with_bigrams(recognizer, EMBEDDED)
+        let chars = recognizer.templates().chars();
+        let bigrams = PARSED.get_or_init(|| Bigrams::parse(EMBEDDED, chars));
+        Ok(Self::over(recognizer, bigrams.map_err(ReadError::Bigrams)?))
     }
 }
 
@@ -238,23 +243,28 @@ impl<'a> Engine<'a> {
         Recognizer::heap_bytes(classes) + classes * size_of::<Kind>()
     }
 
+    #[cfg(any(test, feature = "build"))]
     pub(crate) fn with_bigrams(
         recognizer: Recognizer<'a>,
         bigrams: &'a [u8],
     ) -> Result<Self, ReadError> {
         let bigrams =
             Bigrams::parse(bigrams, recognizer.templates().chars()).map_err(ReadError::Bigrams)?;
+        Ok(Self::over(recognizer, bigrams))
+    }
+
+    fn over(recognizer: Recognizer<'a>, bigrams: Bigrams<'a>) -> Self {
         let templates = recognizer.templates();
-        let kinds = (0..templates.classes)
-            .map(|class| script::kind_of(templates.char_of(class)))
-            .collect();
-        Ok(Self {
+        let listed = templates.chars().chars().map(script::kind_of);
+        let unlisted = std::iter::repeat(script::kind_of(char::REPLACEMENT_CHARACTER));
+        let kinds = listed.chain(unlisted).take(templates.classes).collect();
+        Self {
             params: bigrams.params,
             bigrams,
             kinds,
             recognizer,
             gaps: PageGaps::default(),
-        })
+        }
     }
 
     fn weights(&self, height: i32) -> Weights {

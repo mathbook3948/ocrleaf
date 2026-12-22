@@ -884,3 +884,13 @@ fn the_style_of_a_line_of_any_length_is_judged_without_overflow() {
     }
     assert!(!loss.agrees());
 }
+
+#[test]
+fn the_kind_of_every_class_is_the_kind_of_its_character() {
+    let engine = Engine::new().unwrap();
+    let templates = engine.recognizer.templates();
+    assert_eq!(engine.kinds.len(), templates.classes);
+    for (class, &kind) in engine.kinds.iter().enumerate() {
+        assert_eq!(kind, script::kind_of(templates.char_of(class)));
+    }
+}

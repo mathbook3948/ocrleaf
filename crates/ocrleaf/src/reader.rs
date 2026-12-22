@@ -139,7 +139,7 @@ pub(crate) struct Engine<'a> {
     pub(crate) recognizer: Recognizer<'a>,
     pub(crate) bigrams: Bigrams<'a>,
     kinds: Vec<Kind>,
-    typical: [i32; BEARING_LEN],
+    typical: Option<[i32; BEARING_LEN]>,
     pub(crate) params: crate::bigram_file::DecodeParams,
     gaps: PageGaps,
     /// The most threads that recognize the glyphs of a line at one time.
@@ -803,7 +803,7 @@ impl StyleGain {
     }
 }
 
-fn typical_bearing(chars: &str, bearings: &[u8]) -> [i32; BEARING_LEN] {
+fn typical_bearing(chars: &str, bearings: &[u8]) -> Option<[i32; BEARING_LEN]> {
     let mut sums = [0i32; BEARING_LEN];
     let mut letters = 0;
     for (c, bearing) in chars.chars().zip(bearings.as_chunks::<BEARING_LEN>().0) {
@@ -814,7 +814,7 @@ fn typical_bearing(chars: &str, bearings: &[u8]) -> [i32; BEARING_LEN] {
             }
         }
     }
-    sums.map(|sum| sum / letters.max(1))
+    (letters > 0).then(|| sums.map(|sum| sum / letters))
 }
 
 fn permille_of(weights: &Weights, word: &decode::Word) -> u16 {

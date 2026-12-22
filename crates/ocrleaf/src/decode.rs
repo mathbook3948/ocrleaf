@@ -240,7 +240,7 @@ pub(crate) struct Linker<'a> {
     pub(crate) kinds: &'a [Kind],
     pub(crate) reaches: &'a [u8],
     pub(crate) bearings: &'a [u8],
-    pub(crate) typical: [i32; BEARING_LEN],
+    pub(crate) typical: Option<[i32; BEARING_LEN]>,
     pub(crate) spacing: Spacing,
     pub(crate) space_gain: u32,
     pub(crate) lambda: u32,
@@ -286,14 +286,14 @@ impl Linker<'_> {
     }
 
     fn hidden(&self, previous: u32, class: u32) -> i64 {
-        if !self.proportional(previous, class) {
+        let Some(typical) = self.typical.filter(|_| self.proportional(previous, class)) else {
             return 0;
-        }
+        };
         let short = |class: u32, side: usize| {
             self.bearings
                 .get(BEARING_LEN * class as usize + side)
                 .map_or(0, |&bearing| {
-                    i64::from((self.typical[side] - i32::from(bearing as i8)).max(0))
+                    i64::from((typical[side] - i32::from(bearing as i8)).max(0))
                 })
         };
         (short(previous, 1) + short(class, 0)) * i64::from(self.spacing.height)

@@ -218,7 +218,7 @@ fn linker_with<'a>(
         kinds: &[],
         reaches: &[],
         bearings: &[],
-        typical: [0; 2],
+        typical: None,
         spacing: Spacing::new(word_gap, 0, HEIGHT),
         space_gain,
         lambda: 48,
@@ -332,7 +332,7 @@ fn hooked<'a>(bigrams: Option<&'a Bigrams<'a>>, letter_gap: i32, bearings: &'a [
     Linker {
         kinds: &[Kind::AsciiLetter; 2],
         bearings,
-        typical: [35; 2],
+        typical: Some([35; 2]),
         spacing: Spacing {
             letter_gap,
             ..Spacing::new(Some(8), 0, HEIGHT)
@@ -373,6 +373,26 @@ fn without_a_language_model_the_gap_that_a_short_bearing_hides_counts_toward_a_s
     assert_eq!(short.link(0, 1, 3), (0, false));
     assert_eq!(short.link(0, 1, 4), (0, true));
     assert_eq!(short.link(1, 0, 7), (0, false));
+}
+
+#[test]
+fn a_short_bearing_hides_nothing_when_the_templates_show_no_typical_bearing() {
+    let bytes = bigrams(&[(0, 1, 2), (0, 4, 15), (4, 1, 15)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let unknown = |bigrams, bearings| Linker {
+        typical: None,
+        ..hooked(bigrams, 4, bearings)
+    };
+    for gap in [4, 7, 8, 9] {
+        assert_eq!(
+            unknown(Some(&model), HOOKED).link(0, 1, gap),
+            unknown(Some(&model), &[35; 4]).link(0, 1, gap)
+        );
+        assert_eq!(
+            unknown(None, HOOKED).link(0, 1, gap),
+            unknown(None, &[35; 4]).link(0, 1, gap)
+        );
+    }
 }
 
 #[test]
@@ -581,7 +601,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         kinds: &KINDS,
         reaches: &[],
         bearings: &[],
-        typical: [0; 2],
+        typical: None,
         spacing,
         space_gain: 4096,
         lambda: 48,

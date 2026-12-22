@@ -571,6 +571,7 @@ pub(crate) struct Word {
     pub(crate) x1: i32,
     pub(crate) y1: i32,
     pub(crate) distance_sum: u64,
+    pub(crate) width_sum: u32,
     pub(crate) chars: u32,
 }
 
@@ -597,6 +598,7 @@ pub(crate) fn append_words(
                 word.x1 = word.x1.max(edge.x1);
                 word.y1 = word.y1.max(edge.y1);
                 word.distance_sum += distance;
+                word.width_sum += (edge.x1 - edge.x0).max(0) as u32;
                 word.chars += 1;
             }
             _ => words.push(Word {
@@ -606,6 +608,7 @@ pub(crate) fn append_words(
                 x1: edge.x1,
                 y1: edge.y1,
                 distance_sum: distance,
+                width_sum: (edge.x1 - edge.x0).max(0) as u32,
                 chars: 1,
             }),
         }

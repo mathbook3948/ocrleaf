@@ -1151,7 +1151,7 @@ fn short_latin_pages_turned_by_a_half_or_a_quarter_are_detected() {
     assert!(found.missed.is_empty(), "{:#?}", found.missed);
 }
 
-const SHORT_TURNS_MISSED_CEILING_PERCENT: usize = 32;
+const SHORT_TURNS_MISSED_CEILING_PERCENT: usize = 1;
 
 #[test]
 fn short_tuning_pages_turned_by_a_half_or_a_quarter_are_mostly_detected() {
@@ -1168,6 +1168,21 @@ fn short_tuning_pages_turned_by_a_half_or_a_quarter_are_mostly_detected() {
         found.cases,
         found.missed
     );
+}
+
+#[test]
+fn a_photo_too_blurred_to_read_stays_upright() {
+    let mut turned = Vec::new();
+    for case in cases().into_iter().filter(|case| {
+        case.profile.name == "photo" && ["en-dense", "en-fine-print"].contains(&case.page)
+    }) {
+        let (image, _) = image_of(&case);
+        let text = read_packed(&image, dpi_of(&case));
+        if text.rotation != 0 {
+            turned.push(format!("{}: {}", case.page, text.rotation));
+        }
+    }
+    assert!(turned.is_empty(), "{turned:?}");
 }
 
 #[test]

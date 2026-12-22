@@ -1,3 +1,4 @@
+use crate::budget::Governor;
 use corpus::Degradation;
 use corpus::EvalCase;
 use corpus::GrayImage;
@@ -340,7 +341,9 @@ fn line_heaps(image: &GrayImage, dpi: u32) -> Vec<(isize, usize)> {
     let mut engine = Engine::new().unwrap();
     let (bits, scale) = pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
     let split = pipeline::find_components(&bits, scale);
-    let (_, layout) = engine.choose_orientation(&bits, &split, scale);
+    let (_, layout) = engine
+        .choose_orientation(&mut Governor::unlimited(), &bits, &split, scale)
+        .unwrap();
     let frame = layout_frame(&layout);
     let mut found = Vec::new();
     let mut budget = PageBudget::new();
@@ -491,7 +494,9 @@ fn a_component_costs_less_than_the_bytes_charged_for_it() {
         let baseline = ALLOCATOR.thread_current();
         ALLOCATOR.reset_thread_peak();
         let split = pipeline::find_components_within(&bits, scale, usize::MAX);
-        let _ = engine.choose_orientation(&bits, &split, scale);
+        let _ = engine
+            .choose_orientation(&mut Governor::unlimited(), &bits, &split, scale)
+            .unwrap();
         let peak = ALLOCATOR.thread_peak() - baseline;
         let comps = split.text.len() + split.line_art.len();
         let each = peak as f64 / comps as f64;
@@ -693,8 +698,34 @@ fn a_skewed_page_of_small_print_keeps_its_orientation() {
         let (bits, scale) =
             pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
         let split = pipeline::find_components(&bits, scale);
-        let (quarter, _) = reader.choose_orientation(&bits, &split, scale);
+        let (quarter, _) = reader
+            .choose_orientation(&mut Governor::unlimited(), &bits, &split, scale)
+            .unwrap();
         assert_eq!(quarter, 0, "{degrees} degrees");
+    }
+}
+
+#[test]
+fn an_upright_page_stays_upright_under_every_memory_limit() {
+    let mut reader = Engine::new().unwrap();
+    for page in ["en-dense", "ko-minutes", "ja-notice"] {
+        let (image, _) = turned_case(page, 0.0);
+        let rows = image.height / 8;
+        let spec = PageSpec {
+            width: image.width,
+            height: rows,
+            dpi: 300,
+        };
+        let top = &image.pixels[..rows * image.width];
+        let (bits, scale) = pipeline::binarize(spec, top.chunks_exact(image.width)).unwrap();
+        let split = pipeline::find_components(&bits, scale);
+        for bytes in (40..=104).map(|step| ((1usize << (step / 4)) / 4) * (4 + step % 4)) {
+            let mut governor = Governor::new(bytes, u64::MAX);
+            let (quarter, _) = reader
+                .choose_orientation(&mut governor, &bits, &split, scale)
+                .unwrap();
+            assert_eq!(quarter, 0, "{page} within {bytes} bytes");
+        }
     }
 }
 

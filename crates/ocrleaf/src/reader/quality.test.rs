@@ -1,3 +1,4 @@
+use crate::budget::Governor;
 use std::sync::Mutex;
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -263,7 +264,9 @@ fn read_pair(reader: &mut Engine, case: &EvalCase) -> Pair {
     };
     let (bits, scale) = pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
     let split = pipeline::find_components(&bits, scale);
-    let (_, layout) = reader.choose_orientation(&bits, &split, scale);
+    let (_, layout) = reader
+        .choose_orientation(&mut Governor::unlimited(), &bits, &split, scale)
+        .unwrap();
     let frame = layout_frame(&layout);
     let mut texts = [Vec::new(), Vec::new()];
     let mut budget = PageBudget::new();

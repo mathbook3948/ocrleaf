@@ -1,17 +1,22 @@
 use crate::bitmap::BitPage;
+use crate::budget::Exceeded;
+use crate::budget::Governor;
 use crate::input::Scale;
-use crate::lattice;
 use crate::lines::Bands;
 use crate::lines::Line;
 use crate::pipeline;
 use crate::pipeline::Layout;
 use crate::reader::Engine;
 use crate::reader::GLYPH_REJECT;
+use crate::reader::PageBudget;
+use crate::reader::ReadOptions;
+use crate::reader::Sheet;
 use crate::reader::layout_frame;
 use crate::rules::Split;
+use crate::shapes::FloatBox;
 
 const ORIENTATION_LINES: usize = 6;
-const ORIENTATION_GLYPHS: usize = 5;
+const ORIENTATION_REACH: f32 = 12.0;
 const ORIENTATION_KEEP_PERCENT: u64 = 90;
 const ORIENTATION_TURNED_PERCENT: u64 = 80;
 const ORIENTATION_DECISIVE_PERCENT: u64 = 75;
@@ -19,44 +24,64 @@ const ORIENTATION_CONFIDENT_COST: i64 = 2500;
 const ORIENTATION_SURE_PERCENT: u64 = 50;
 
 impl Engine<'_> {
-    fn orientation_score(&mut self, bits: &BitPage, layout: &Layout) -> OrientationScore {
-        let frame = layout_frame(layout);
-        let lines = &layout.lines;
-        if lines.is_empty() {
-            return OrientationScore::NONE;
-        }
+    fn orientation_score(
+        &mut self,
+        governor: &mut Governor,
+        bits: &BitPage,
+        layout: &Layout,
+    ) -> Result<OrientationScore, Exceeded> {
+        let sheet = Sheet {
+            bits,
+            frame: layout_frame(layout),
+            scale: layout.scale,
+        };
+        let options = ReadOptions {
+            language_model: false,
+            ..ReadOptions::default()
+        };
         let reject = GLYPH_REJECT;
-        let (mut total, mut count, mut confident) = (0i64, 0i64, 0u32);
-        for line in longest_lines(lines) {
-            let segmented = lattice::segment(bits, frame, &line.frame_box, layout.scale);
-            let weights = self.weights(segmented.height);
-            let mut taken = 0;
-            for edge in lattice::edges(&segmented, false) {
-                if taken == ORIENTATION_GLYPHS {
-                    break;
-                }
-                if edge.width() < (segmented.height / 6).max(2) {
+        let mut budget = PageBudget::new();
+        let mut score = OrientationScore::NONE;
+        for line in longest_lines(&layout.lines) {
+            let probe = start_of(line);
+            let height = (probe.frame_box.y1 - probe.frame_box.y0) as i32;
+            let weights = self.weights(height);
+            let read = self.read_line_words(governor, &mut budget, sheet, &probe, options);
+            let (words, held) = match read {
+                Ok(read) => read,
+                Err(Exceeded::Memory) => {
+                    governor.spend()?;
+                    score.skipped = true;
                     continue;
                 }
-                if let Some(recognition) = self.recognizer.recognize(bits, frame, edge.region()) {
-                    let cost = weights.distance(recognition.shortlist[0].distance);
-                    total += cost.min(2 * reject);
-                    confident += u32::from(cost <= ORIENTATION_CONFIDENT_COST);
-                    count += 1;
-                    taken += 1;
+                Err(exceeded) => return Err(exceeded),
+            };
+            for (word, _) in &words {
+                let thinnest = (height / 6).max(2) as u32;
+                if word.width_sum / word.chars.max(1) < thinnest {
+                    continue;
+                }
+                let mean = word.distance_sum / u64::from(word.chars.max(1));
+                let cost = weights.distance(u32::try_from(mean).unwrap_or(u32::MAX));
+                let chars = i64::from(word.chars);
+                score.total += cost.min(2 * reject) * chars;
+                score.count += chars;
+                if cost <= ORIENTATION_CONFIDENT_COST {
+                    score.confident += word.chars;
                 }
             }
+            governor.release(held);
+            governor.spend()?;
         }
-        OrientationScore {
-            total,
-            count,
-            confident,
-        }
+        Ok(score)
     }
 
-    /// Decides how many quarter turns the page needs to read upright, by recognizing a few
-    /// glyphs of the longest lines in each of the four orientations and keeping the one whose
-    /// glyphs match their templates best, where a glyph that an orientation cannot supply, counted
+    /// Decides how many quarter turns the page needs to read upright, by reading the start of
+    /// the longest lines in each of the four orientations, without the language model, and
+    /// keeping the one whose characters match their templates best. A character as thin as a
+    /// bar is left out, since a text line seen from its side is a bar too. A line that the
+    /// memory limit cannot hold is left out as well, and a page that lost an upright line this
+    /// way stays upright, since the lines it lost would count against upright alone. The best orientation wins, where a glyph that an orientation cannot supply, counted
     /// against the orientation that supplies the most on this page, costs as much as noise, so
     /// that sideways lines of single glyphs cannot win on the few they read well, while a short
     /// page is not diluted by slots that no orientation can fill. A page leaves upright only for an orientation that matches better on average, by a margin
@@ -68,27 +93,36 @@ impl Engine<'_> {
     /// page is never turned, only the way it is looked up.
     pub(crate) fn choose_orientation(
         &mut self,
+        governor: &mut Governor,
         bits: &BitPage,
         split: &Split,
         scale: Scale,
-    ) -> (u8, Layout) {
-        let quarter = self.judge_orientation(bits, split, scale);
+    ) -> Result<(u8, Layout), Exceeded> {
+        let quarter = self.judge_orientation(governor, bits, split, scale)?;
         let layout = pipeline::layout_of(bits, split, scale, quarter, Bands::Join);
-        (quarter, layout)
+        Ok((quarter, layout))
     }
 
-    fn judge_orientation(&mut self, bits: &BitPage, split: &Split, scale: Scale) -> u8 {
+    fn judge_orientation(
+        &mut self,
+        governor: &mut Governor,
+        bits: &BitPage,
+        split: &Split,
+        scale: Scale,
+    ) -> Result<u8, Exceeded> {
         let upright = pipeline::layout_of(bits, split, scale, 0, Bands::Apart);
-        let upright_score = self.orientation_score(bits, &upright);
+        let upright_score = self.orientation_score(governor, bits, &upright)?;
         drop(upright);
         let reject = GLYPH_REJECT as u64;
-        if upright_score.cost(upright_score.count) <= reject / 100 * ORIENTATION_SURE_PERCENT {
-            return 0;
+        if upright_score.skipped
+            || upright_score.cost(upright_score.count) <= reject / 100 * ORIENTATION_SURE_PERCENT
+        {
+            return Ok(0);
         }
         let mut turned = Vec::with_capacity(3);
         for quarter in 1..4u8 {
             let layout = pipeline::layout_of(bits, split, scale, quarter, Bands::Apart);
-            turned.push((quarter, self.orientation_score(bits, &layout)));
+            turned.push((quarter, self.orientation_score(governor, bits, &layout)?));
         }
         let slots = turned
             .iter()
@@ -96,7 +130,7 @@ impl Engine<'_> {
             .fold(upright_score.count, i64::max);
         let upright_cost = upright_score.cost(slots);
         let best = turned.into_iter().min_by_key(|held| held.1.cost(slots));
-        match best {
+        Ok(match best {
             Some((quarter, score))
                 if score.cost(slots) < upright_cost / 100 * ORIENTATION_KEEP_PERCENT
                     && score.cost(slots) <= reject / 100 * ORIENTATION_TURNED_PERCENT
@@ -112,7 +146,7 @@ impl Engine<'_> {
                 quarter
             }
             _ => 0,
-        }
+        })
     }
 }
 
@@ -121,6 +155,7 @@ struct OrientationScore {
     total: i64,
     count: i64,
     confident: u32,
+    skipped: bool,
 }
 
 impl OrientationScore {
@@ -128,15 +163,28 @@ impl OrientationScore {
         total: 0,
         count: 0,
         confident: 0,
+        skipped: false,
     };
 
     fn cost(self, slots: i64) -> u64 {
         if self.count == 0 {
             return u64::MAX;
         }
-        let slots = slots.clamp(1, (ORIENTATION_LINES * ORIENTATION_GLYPHS) as i64);
+        let slots = slots.max(1);
         let missing = (slots - self.count).max(0);
         ((self.total + missing * 2 * GLYPH_REJECT) / slots.max(self.count)) as u64
+    }
+}
+
+fn start_of(line: &Line) -> Line {
+    let frame_box = line.frame_box;
+    let reach = (frame_box.y1 - frame_box.y0) * ORIENTATION_REACH;
+    Line {
+        frame_box: FloatBox {
+            x1: frame_box.x1.min(frame_box.x0 + reach),
+            ..frame_box
+        },
+        bounds: line.bounds,
     }
 }
 

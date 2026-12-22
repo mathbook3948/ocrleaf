@@ -4,35 +4,35 @@ use crate::work;
 const RADIUS_AT_TARGET: u32 = 25;
 const SENSITIVITY_Q16: u64 = 7_168;
 const DYNAMIC_RANGE_Q8: u64 = 128 * 256;
+#[cfg(test)]
 const CAP_Q8: u64 = 256;
 
-fn isqrt(value: u64) -> u64 {
-    if value < 2 {
-        return value;
+fn is_ink(pixel: u8, sum: u64, squares: u64, count: u64) -> bool {
+    let pixel_q8 = u64::from(pixel) << 8;
+    if sum << 8 < (pixel_q8 + 1) * count {
+        return false;
     }
-    let mut root = 0u64;
-    let mut bit = 1u64 << ((63 - value.leading_zeros()) & !1);
-    let mut rest = value;
-    while bit != 0 {
-        if rest >= root + bit {
-            rest -= root + bit;
-            root = (root >> 1) + bit;
-        } else {
-            root >>= 1;
-        }
-        bit >>= 2;
-    }
-    root
-}
-
-fn is_ink(pixel: u8, sum: u64, squares: u64, count: u64, k: u64) -> bool {
     let spread = count * squares - sum * sum;
-    let deviation_q8 = isqrt((spread << 16) / (count * count));
+    let below = u128::from((sum << 8) - pixel_q8 * count + count);
+    if u128::from(spread) << 16 >= below * below {
+        return false;
+    }
     let mean_q8 = (sum << 8) / count;
-    let factor_q16 = 65_536 - k + k * deviation_q8 / DYNAMIC_RANGE_Q8;
-    let sauvola_q8 = (mean_q8 * factor_q16) >> 16;
-    let threshold_q8 = sauvola_q8.min(mean_q8.saturating_sub((CAP_Q8 * deviation_q8) >> 8));
-    u64::from(pixel) << 8 < threshold_q8
+    let area = u128::from(count * count);
+    let scaled = u128::from(spread) << 16;
+    let under_cap = u128::from(mean_q8 - pixel_q8);
+    if scaled >= under_cap * under_cap * area {
+        return false;
+    }
+    let factor_q16 = ((pixel_q8 + 1) << 16).div_ceil(mean_q8);
+    let Some(rise) = (factor_q16 + SENSITIVITY_Q16)
+        .checked_sub(65_536)
+        .filter(|&rise| rise > 0)
+    else {
+        return true;
+    };
+    let over_sauvola = u128::from((rise * DYNAMIC_RANGE_Q8).div_ceil(SENSITIVITY_Q16));
+    scaled >= over_sauvola * over_sauvola * area
 }
 
 /// Turns rows of gray into a packed 1-bit page with Sauvola's adaptive threshold
@@ -45,7 +45,6 @@ pub(crate) struct Binarizer {
     width: usize,
     height: usize,
     radius: usize,
-    k: u64,
     ring_rows: usize,
     ring: Vec<u8>,
     sums: Vec<u32>,
@@ -66,7 +65,6 @@ impl Binarizer {
             width,
             height,
             radius,
-            k: SENSITIVITY_Q16,
             ring_rows,
             ring: vec![0; ring_rows * width],
             sums: vec![0; width],
@@ -129,7 +127,7 @@ impl Binarizer {
         self.row_words.fill(0);
         for (x, &pixel) in pixels.iter().enumerate() {
             let columns = (x + radius).min(width - 1) + 1 - x.saturating_sub(radius);
-            if is_ink(pixel, sum, squares, (columns * rows) as u64, self.k) {
+            if is_ink(pixel, sum, squares, (columns * rows) as u64) {
                 self.row_words[x / 64] |= 1 << (x % 64);
             }
             if x + radius + 1 < width {

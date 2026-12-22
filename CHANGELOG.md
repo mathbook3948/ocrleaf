@@ -4,6 +4,8 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ## Unreleased
 
+## 0.1.4
+
 ### Added
 
 - `Text::tables` holds the tables of the page rebuilt into rows and columns, and `Text::to_markdown` writes the page with each table as a Markdown table, for grids, tables with only rules along the lines, and tables set apart by white space alone, upright, turned, or skewed.

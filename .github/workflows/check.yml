@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           shared-key: ${{ matrix.part || 'check' }}
@@ -57,7 +57,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - if: github.event_name == 'pull_request'
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
         with:
           install_args: rust
           cache_save: false
@@ -145,7 +145,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - run: cargo publish --dry-run --package ocrleaf --locked
       - run: |
@@ -163,7 +163,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
       - run: cargo run --quiet --package xtask -- commits "$BASE"
         env:
           BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}

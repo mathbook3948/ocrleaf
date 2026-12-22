@@ -815,3 +815,40 @@ fn the_distance_over_a_fixed_width_is_the_distance_over_the_slices() {
         );
     }
 }
+
+#[test]
+fn every_centroid_has_the_place_of_its_style_among_those_of_its_class() {
+    let recognizer = Recognizer::new().unwrap();
+    let templates = recognizer.templates();
+    let mut placed = 0;
+    for class in 0..templates.classes {
+        let variants: Vec<usize> = templates.variants_of(class).collect();
+        let merged = if variants.is_empty() {
+            PLAIN_PLACE
+        } else {
+            MERGED_PLACE
+        };
+        assert_eq!(recognizer.places[class], merged, "class {class}");
+        for (style, &row) in variants.iter().enumerate() {
+            assert_eq!(recognizer.places[row], MERGED_PLACE + 1 + style as u8);
+        }
+        placed += 1 + variants.len();
+    }
+    assert_eq!(placed, templates.rows);
+}
+
+#[test]
+fn the_embedded_recognizer_is_the_one_parsed_from_the_embedded_bytes() {
+    let embedded = Recognizer::new().unwrap();
+    let parsed = Recognizer::from_bytes(EMBEDDED)
+        .unwrap()
+        .with_pairs(EMBEDDED_PAIRS)
+        .unwrap();
+    assert_eq!(embedded.places, parsed.places);
+    assert_eq!(embedded.rare, parsed.rare);
+    assert_eq!(embedded.templates().chars(), parsed.templates().chars());
+    assert_eq!(
+        Recognizer::embedded_classes().unwrap(),
+        parsed.templates().rows
+    );
+}

@@ -7,6 +7,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 ### Changed
 
 - A page is read in less time, since the comparison of each glyph with the templates, which takes most of a read, now takes less than half as long.
+- A small image is read in a fraction of the time, since the templates built into the crate are checked once in a process and no longer before every read.
 
 ### Fixed
 

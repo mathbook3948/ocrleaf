@@ -74,6 +74,27 @@ fn the_shares_of_a_frame_pixel_add_up_to_the_whole_of_it() {
 }
 
 #[test]
+fn the_cover_at_the_middle_quarter_is_the_cover_of_the_frame_pixel() {
+    for milli in [0, 2_000, -15_000, 44_000] {
+        let frame = Frame::new(milli);
+        for (fx, fy) in [(0, 0), (17, 3), (250, 990)] {
+            assert_eq!(
+                frame.page_cover_at_quarter(4 * fx + 2, 4 * fy + 2, 2000, 2000),
+                frame.page_cover(fx, fy, 2000, 2000)
+            );
+            for (qx, qy) in [(1, 1), (3, 1), (1, 3), (3, 3)] {
+                let shares: i64 = frame
+                    .page_cover_at_quarter(4 * fx + qx, 4 * fy + qy, 2000, 2000)
+                    .iter()
+                    .map(|&(_, share)| share)
+                    .sum();
+                assert_eq!(shares, COVER_FULL);
+            }
+        }
+    }
+}
+
+#[test]
 fn a_frame_pixel_of_an_upright_page_lies_on_one_page_pixel() {
     let frame = Frame::new(0);
     let cover = frame.page_cover(17, 3, 100, 100);

@@ -90,13 +90,39 @@ impl Frame {
         width: usize,
         height: usize,
     ) -> [((i64, i64), i64); 4] {
-        const ONE: i64 = 1 << 17;
-        const SIDE: i64 = 1 << 10;
+        self.cover_at((2 * fx + 1, 2 * fy + 1), 1, width, height)
+    }
+
+    /// The four page pixels around a point of the frame given in quarters of a frame pixel, with
+    /// the shares that `page_cover` gives for a pixel centered there. The centers of the four
+    /// quarters of frame pixel `fx` lie at `4 * fx + 1` and `4 * fx + 3`.
+    pub(crate) fn page_cover_at_quarter(
+        &self,
+        qx: i64,
+        qy: i64,
+        width: usize,
+        height: usize,
+    ) -> [((i64, i64), i64); 4] {
+        self.cover_at((qx, qy), 2, width, height)
+    }
+
+    fn cover_at(
+        &self,
+        (ux, uy): (i64, i64),
+        halvings: u32,
+        width: usize,
+        height: usize,
+    ) -> [((i64, i64), i64); 4] {
+        const SIDE_BITS: u32 = 10;
+        const SIDE: i64 = 1 << SIDE_BITS;
+        let one_bits = 16 + halvings;
+        let one = 1i64 << one_bits;
         let (sin, cos) = (i64::from(self.sin), i64::from(self.cos));
-        let cx = cos * (2 * fx + 1) - sin * (2 * fy + 1) - ONE / 2;
-        let cy = sin * (2 * fx + 1) + cos * (2 * fy + 1) - ONE / 2;
-        let (x, y) = (cx.div_euclid(ONE), cy.div_euclid(ONE));
-        let (right, below) = (cx.rem_euclid(ONE) >> 7, cy.rem_euclid(ONE) >> 7);
+        let cx = cos * ux - sin * uy - one / 2;
+        let cy = sin * ux + cos * uy - one / 2;
+        let (x, y) = (cx.div_euclid(one), cy.div_euclid(one));
+        let shift = one_bits - SIDE_BITS;
+        let (right, below) = (cx.rem_euclid(one) >> shift, cy.rem_euclid(one) >> shift);
         let (left, above) = (SIDE - right, SIDE - below);
         [
             (self.turned(x, y, width, height), left * above),

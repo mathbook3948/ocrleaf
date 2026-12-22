@@ -95,6 +95,8 @@ pub(crate) struct ReadOptions {
     /// How many Han characters of each writing system the page has shown before the line.
     pub(crate) systems_seen: [u32; SYSTEMS],
     pub(crate) page_gap: i32,
+    /// The mean digit pitch the page has shown, in thousandths of a line height.
+    pub(crate) page_pitch: i32,
 }
 
 impl Default for ReadOptions {
@@ -107,6 +109,7 @@ impl Default for ReadOptions {
             script_prior: [0; KINDS],
             systems_seen: [0; SYSTEMS],
             page_gap: 0,
+            page_pitch: 0,
         }
     }
 }
@@ -154,6 +157,7 @@ pub(crate) struct Engine<'a> {
 #[derive(Clone, Copy, Debug, Default)]
 struct PageGaps {
     shown: WordGaps,
+    pitches: WordGaps,
     waiting: bool,
 }
 
@@ -537,6 +541,7 @@ impl<'a> Engine<'a> {
             let (reading, spacing) = self.read_scored(&window, &mut scored, options);
             drop(scored);
             self.gaps.shown.add(spacing.words);
+            self.gaps.pitches.add(spacing.pitches);
             self.gaps.waiting |= spacing.undecided;
             governor.release(window_bytes + edge_bytes);
             governor.spend()?;
@@ -732,6 +737,7 @@ impl<'a> Engine<'a> {
             options.page_gap,
         );
         spacing.system = system_costs(options.systems_seen);
+        spacing.take_page_pitch(options.page_pitch);
         let linker = Linker {
             relief: if options.language_model {
                 decode::relief_of(&weights, scored, &path)

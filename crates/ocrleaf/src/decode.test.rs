@@ -1492,7 +1492,7 @@ fn a_digit_pair_is_not_spaced_across_a_gap_far_under_the_word_gaps_of_its_line()
         0,
     );
     let linker = kinded(spacing);
-    assert_eq!(linker.spacing.digit_pitch, 0);
+    assert_eq!(linker.spacing.digit_pitch, 15);
     assert!(linker.spacing.digit_gap > 9, "{:?}", linker.spacing);
     assert!(linker.link(ASCII_LETTER, ASCII_LETTER, 22).1);
     let before = Tail {
@@ -1745,4 +1745,100 @@ fn a_candidate_pays_for_a_writing_system_that_its_page_does_not_show() {
     assert_eq!(linker.script_cost(1), 48);
     assert_eq!(linker.script_cost(2), 0);
     assert_eq!(linker.script_cost(3), 0);
+}
+
+fn word_digits_word(digits: [(i32, i32); 2]) -> Spacing {
+    let after = digits[1].1 + 22;
+    let boxes = [
+        (0, 12),
+        (15, 27),
+        (30, 42),
+        (45, 57),
+        digits[0],
+        digits[1],
+        (after, after + 12),
+        (after + 15, after + 27),
+        (after + 49, after + 61),
+    ];
+    let classes = [
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_DIGIT,
+        ASCII_DIGIT,
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_LETTER,
+    ];
+    let (items, path) = path_of_classes(&classes, &boxes);
+    spacing_of(
+        &items,
+        &path,
+        HEIGHT,
+        &KINDS,
+        &[],
+        [0; crate::script::KINDS],
+        0,
+    )
+}
+
+fn pair_spaced(spacing: Spacing, digits: [(i32, i32); 2]) -> bool {
+    let linker = kinded(spacing);
+    let before = Tail {
+        class: ASCII_DIGIT,
+        x0: digits[0].0,
+        x1: digits[0].1,
+        pitched: false,
+    };
+    let gap = linker.gap(before, ASCII_DIGIT, digits[1].0, digits[1].1);
+    linker.link(ASCII_DIGIT, ASCII_DIGIT, gap).1
+}
+
+#[test]
+fn the_only_digit_pair_of_a_line_is_not_spaced_when_its_wider_digit_fills_the_step() {
+    let narrow_then_wide = [(79, 85), (101, 121)];
+    let spacing = word_digits_word(narrow_then_wide);
+    assert_eq!(spacing.digit_gap, 15, "{spacing:?}");
+    assert_eq!(spacing.digit_pitch, 29);
+    assert!(!pair_spaced(spacing, narrow_then_wide));
+    let two_narrow = [(79, 85), (101, 107)];
+    let spacing = word_digits_word(two_narrow);
+    assert_eq!(spacing.digit_pitch, 0);
+    assert!(pair_spaced(spacing, two_narrow));
+}
+
+#[test]
+fn a_line_with_one_digit_pair_takes_the_digit_pitch_of_its_page() {
+    let two_narrow = [(79, 85), (101, 107)];
+    let mut spacing = word_digits_word(two_narrow);
+    assert_eq!((spacing.digit_pitch, spacing.digit_step), (0, 22));
+    assert_eq!(spacing.pitches.mean(), 0);
+    let page_pitch = 22 * 1000 / spacing.height;
+    spacing.take_page_pitch(page_pitch);
+    assert_eq!(spacing.digit_pitch, page_pitch * spacing.height / 1000);
+    assert!(!pair_spaced(spacing, two_narrow));
+}
+
+#[test]
+fn a_page_pitch_far_from_the_step_of_a_line_is_not_taken() {
+    let two_narrow = [(79, 85), (101, 107)];
+    for page_step in [14, 30] {
+        let mut spacing = word_digits_word(two_narrow);
+        spacing.take_page_pitch(page_step * 1000 / spacing.height);
+        assert_eq!(spacing.digit_pitch, 0, "{page_step}");
+        assert!(pair_spaced(spacing, two_narrow), "{page_step}");
+    }
+    let mut none = Spacing::new(Some(8), 0, HEIGHT);
+    none.take_page_pitch(500);
+    assert_eq!(none.digit_pitch, 0);
+}
+
+#[test]
+fn a_line_reports_the_digit_pitch_it_shows_for_the_page() {
+    let spacing = word_digits_word([(79, 85), (101, 121)]);
+    assert_eq!(spacing.pitches.mean(), 29 * 1000 / spacing.height);
+    let mut kept = spacing;
+    kept.take_page_pitch(600);
+    assert_eq!(kept.digit_pitch, 29);
 }

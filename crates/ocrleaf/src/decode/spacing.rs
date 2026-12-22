@@ -102,6 +102,11 @@ pub(crate) struct Spacing {
     /// The step from one digit to the next inside a number, or zero when the steps of the line
     /// show no break of it.
     pub(crate) digit_pitch: i32,
+    /// The step between the digits of the line, whether or not the line shows it to be the pitch
+    /// of a number, or zero for a line with no two digits side by side.
+    pub(crate) digit_step: i32,
+    /// The digit pitch the line shows, for the page to judge a line with too few digits by.
+    pub(crate) pitches: WordGaps,
     /// The cost in sixteenths of a bit of a character of each kind, from how many characters of
     /// the first reading of the line are of it.
     pub(crate) script: [u32; KINDS],
@@ -137,6 +142,20 @@ impl WordGaps {
 }
 
 impl Spacing {
+    /// Takes the digit pitch of the page, given in thousandths of a line height, when the line
+    /// shows none of its own and its digits step by about that pitch.
+    pub(crate) fn take_page_pitch(&mut self, page_pitch: i32) {
+        let pitch = page_pitch * self.height / 1000;
+        if self.digit_pitch == 0
+            && self.digit_step > 0
+            && pitch > 0
+            && !breaks_pitch(self.digit_step, pitch)
+            && !breaks_pitch(pitch, self.digit_step)
+        {
+            self.digit_pitch = pitch;
+        }
+    }
+
     pub(crate) fn new(word_gap: Option<i32>, pitch: i32, height: i32) -> Self {
         Self {
             word_gap,
@@ -146,6 +165,8 @@ impl Spacing {
             wide_gap: height * WIDE_GAP_PERCENT / 100,
             digit_gap: 0,
             digit_pitch: 0,
+            digit_step: 0,
+            pitches: WordGaps::default(),
             script: [0; KINDS],
             system: [0; 1 << SYSTEMS],
             words: WordGaps::default(),
@@ -460,7 +481,8 @@ fn digit_steps(found: &[Placed]) -> DigitSteps {
 /// height of the line, and a digit pair at the pitch of the numbers of its line is no space,
 /// either because some step breaks that pitch, because most pairs sit under the digit gap, or
 /// because the widest digit of the line that fits in that pitch leaves less than the digit gap of it unfilled,
-/// so that a narrow 1 in 12 or 110 is not spaced from its neighbours. A line whose only gaps lie between digits has no word gap of its own, so
+/// so that a narrow 1 in 12 or 110 is not spaced from its neighbours. One pair of digits is
+/// enough for either of the last two. A line whose only gaps lie between digits has no word gap of its own, so
 /// it is judged against the mean word gap of the page, in thousandths of a line height, by the
 /// same share of it that a digit gap of any other line is judged by, and a page that has shown
 /// none leaves the line marked as undecided.
@@ -568,8 +590,15 @@ pub(crate) fn spacing_of(
         .filter(|&&gap| gap < spacing.digit_gap)
         .count();
     let filled = steps.pitch - steps.widest < spacing.digit_gap;
-    if digits == 0 && steps.count >= 2 && (closed * 2 > digit_pairs.len() || filled) {
+    if digits == 0 && steps.count >= 1 && (closed * 2 > digit_pairs.len() || filled) {
         spacing.digit_pitch = steps.pitch;
+    }
+    spacing.digit_step = steps.pitch;
+    if spacing.digit_pitch > 0 {
+        spacing.pitches = WordGaps {
+            sum: i64::from(spacing.digit_pitch) * 1000 / i64::from(height.max(1)),
+            count: 1,
+        };
     }
     spacing.script = script_costs(&found, prior);
     spacing

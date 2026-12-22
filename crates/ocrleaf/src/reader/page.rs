@@ -295,6 +295,7 @@ pub(crate) fn read_bits_with(
         options.script_prior = shown.prior(PAGE_SCRIPT_MASS);
         options.systems_seen = systems.prior(FULL_PERMILLE, PAGE_SCRIPT_MASS);
         options.page_gap = engine.gaps.shown.mean();
+        options.page_pitch = engine.gaps.pitches.mean();
         let undecided = engine.gaps.waiting;
         let Some((built, boxes)) =
             page_line(governor, sheet, line, words, held, options.min_permille)?

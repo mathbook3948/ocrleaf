@@ -482,6 +482,7 @@ fn model(
             .collect(),
         reaches: Vec::new(),
         bearings: Vec::new(),
+        systems: Vec::new(),
     }
 }
 
@@ -530,6 +531,7 @@ fn restyled(committed: &[u8], chars: &[char], totals: &Totals) -> Result<Templat
         variants: Vec::new(),
         reaches: Vec::new(),
         bearings: Vec::new(),
+        systems: Vec::new(),
     };
     for class in 0..held.classes {
         data.centroids.extend(signed(held.coarse(class)));
@@ -662,6 +664,7 @@ pub fn build(
     let found = kept_bearings(&data.chars, &chars, &bearings);
     data.reaches = reaches::reaches(&data.chars, &found);
     data.bearings = reaches::means(&found);
+    data.systems = charset::systems(workspace_root, &data.chars)?;
     Ok(Some(data))
 }
 

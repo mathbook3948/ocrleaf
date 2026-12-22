@@ -92,3 +92,14 @@ fn a_full_width_mark_pays_as_ideographic_and_tells_no_script() {
     assert_eq!(prior[Kind::Hangul.index()], 16);
     assert_eq!(prior[Kind::Ideographic.index()], 0);
 }
+
+#[test]
+fn a_page_counts_only_the_han_characters_that_not_every_system_writes() {
+    let mut systems = Systems::default();
+    for marks in [0, 7, 1, 1, 5, 6, 2] {
+        systems.add(marks);
+    }
+    assert_eq!(systems.seen(), [3, 2, 2]);
+    assert!(!tells_system(0) && !tells_system(7));
+    assert!((1..7).all(tells_system));
+}

@@ -10,6 +10,7 @@ use crate::decode::spacing::letter_gap;
 use crate::decode::spacing::placed;
 use crate::decode::spacing::settle_grid;
 use crate::decode::spacing::spacing_of;
+use crate::decode::spacing::system_costs;
 use crate::decode::spacing::text_height;
 use crate::recognizer::Candidate;
 use crate::recognizer::InkBox;
@@ -219,6 +220,7 @@ fn linker_with<'a>(
         reaches: &[],
         bearings: &[],
         typical: None,
+        systems: &[],
         spacing: Spacing::new(word_gap, 0, HEIGHT),
         space_gain,
         lambda: 48,
@@ -381,6 +383,7 @@ fn a_short_bearing_hides_nothing_when_the_templates_show_no_typical_bearing() {
     let model = Bigrams::parse(&bytes, "abcd").unwrap();
     let unknown = |bigrams, bearings| Linker {
         typical: None,
+        systems: &[],
         ..hooked(bigrams, 4, bearings)
     };
     for gap in [4, 7, 8, 9] {
@@ -602,6 +605,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         reaches: &[],
         bearings: &[],
         typical: None,
+        systems: &[],
         spacing,
         space_gain: 4096,
         lambda: 48,
@@ -1714,4 +1718,31 @@ fn a_lone_digit_keeps_the_space_after_its_ink() {
     let gap = linker.gap(lone, 0, 13, 37);
     assert_eq!(gap, 9);
     assert!(linker.link(ASCII_DIGIT, 0, gap).1);
+}
+
+#[test]
+fn a_han_character_costs_by_how_rarely_the_page_showed_its_writing_systems() {
+    assert_eq!(system_costs([0; 3]), [0; 8]);
+    let costs = system_costs([63, 15, 0]);
+    assert_eq!((costs[0], costs[7]), (0, 0));
+    assert_eq!((costs[1], costs[3], costs[5]), (0, 0, 0));
+    assert_eq!((costs[2], costs[6]), (32, 32));
+    assert_eq!(costs[4], 96);
+}
+
+#[test]
+fn a_candidate_pays_for_a_writing_system_that_its_page_does_not_show() {
+    let linker = Linker {
+        systems: &[1, 4, 7],
+        spacing: Spacing {
+            system: system_costs([63, 15, 0]),
+            ..Spacing::new(None, 0, HEIGHT)
+        },
+        script_weight: 8,
+        ..linker(None, None)
+    };
+    assert_eq!(linker.script_cost(0), 0);
+    assert_eq!(linker.script_cost(1), 48);
+    assert_eq!(linker.script_cost(2), 0);
+    assert_eq!(linker.script_cost(3), 0);
 }

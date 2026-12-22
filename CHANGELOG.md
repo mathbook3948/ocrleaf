@@ -17,6 +17,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A Han character is far less often read as its look-alike of another writing system, such as `賽` for `赛` or `単` for `单` on a page of simplified Chinese, since a page now tells from the characters it has shown which of simplified Chinese, traditional Chinese, and Japanese it writes.
 - A word that follows one ending in f, such as the "all" of "of all", is no longer joined to it when the hook of the f narrows the gap to that between two letters of the line.
 - Fewer stray glyphs are read from a texture, such as gravel or paper grain, since the lines around a glyph are now counted in a window centered on it.
 - A glyph is no longer read as a character of quite another size or place on the line, such as a tall bar for a short stroke, since the cost of such a misfit now keeps growing with its size.

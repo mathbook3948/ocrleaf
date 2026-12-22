@@ -198,6 +198,20 @@ fn small_letters_on_a_tilted_page_are_not_read_as_one_wider_glyph() {
 }
 
 #[test]
+fn a_han_character_is_not_read_as_its_look_alike_of_another_writing_system() {
+    let mut reader = Engine::new().unwrap();
+    for (page, wanted) in [
+        ("zh-hans-notice", "敬请谅解"),
+        ("zh-hans-notice", "调整每月例行维护"),
+        ("ja-timetable", "郷土の歴史"),
+    ] {
+        let case = &selected(&[page], &["clean"])[0];
+        let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+        assert!(text.contains(wanted), "{page} {wanted}: {text}");
+    }
+}
+
+#[test]
 fn a_word_after_a_word_that_ends_in_f_keeps_its_space() {
     let mut reader = Engine::new().unwrap();
     for (page, wanted) in [
@@ -305,6 +319,7 @@ fn read_pair(reader: &mut Engine, case: &EvalCase) -> Pair {
     let frame = layout_frame(&layout);
     let mut texts = [Vec::new(), Vec::new()];
     let mut budget = PageBudget::new();
+    let mut systems = crate::script::Systems::default();
     let mut shown = crate::script::Tally::default();
     for line in &layout.lines {
         let Some((segmented, mut scored)) =
@@ -317,12 +332,16 @@ fn read_pair(reader: &mut Engine, case: &EvalCase) -> Pair {
                 language_model,
                 orientation: true,
                 script_prior: shown.prior(PAGE_SCRIPT_MASS),
+                systems_seen: systems.seen(),
                 ..ReadOptions::default()
             };
             slot.push(reader.decode_line(&segmented, &mut scored, options));
         }
         if let Some(text) = texts[1].last() {
             shown.add(text, 1000);
+            for c in text.chars() {
+                systems.add(reader.systems_of(c));
+            }
         }
     }
     let [without, with] = texts;

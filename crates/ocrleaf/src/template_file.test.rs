@@ -24,6 +24,7 @@ fn sample() -> TemplateData {
         variants: vec![1, 1, 2],
         reaches: vec![[0, 9], [12, 0], [0, 0], [3, 4]],
         bearings: vec![[40, -10], [0, 0], [-128, 127], [5, 6]],
+        systems: vec![0, 0, 5],
     }
 }
 
@@ -37,6 +38,7 @@ fn a_written_file_parses_back() {
     assert_eq!(parsed.unit_x256, 700);
     assert_eq!(parsed.reaches(), [0, 9, 12, 0, 0, 0, 3, 4]);
     assert_eq!(parsed.bearings(), [40, 246, 0, 0, 128, 127, 5, 6]);
+    assert_eq!(parsed.systems(), [0, 0, 5, 0]);
     for (class, &c) in data.chars.iter().enumerate() {
         assert_eq!(parsed.char_of(class), c);
         assert_eq!(parsed.class_of(c), Some(class));
@@ -339,4 +341,14 @@ fn replacing_the_weights_keeps_everything_else_and_refuses_a_zero_divisor() {
         with_params(&serialize(&sample()), &zero).unwrap_err(),
         TemplateError::Range
     );
+}
+
+#[test]
+fn a_class_marked_with_a_writing_system_that_does_not_exist_is_refused() {
+    let mut bytes = serialize(&sample());
+    let last = bytes.len() - 1;
+    bytes[last] = 7;
+    assert!(Templates::parse(&bytes).is_ok());
+    bytes[last] = 8;
+    assert_eq!(Templates::parse(&bytes).err(), Some(TemplateError::Range));
 }

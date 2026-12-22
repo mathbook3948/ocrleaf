@@ -20,6 +20,7 @@ use crate::reader::SWEEP_COLUMN_BYTES;
 use crate::reader::Sheet;
 use crate::reader::layout_frame;
 use crate::rules;
+use crate::script::Systems;
 use crate::script::Tally;
 use crate::shapes::FloatBox;
 use crate::tables;
@@ -274,6 +275,7 @@ pub(crate) fn read_bits_with(
     let mut placed: Vec<(FloatBox, Vec<FloatBox>)> = Vec::with_capacity(layout.lines.len());
     let mut options = options;
     let mut shown = Tally::default();
+    let mut systems = Systems::default();
     let mut reads: Vec<LineRead> = Vec::with_capacity(layout.lines.len());
     let mut owners: Vec<usize> = Vec::with_capacity(layout.lines.len());
     let mut waiting: Vec<(usize, &Line)> = Vec::new();
@@ -287,8 +289,12 @@ pub(crate) fn read_bits_with(
         }
         for (word, permille) in &words {
             shown.add(&word.text, u32::from(*permille));
+            for c in word.text.chars() {
+                systems.add(engine.systems_of(c));
+            }
         }
         options.script_prior = shown.prior(PAGE_SCRIPT_MASS);
+        options.systems_seen = systems.seen();
         options.page_gap = engine.gaps.shown.mean();
         let undecided = engine.gaps.waiting;
         let Some((built, boxes)) =

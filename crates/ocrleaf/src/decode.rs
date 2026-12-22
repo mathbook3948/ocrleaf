@@ -241,6 +241,7 @@ pub(crate) struct Linker<'a> {
     pub(crate) reaches: &'a [u8],
     pub(crate) bearings: &'a [u8],
     pub(crate) typical: Option<[i32; BEARING_LEN]>,
+    pub(crate) systems: &'a [u8],
     pub(crate) spacing: Spacing,
     pub(crate) space_gain: u32,
     pub(crate) lambda: u32,
@@ -254,7 +255,9 @@ impl Linker<'_> {
         let kind = kind_at(self.kinds, class);
         let unseen = self.bigrams.is_some_and(|bigrams| bigrams.is_unseen(class)) as i64
             * i64::from(self.unseen_weight);
-        i64::from(self.spacing.script[kind.index()]) * i64::from(self.script_weight) / 16 + unseen
+        let systems = self.systems.get(class as usize).copied().unwrap_or(0);
+        let script = self.spacing.script[kind.index()] + self.spacing.system[usize::from(systems)];
+        i64::from(script) * i64::from(self.script_weight) / 16 + unseen
     }
 
     fn lm(&self, first: u32, second: u32) -> i64 {

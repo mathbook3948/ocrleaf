@@ -211,6 +211,36 @@ fn load(workspace_root: &Path, source: &Source) -> Result<Vec<Mapping>, Box<dyn 
     Ok(parse_ucm(&String::from_utf8(bytes)?))
 }
 
+/// The bit of a Han character of simplified Chinese in the writing systems of a class.
+pub const SIMPLIFIED: u8 = 1;
+/// The bit of a Han character of traditional Chinese.
+pub const TRADITIONAL: u8 = 2;
+/// The bit of a Han character of Japanese.
+pub const JAPANESE: u8 = 4;
+
+pub fn systems_of(
+    chars: &[char],
+    gb: &BTreeSet<u32>,
+    big5: &BTreeSet<u32>,
+    jis: &BTreeSet<u32>,
+) -> Vec<u8> {
+    chars
+        .iter()
+        .map(|&c| {
+            let bit =
+                |set: &BTreeSet<u32>, bit: u8| if set.contains(&(c as u32)) { bit } else { 0 };
+            bit(gb, SIMPLIFIED) | bit(big5, TRADITIONAL) | bit(jis, JAPANESE)
+        })
+        .collect()
+}
+
+pub fn systems(workspace_root: &Path, chars: &[char]) -> Result<Vec<u8>, Box<dyn Error>> {
+    let gb = gb2312_hanzi(&load(workspace_root, &GB2312)?);
+    let big5 = big5_hanzi(&load(workspace_root, &BIG5)?);
+    let jis = jis_kanji(&load(workspace_root, &JIS_X_0208)?);
+    Ok(systems_of(chars, &gb, &big5, &jis))
+}
+
 pub fn build(workspace_root: &Path) -> Result<Charset, Box<dyn Error>> {
     let gb = gb2312_hanzi(&load(workspace_root, &GB2312)?);
     let big5 = big5_hanzi(&load(workspace_root, &BIG5)?);

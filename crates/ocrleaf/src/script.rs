@@ -1,3 +1,5 @@
+use crate::template_file::SYSTEMS;
+
 /// How a character takes part in the spacing of a line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -121,6 +123,38 @@ impl Tally {
         }
         self.counts
             .map(|count| ((count * u64::from(mass) + total / 2) / total) as u32)
+    }
+}
+
+/// Whether the writing systems of a class tell those of its page: a Han character that not
+/// every system writes.
+pub(crate) fn tells_system(systems: u8) -> bool {
+    systems != 0 && systems != (1 << SYSTEMS) - 1
+}
+
+/// How many Han characters of each writing system a page has shown so far, counting only those
+/// that not every system writes, which tells a look-alike of another system from the character
+/// the page means.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Systems {
+    seen: [u32; SYSTEMS],
+}
+
+impl Systems {
+    /// Counts a character by the writing systems of its class.
+    pub(crate) fn add(&mut self, systems: u8) {
+        if tells_system(systems) {
+            for (system, seen) in self.seen.iter_mut().enumerate() {
+                if systems >> system & 1 == 1 {
+                    *seen = seen.saturating_add(1);
+                }
+            }
+        }
+    }
+
+    /// The characters shown of each writing system.
+    pub(crate) fn seen(&self) -> [u32; SYSTEMS] {
+        self.seen
     }
 }
 

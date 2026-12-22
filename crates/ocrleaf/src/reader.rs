@@ -21,6 +21,7 @@ use crate::decode::spacing::WordGaps;
 use crate::decode::spacing::fallback_gap;
 use crate::decode::spacing::settle_grid;
 use crate::decode::spacing::spacing_of;
+use crate::decode::spacing::system_costs;
 use crate::error::StageError;
 #[cfg(test)]
 use crate::input::PageSpec;
@@ -43,6 +44,7 @@ use crate::script::KINDS;
 use crate::script::Kind;
 use crate::template_file::BEARING_LEN;
 use crate::template_file::STYLE_SLOTS;
+use crate::template_file::SYSTEMS;
 use crate::template_file::TemplateError;
 use crate::trig::Frame;
 use crate::work;
@@ -90,6 +92,8 @@ pub(crate) struct ReadOptions {
     pub(crate) min_permille: u16,
     pub(crate) max_components: usize,
     pub(crate) script_prior: [u32; KINDS],
+    /// How many Han characters of each writing system the page has shown before the line.
+    pub(crate) systems_seen: [u32; SYSTEMS],
     pub(crate) page_gap: i32,
 }
 
@@ -101,6 +105,7 @@ impl Default for ReadOptions {
             min_permille: 0,
             max_components: MAX_COMPONENTS,
             script_prior: [0; KINDS],
+            systems_seen: [0; SYSTEMS],
             page_gap: 0,
         }
     }
@@ -279,6 +284,15 @@ impl<'a> Engine<'a> {
             gaps: PageGaps::default(),
             threads: 1,
         }
+    }
+
+    /// The writing systems of the class of a character, or none for one the templates lack.
+    pub(crate) fn systems_of(&self, c: char) -> u8 {
+        let templates = self.recognizer.templates();
+        templates
+            .class_of(c)
+            .and_then(|class| templates.systems().get(class).copied())
+            .unwrap_or(0)
     }
 
     fn weights(&self, height: i32) -> Weights {
@@ -583,6 +597,7 @@ impl<'a> Engine<'a> {
             reaches: self.recognizer.templates().reaches(),
             bearings: self.recognizer.templates().bearings(),
             typical: self.typical,
+            systems: self.recognizer.templates().systems(),
             spacing: Spacing::new(
                 Some(fallback_gap(segmented.height).max(2)),
                 0,
@@ -645,6 +660,7 @@ impl<'a> Engine<'a> {
             reaches: self.recognizer.templates().reaches(),
             bearings: self.recognizer.templates().bearings(),
             typical: self.typical,
+            systems: self.recognizer.templates().systems(),
             spacing,
             space_gain: self.params.space_gain,
             lambda: self.params.lambda,
@@ -715,7 +731,7 @@ impl<'a> Engine<'a> {
         let weights = self.weights(segmented.height);
         let nodes = segmented.primitives.len();
         let path = decode::first_pass(&weights, &self.kinds, scored, nodes);
-        let spacing = spacing_of(
+        let mut spacing = spacing_of(
             scored,
             &path,
             segmented.height,
@@ -724,6 +740,7 @@ impl<'a> Engine<'a> {
             options.script_prior,
             options.page_gap,
         );
+        spacing.system = system_costs(options.systems_seen);
         let linker = Linker {
             relief: if options.language_model {
                 decode::relief_of(&weights, scored, &path)

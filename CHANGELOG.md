@@ -4,6 +4,10 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- A page is read in less time, since the comparison of each glyph with the templates, which takes most of a read, now takes less than half as long.
+
 ### Fixed
 
 - Fine print on a tilted page is read far better, since a small glyph of such a page is now cut at twice the resolution and no longer keeps the steps of the tilt at the size of its strokes.

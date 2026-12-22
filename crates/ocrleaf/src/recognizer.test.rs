@@ -798,3 +798,20 @@ fn the_contexts_of_a_line_never_all_share_an_em() {
     assert!(lines > 20, "{lines}");
     assert!(thirds > 0 && thirds < lines, "{thirds} of {lines}");
 }
+
+#[test]
+fn the_distance_over_a_fixed_width_is_the_distance_over_the_slices() {
+    let mut state = 0x9e37_79b9_u32;
+    let mut next = || {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (state >> 16) as u16
+    };
+    for _ in 0..200 {
+        let target: [i16; COARSE_LANES] = std::array::from_fn(|_| next() as i16);
+        let stored: [u8; COARSE_LANES] = std::array::from_fn(|_| next() as u8);
+        assert_eq!(
+            squared_distance_of_lanes(&target, &stored),
+            squared_distance(&target, &stored)
+        );
+    }
+}

@@ -198,6 +198,30 @@ fn small_letters_on_a_tilted_page_are_not_read_as_one_wider_glyph() {
 }
 
 #[test]
+fn a_word_after_a_word_that_ends_in_f_keeps_its_space() {
+    let mut reader = Engine::new().unwrap();
+    for (page, wanted) in [
+        ("en-report", "one third of all requests"),
+        ("en-report", "most of the"),
+        ("en-fine-print", "of hire"),
+    ] {
+        let case = &selected(&[page], &["clean"])[0];
+        for language_model in [false, true] {
+            let options = ReadOptions {
+                language_model,
+                ..ReadOptions::default()
+            };
+            let (_, text) = read_case(&mut reader, case, options);
+            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(
+                text.to_lowercase().contains(wanted),
+                "{page} {wanted} {language_model}: {text}"
+            );
+        }
+    }
+}
+
+#[test]
 fn fine_print_on_a_tilted_page_keeps_its_small_letters() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["en-fine-print"], &["rot15"])[0];

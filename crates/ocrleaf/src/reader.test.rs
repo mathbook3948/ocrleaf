@@ -939,3 +939,10 @@ fn threads_without_memory_for_work_areas_of_their_own_leave_the_read_to_one() {
         assert!(threaded_peak <= peak + spare);
     }
 }
+
+#[test]
+fn the_typical_bearing_is_the_mean_over_the_lowercase_ascii_letters() {
+    let bearings = [100, 100, 10, 20, 30, (-40i8) as u8, 90, 90];
+    assert_eq!(typical_bearing("Aabé", &bearings), [20, -10]);
+    assert_eq!(typical_bearing("AB", &bearings), [0, 0]);
+}

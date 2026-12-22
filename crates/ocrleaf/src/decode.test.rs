@@ -218,6 +218,7 @@ fn linker_with<'a>(
         kinds: &[],
         reaches: &[],
         bearings: &[],
+        typical: [0; 2],
         spacing: Spacing::new(word_gap, 0, HEIGHT),
         space_gain,
         lambda: 48,
@@ -322,6 +323,74 @@ fn the_reach_of_a_letter_gives_no_room_to_a_joined_reading_or_beside_a_syllable(
     assert_eq!(
         beside_a_syllable.link(0, 1, 6),
         linker(Some(&model), Some(8)).link(0, 1, 6)
+    );
+}
+
+const HOOKED: &[u8] = &[35, (-90i8) as u8, 35, 35];
+
+fn hooked<'a>(bigrams: Option<&'a Bigrams<'a>>, letter_gap: i32, bearings: &'a [u8]) -> Linker<'a> {
+    Linker {
+        kinds: &[Kind::AsciiLetter; 2],
+        bearings,
+        typical: [35; 2],
+        spacing: Spacing {
+            letter_gap,
+            ..Spacing::new(Some(8), 0, HEIGHT)
+        },
+        ..linker(bigrams, Some(8))
+    }
+}
+
+#[test]
+fn a_join_pays_for_the_part_of_a_gap_that_a_short_bearing_hides() {
+    let bytes = bigrams(&[(0, 1, 2), (0, 4, 15), (4, 1, 15)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let plain = hooked(Some(&model), 4, &[35; 4]);
+    let short = hooked(Some(&model), 4, HOOKED);
+    assert_eq!(short.link(0, 1, 3), plain.link(0, 1, 3));
+    assert_eq!(short.link(0, 1, 4).0, plain.link(0, 1, 8).0);
+    assert!(short.link(0, 1, 5).0 > plain.link(0, 1, 5).0);
+    assert_eq!(short.link(0, 1, 5).0, plain.link(0, 1, 9).0);
+    assert_eq!(short.link(1, 0, 9), plain.link(1, 0, 9));
+}
+
+#[test]
+fn a_short_bearing_past_the_letter_gap_of_the_line_hides_half_as_much() {
+    let bytes = bigrams(&[(0, 1, 2), (0, 4, 15), (4, 1, 15)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let free = hooked(Some(&model), 0, &[35; 4]).link(0, 1, 8).0;
+    assert_eq!(hooked(Some(&model), 0, HOOKED).link(0, 1, 6).0, free);
+    assert!(hooked(Some(&model), 0, HOOKED).link(0, 1, 7).0 > free);
+    assert_eq!(hooked(Some(&model), 2, HOOKED).link(0, 1, 5).0, free);
+    assert!(hooked(Some(&model), 2, HOOKED).link(0, 1, 6).0 > free);
+}
+
+#[test]
+fn without_a_language_model_the_gap_that_a_short_bearing_hides_counts_toward_a_space() {
+    let plain = hooked(None, 4, &[35; 4]);
+    let short = hooked(None, 4, HOOKED);
+    assert_eq!(plain.link(0, 1, 7), (0, false));
+    assert_eq!(short.link(0, 1, 3), (0, false));
+    assert_eq!(short.link(0, 1, 4), (0, true));
+    assert_eq!(short.link(1, 0, 7), (0, false));
+}
+
+#[test]
+fn a_short_bearing_hides_nothing_beside_a_syllable_or_on_a_line_with_a_pitch() {
+    let bytes = bigrams(&[(0, 1, 2), (0, 4, 15), (4, 1, 15)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let beside = |bearings| Linker {
+        kinds: &[Kind::AsciiLetter, Kind::Hangul],
+        ..hooked(Some(&model), 4, bearings)
+    };
+    assert_eq!(beside(HOOKED).link(0, 1, 9), beside(&[35; 4]).link(0, 1, 9));
+    let pitched = |bearings| Linker {
+        spacing: Spacing::new(Some(8), 30, HEIGHT),
+        ..hooked(Some(&model), 4, bearings)
+    };
+    assert_eq!(
+        pitched(HOOKED).link(0, 1, 9),
+        pitched(&[35; 4]).link(0, 1, 9)
     );
 }
 
@@ -512,6 +581,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         kinds: &KINDS,
         reaches: &[],
         bearings: &[],
+        typical: [0; 2],
         spacing,
         space_gain: 4096,
         lambda: 48,

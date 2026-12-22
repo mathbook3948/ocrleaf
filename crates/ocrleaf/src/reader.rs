@@ -41,6 +41,7 @@ use crate::recognizer::Style;
 use crate::script;
 use crate::script::KINDS;
 use crate::script::Kind;
+use crate::template_file::BEARING_LEN;
 use crate::template_file::STYLE_SLOTS;
 use crate::template_file::TemplateError;
 use crate::trig::Frame;
@@ -138,6 +139,7 @@ pub(crate) struct Engine<'a> {
     pub(crate) recognizer: Recognizer<'a>,
     pub(crate) bigrams: Bigrams<'a>,
     kinds: Vec<Kind>,
+    typical: [i32; BEARING_LEN],
     pub(crate) params: crate::bigram_file::DecodeParams,
     gaps: PageGaps,
     /// The most threads that recognize the glyphs of a line at one time.
@@ -267,7 +269,9 @@ impl<'a> Engine<'a> {
         let listed = templates.chars().chars().map(script::kind_of);
         let unlisted = std::iter::repeat(script::kind_of(char::REPLACEMENT_CHARACTER));
         let kinds = listed.chain(unlisted).take(templates.classes).collect();
+        let typical = typical_bearing(templates.chars(), templates.bearings());
         Self {
+            typical,
             params: bigrams.params,
             bigrams,
             kinds,
@@ -578,6 +582,7 @@ impl<'a> Engine<'a> {
             kinds: &self.kinds,
             reaches: self.recognizer.templates().reaches(),
             bearings: self.recognizer.templates().bearings(),
+            typical: self.typical,
             spacing: Spacing::new(
                 Some(fallback_gap(segmented.height).max(2)),
                 0,
@@ -639,6 +644,7 @@ impl<'a> Engine<'a> {
             kinds: &self.kinds,
             reaches: self.recognizer.templates().reaches(),
             bearings: self.recognizer.templates().bearings(),
+            typical: self.typical,
             spacing,
             space_gain: self.params.space_gain,
             lambda: self.params.lambda,
@@ -795,6 +801,20 @@ impl StyleGain {
     fn agrees(&self) -> bool {
         self.sum > 0 && self.sum.unsigned_abs().pow(2) > self.squares
     }
+}
+
+fn typical_bearing(chars: &str, bearings: &[u8]) -> [i32; BEARING_LEN] {
+    let mut sums = [0i32; BEARING_LEN];
+    let mut letters = 0;
+    for (c, bearing) in chars.chars().zip(bearings.as_chunks::<BEARING_LEN>().0) {
+        if c.is_ascii_lowercase() {
+            letters += 1;
+            for (sum, &side) in sums.iter_mut().zip(bearing) {
+                *sum += i32::from(side as i8);
+            }
+        }
+    }
+    sums.map(|sum| sum / letters.max(1))
 }
 
 fn permille_of(weights: &Weights, word: &decode::Word) -> u16 {

@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
-use corpus::Degradation;
 use corpus::EvalCase;
 use corpus::Page;
 use corpus::TruthChar;
-use corpus::cases;
+use corpus::dpi_of;
+use corpus::find_case;
 use corpus::pages_dir;
+use corpus::tuning_pages;
 
 use super::*;
 use crate::ALLOCATOR;
@@ -22,24 +23,6 @@ struct Prepared {
     scale: Scale,
     page: Page,
     frame: Frame,
-}
-
-fn dpi_of(case: &EvalCase) -> u32 {
-    case.profile
-        .steps
-        .iter()
-        .find_map(|step| match step {
-            Degradation::Downscale { dpi } => Some(*dpi),
-            _ => None,
-        })
-        .unwrap_or(300)
-}
-
-fn find_case(page: &str, profile: &str) -> EvalCase {
-    cases()
-        .into_iter()
-        .find(|case| case.page == page && case.profile.name == profile)
-        .unwrap()
 }
 
 fn prepare(case: &EvalCase) -> Prepared {
@@ -165,14 +148,6 @@ fn at_least(scores: &Scores, script: &str, floor: f64, use_context: bool) {
         got >= floor,
         "{script}: {got:.2}% is under the floor {floor}%"
     );
-}
-
-fn tuning_pages() -> Vec<&'static str> {
-    corpus::PAGES
-        .iter()
-        .copied()
-        .filter(|page| !corpus::HELD_OUT.contains(page))
-        .collect()
 }
 
 fn assert_floors(profile: &str) {
@@ -450,83 +425,6 @@ fn every_page_reads_well_alone_on_clean_input() {
             if scores.get(script).is_some_and(|tally| tally.total >= 100) {
                 at_least(&scores, script, 93.0, true);
             }
-        }
-    }
-}
-
-#[test]
-#[ignore = "prints the accuracy of every script under every profile, run by hand"]
-fn the_full_accuracy_table() {
-    for profile in corpus::PROFILES {
-        measure(profile.name, &tuning_pages());
-    }
-}
-
-#[test]
-#[ignore = "prints the Latin accuracy of every page and the confusions of en-dense, run by hand"]
-fn latin_accuracy_per_page_and_confusions() {
-    for profile in ["clean", "scan", "scan150", "rot2"] {
-        let mut recognizer = Recognizer::new().unwrap();
-        for page in tuning_pages() {
-            let mut scores = Scores::new();
-            let prepared = prepare(&find_case(page, profile));
-            score_page(&prepared, &mut recognizer, &mut scores);
-            if let Some(tally) = scores.get("latin") {
-                println!(
-                    "{profile:8} {page:16} latin n={:5} top1 {:6.2}% context {:6.2}%",
-                    tally.total,
-                    percent(tally.plain, tally.total),
-                    percent(tally.context, tally.total)
-                );
-            }
-        }
-    }
-    for profile in ["scan", "scan150"] {
-        let mut recognizer = Recognizer::new().unwrap();
-        let prepared = prepare(&find_case("en-dense", profile));
-        let mut confusions: BTreeMap<(char, char), usize> = BTreeMap::new();
-        let truth = &prepared.page.truth;
-        let mut start = 0;
-        while start < truth.chars.len() {
-            let line = truth.chars[start].line;
-            let end = truth.chars[start..]
-                .iter()
-                .position(|glyph| glyph.line != line)
-                .map_or(truth.chars.len(), |n| start + n);
-            let glyphs = &truth.chars[start..end];
-            let recognitions: Vec<Option<Recognition>> = glyphs
-                .iter()
-                .map(|glyph| {
-                    recognizer.recognize(
-                        &prepared.bits,
-                        prepared.frame,
-                        region_of(glyph, &prepared),
-                    )
-                })
-                .collect();
-            let present: Vec<Recognition> = recognitions.iter().flatten().copied().collect();
-            let context = recognizer.calibrate(&present);
-            for (glyph, recognition) in glyphs.iter().zip(&recognitions) {
-                if !glyph.ch.is_ascii_alphanumeric() {
-                    continue;
-                }
-                let got = recognition.as_ref().map_or('?', |recognition| {
-                    let ranked = recognizer.rank(recognition, context.as_ref());
-                    recognizer
-                        .templates()
-                        .char_of(ranked.items[0].class as usize)
-                });
-                if got != glyph.ch {
-                    *confusions.entry((glyph.ch, got)).or_default() += 1;
-                }
-            }
-            start = end;
-        }
-        let mut list: Vec<_> = confusions.into_iter().collect();
-        list.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
-        println!("confusions on en-dense under {profile}:");
-        for ((truth, got), count) in list.iter().take(40) {
-            println!("  {truth} -> {got} x{count}");
         }
     }
 }

@@ -1,23 +1,7 @@
 /// The median of the values, or zero when there are none, from a histogram, so the work is
 /// linear in the values plus the largest value.
 pub(crate) fn median(values: impl Iterator<Item = u32> + Clone) -> u32 {
-    let count = values.clone().count();
-    if count == 0 {
-        return 0;
-    }
-    let largest = values.clone().max().unwrap_or(0) as usize;
-    let mut histogram = vec![0u32; largest + 1];
-    for value in values {
-        histogram[value as usize] += 1;
-    }
-    let mut seen = 0usize;
-    for (value, &number) in histogram.iter().enumerate() {
-        seen += number as usize;
-        if seen * 2 > count {
-            return value as u32;
-        }
-    }
-    largest as u32
+    weighted_median(values.map(|value| (value, 1)))
 }
 
 /// The value at which half of the total weight lies at or below it, or zero when there is no weight.

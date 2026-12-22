@@ -25,6 +25,22 @@ impl GrayImage {
     pub fn set(&mut self, x: usize, y: usize, level: u8) {
         self.pixels[y * self.width + x] = level;
     }
+
+    /// The page as packed rows of one bit a pixel, most significant bit first and each row
+    /// padded to a byte, where a pixel darker than the threshold is a zero bit, with the bytes of
+    /// one row.
+    pub fn packed(&self, threshold: u8) -> (Vec<u8>, usize) {
+        let stride = self.width.div_ceil(8);
+        let mut rows = vec![0xFFu8; stride * self.height];
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if self.get(x, y) < threshold {
+                    rows[y * stride + x / 8] &= !(0x80 >> (x % 8));
+                }
+            }
+        }
+        (rows, stride)
+    }
 }
 
 #[cfg(test)]

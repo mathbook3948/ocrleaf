@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use crate::degrade::Degradation;
 use crate::degrade::Page;
+use crate::image::GrayImage;
 use crate::png_file::ImageError;
 use crate::png_file::read_png;
 use crate::truth::Truth;
@@ -164,6 +165,42 @@ pub fn cases() -> Vec<EvalCase> {
                 .map(move |profile| EvalCase { page, profile })
         })
         .collect()
+}
+
+/// The case of a page under the profile of a name, which must both exist.
+pub fn find_case(page: &str, profile: &str) -> EvalCase {
+    cases()
+        .into_iter()
+        .find(|case| case.page == page && case.profile.name == profile)
+        .unwrap()
+}
+
+/// The pages that are not held out.
+pub fn tuning_pages() -> Vec<&'static str> {
+    PAGES
+        .iter()
+        .copied()
+        .filter(|page| !HELD_OUT.contains(page))
+        .collect()
+}
+
+/// The resolution a case leaves its page at, which is 300 dpi unless its profile scales it down.
+pub fn dpi_of(case: &EvalCase) -> u32 {
+    case.profile
+        .steps
+        .iter()
+        .find_map(|step| match step {
+            Degradation::Downscale { dpi } => Some(*dpi),
+            _ => None,
+        })
+        .unwrap_or(300)
+}
+
+/// The degraded image of a committed case and the text of its truth.
+pub fn image_of(case: &EvalCase) -> (GrayImage, String) {
+    let clean = case.load_clean(&pages_dir()).unwrap();
+    let page = case.build(&clean);
+    (page.image, page.truth.text())
 }
 
 /// The folder of the committed clean pages.

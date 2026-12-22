@@ -76,9 +76,9 @@ fn units_come_back_in_unit_order_whatever_the_thread_count() {
             .map(|k| 1.0 / (1.0 + (unit * k) as f64))
             .sum::<f64>()
     };
-    let one = run_units(37, 1, &work).unwrap();
-    let four = run_units(37, 4, &work).unwrap();
-    let nine = run_units(37, 9, &work).unwrap();
+    let one = run_units(37, 1, &work);
+    let four = run_units(37, 4, &work);
+    let nine = run_units(37, 9, &work);
     assert_eq!(one.len(), 37);
     assert_eq!(one, four);
     assert_eq!(one, nine);

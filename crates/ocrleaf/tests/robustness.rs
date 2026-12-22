@@ -133,19 +133,6 @@ fn ragged_edge(rng: &mut Lcg, width: usize, height: usize) -> GrayImage {
     image
 }
 
-fn packed(image: &GrayImage) -> (Vec<u8>, usize) {
-    let stride = image.width.div_ceil(8);
-    let mut rows = vec![0xFFu8; stride * image.height];
-    for y in 0..image.height {
-        for x in 0..image.width {
-            if image.get(x, y) < 128 {
-                rows[y * stride + x / 8] &= !(0x80 >> (x % 8));
-            }
-        }
-    }
-    (rows, stride)
-}
-
 fn run(image: &GrayImage, dpi: Option<u32>) {
     let options = Options::default();
     let _ = ocrleaf::read_gray(image.width, image.height, dpi, &image.pixels, &options);
@@ -158,7 +145,7 @@ fn run(image: &GrayImage, dpi: Option<u32>) {
         let _ = reader.finish();
     }
     if let Ok(mut reader) = Reader::new(image.width, image.height, dpi, &options) {
-        let (rows, stride) = packed(image);
+        let (rows, stride) = image.packed(128);
         for row in rows.chunks_exact(stride) {
             if reader.push_bits(row).is_err() {
                 return;

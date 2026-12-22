@@ -4,7 +4,11 @@ use corpus::GrayImage;
 use corpus::SplitMix64;
 use corpus::cases;
 use corpus::char_error_rate;
+use corpus::dpi_of;
+use corpus::find_case;
+use corpus::image_of;
 use corpus::pages_dir;
+use corpus::tuning_pages;
 
 use super::*;
 use crate::ALLOCATOR;
@@ -12,47 +16,15 @@ use crate::pipeline;
 use crate::reader::page::read_bits_with;
 use crate::reader::page::read_page;
 use crate::reader::page::read_page_with;
+use crate::testkit::HEAP_BOUND;
+use crate::testkit::small_page;
+use crate::testkit::tiled;
 use crate::text::Text;
-use crate::work;
 
 #[path = "reader/quality.test.rs"]
 mod quality;
 #[path = "reader/synthetic.test.rs"]
 mod synthetic;
-
-const HEAP_BOUND: isize = 20 << 20;
-
-fn dpi_of(case: &EvalCase) -> u32 {
-    case.profile
-        .steps
-        .iter()
-        .find_map(|step| match step {
-            Degradation::Downscale { dpi } => Some(*dpi),
-            _ => None,
-        })
-        .unwrap_or(300)
-}
-
-fn find_case(page: &str, profile: &str) -> EvalCase {
-    cases()
-        .into_iter()
-        .find(|case| case.page == page && case.profile.name == profile)
-        .unwrap()
-}
-
-fn image_of(case: &EvalCase) -> (GrayImage, String) {
-    let clean = case.load_clean(&pages_dir()).unwrap();
-    let page = case.build(&clean);
-    (page.image, page.truth.text())
-}
-
-fn tuning_pages() -> Vec<&'static str> {
-    corpus::PAGES
-        .iter()
-        .copied()
-        .filter(|page| !corpus::HELD_OUT.contains(page))
-        .collect()
-}
 
 fn spaces_after(text: &str) -> Vec<bool> {
     let mut found: Vec<bool> = Vec::new();
@@ -169,17 +141,6 @@ fn the_boxes_of_a_turned_page_lie_inside_the_page_and_hold_the_lines() {
     }
 }
 
-fn tiled(clean: &GrayImage, columns: usize, rows: usize) -> GrayImage {
-    let (tile_width, tile_height) = (clean.width / 2, clean.height / 2);
-    let mut image = GrayImage::filled(tile_width * columns, tile_height * rows, 255);
-    for y in 0..image.height {
-        for x in 0..image.width {
-            image.set(x, y, clean.get(x % tile_width, y % tile_height));
-        }
-    }
-    image
-}
-
 fn work_of(image: &GrayImage) -> u64 {
     let spec = PageSpec {
         width: image.width,
@@ -205,7 +166,11 @@ fn the_work_of_a_full_read_grows_linearly_with_the_page() {
     for name in ["ko-two-columns", "en-report", "zh-hans-notice"] {
         let case = find_case(name, "clean");
         let clean = case.load_clean(&pages_dir()).unwrap().image;
-        let (small, large) = (work_of(&tiled(&clean, 1, 1)), work_of(&tiled(&clean, 2, 2)));
+        let half = (clean.width / 2, clean.height / 2);
+        let (small, large) = (
+            work_of(&tiled(&clean, half, 1, 1)),
+            work_of(&tiled(&clean, half, 2, 2)),
+        );
         println!(
             "work {name:16} N {small} 4N {large} ratio {:.2}",
             large as f64 / small as f64
@@ -299,19 +264,9 @@ fn bigram_files_for_other_templates_are_refused() {
     );
 }
 
-fn small_page() -> GrayImage {
-    let case = find_case("ko-minutes", "clean");
-    let clean = case.load_clean(&pages_dir()).unwrap().image;
-    GrayImage {
-        width: clean.width,
-        height: 700,
-        pixels: clean.pixels[..clean.width * 700].to_vec(),
-    }
-}
-
 #[test]
 fn seeded_byte_flips_of_the_bigram_file_never_panic() {
-    let image = small_page();
+    let image = small_page(700);
     let mut rng = SplitMix64::new(0xB1_6AA);
     let (mut accepted, mut refused) = (0, 0);
     for round in 0..40 {
@@ -341,7 +296,7 @@ fn seeded_byte_flips_of_the_bigram_file_never_panic() {
 
 #[test]
 fn the_extremes_of_every_decoder_weight_run_without_overflow() {
-    let image = small_page();
+    let image = small_page(700);
     let extremes = [0, crate::bigram_file::MAX_WEIGHT];
     for slot in 0..11 {
         for value in extremes {
@@ -368,75 +323,12 @@ fn the_extremes_of_every_decoder_weight_run_without_overflow() {
 
 #[test]
 fn reading_a_page_twice_gives_the_same_text() {
-    let image = small_page();
+    let image = small_page(700);
     let mut reader = Engine::new().unwrap();
     let first = read_turned(&mut reader, &image);
     let second = read_turned(&mut Engine::new().unwrap(), &image);
     assert_eq!(first, second);
     assert!(!first.is_empty());
-}
-
-#[test]
-#[ignore = "scratch"]
-fn scratch_heap_profile() {
-    for name in ["en-dense", "ko-minutes"] {
-        let case = find_case(name, "clean");
-        let (image, _) = image_of(&case);
-        let spec = PageSpec {
-            width: image.width,
-            height: image.height,
-            dpi: 300,
-        };
-        let mark = |label: &str, base: isize| {
-            println!(
-                "{name} {label}: peak {} live {}",
-                ALLOCATOR.thread_peak() - base,
-                ALLOCATOR.thread_current() - base
-            );
-        };
-        let base = ALLOCATOR.thread_current();
-        ALLOCATOR.reset_thread_peak();
-        let mut reader = Engine::new().unwrap();
-        mark("reader", base);
-        ALLOCATOR.reset_thread_peak();
-        let (bits, scale) =
-            pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
-        mark("binarize", base);
-        ALLOCATOR.reset_thread_peak();
-        let split = pipeline::find_components(&bits, scale);
-        mark("components", base);
-        println!(
-            "comps text {} art {}",
-            split.text.len(),
-            split.line_art.len()
-        );
-        ALLOCATOR.reset_thread_peak();
-        let (_, layout) = reader.choose_orientation(&bits, &split, scale);
-        mark("orient", base);
-        let frame = layout_frame(&layout);
-        ALLOCATOR.reset_thread_peak();
-        let mut worst = 0;
-        for line in &layout.lines {
-            ALLOCATOR.reset_thread_peak();
-            let b = ALLOCATOR.thread_current();
-            reader.read_line(
-                &bits,
-                frame,
-                line,
-                scale,
-                &mut PageBudget::new(),
-                ReadOptions::default(),
-            );
-            worst = worst.max(ALLOCATOR.thread_peak() - b);
-        }
-        println!(
-            "{name} worst line peak {worst} lines {}",
-            layout.lines.len()
-        );
-        work::take();
-        let _ = read_turned(&mut reader, &image);
-        println!("{name} work {}", work::take());
-    }
 }
 
 fn line_heaps(image: &GrayImage, dpi: u32) -> Vec<(isize, usize)> {
@@ -767,66 +659,6 @@ fn a_page_with_more_primitives_than_the_budget_loses_no_line() {
         .filter(|text| text.is_empty())
         .count();
     assert_eq!(empty, 0);
-}
-
-#[test]
-#[ignore = "prints how many edges each primitive of a line has, run by hand"]
-fn edges_per_primitive_by_page() {
-    let mut reader = Engine::new().unwrap();
-    for page in tuning_pages() {
-        for profile in ["clean", "scan150"] {
-            let case = find_case(page, profile);
-            let (image, _) = image_of(&case);
-            let spec = PageSpec {
-                width: image.width,
-                height: image.height,
-                dpi: dpi_of(&case),
-            };
-            let (bits, scale) =
-                pipeline::binarize(spec, image.pixels.chunks_exact(image.width)).unwrap();
-            let split = pipeline::find_components(&bits, scale);
-            let (_, layout) = reader.choose_orientation(&bits, &split, scale);
-            let frame = layout_frame(&layout);
-            let mut ratios = Vec::new();
-            for line in &layout.lines {
-                let segmented = lattice::segment(&bits, frame, &line.frame_box, scale);
-                let count = segmented.primitives.len();
-                if count > 0 {
-                    ratios.push(lattice::edges(&segmented, true).len() as f64 / count as f64);
-                }
-            }
-            ratios.sort_by(f64::total_cmp);
-            println!(
-                "{page:16} {profile:8} median {:.2} p90 {:.2} max {:.2}",
-                ratios[ratios.len() / 2],
-                ratios[ratios.len() * 9 / 10],
-                ratios[ratios.len() - 1]
-            );
-        }
-    }
-}
-
-#[test]
-#[ignore = "prints unigram costs of some classes, run by hand"]
-fn unigram_costs_by_hand() {
-    let reader = Engine::new().unwrap();
-    let templates = reader.recognizer.templates();
-    for c in [
-        'e', 'a', 'z', '∞', '‱', '«', '¢', 'm', '丘', '毌', 'ò', 'ñ', '。', '〇', '一', '＿', 'ㅐ',
-        '빻',
-    ] {
-        let class = templates.class_of(c).unwrap() as u32;
-        println!(
-            "{c} unigram {} backoff-cost {}",
-            reader.bigrams.unigram_cost(class),
-            reader.bigrams.cost(class, class)
-        );
-    }
-    let mut histogram = [0usize; 17];
-    for class in 0..templates.classes as u32 {
-        histogram[(reader.bigrams.unigram_cost(class) / 16).min(16) as usize] += 1;
-    }
-    println!("{histogram:?}");
 }
 
 #[test]

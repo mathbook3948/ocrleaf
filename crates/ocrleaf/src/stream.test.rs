@@ -7,42 +7,23 @@ use corpus::GrayImage;
 use corpus::SplitMix64;
 use corpus::cases;
 use corpus::char_error_rate;
+use corpus::dpi_of;
+use corpus::find_case;
+use corpus::image_of;
 use corpus::pages_dir;
+use corpus::tuning_pages;
 
 use super::*;
 use crate::ALLOCATOR;
 use crate::error::ErrorKind;
-use crate::input::PageSpec;
 use crate::options::Limits;
 use crate::reader::Engine;
 use crate::reader::ReadOptions;
+use crate::testkit::HEAP_BOUND;
 use crate::testkit::dense_stripe_page;
 use crate::testkit::dots;
 use crate::testkit::dotted_rows;
-
-fn dpi_of(case: &EvalCase) -> u32 {
-    case.profile
-        .steps
-        .iter()
-        .find_map(|step| match step {
-            Degradation::Downscale { dpi } => Some(*dpi),
-            _ => None,
-        })
-        .unwrap_or(300)
-}
-
-fn find_case(page: &str, profile: &str) -> EvalCase {
-    cases()
-        .into_iter()
-        .find(|case| case.page == page && case.profile.name == profile)
-        .unwrap()
-}
-
-fn image_of(case: &EvalCase) -> (GrayImage, String) {
-    let clean = case.load_clean(&pages_dir()).unwrap();
-    let page = case.build(&clean);
-    (page.image, page.truth.text())
-}
+use crate::testkit::small_page;
 
 fn read_image(image: &GrayImage, dpi: u32, options: &Options) -> Result<Text> {
     read_gray(image.width, image.height, Some(dpi), &image.pixels, options)
@@ -88,63 +69,6 @@ fn one_page_by_hand() {
     }
     for rule in text.rules.iter().take(12) {
         println!("{rule:?}");
-    }
-}
-
-fn mean_cer_at(pages: &[&str], profile: &str, options: &Options) -> f64 {
-    let list: Vec<EvalCase> = pages.iter().map(|page| find_case(page, profile)).collect();
-    let queue = Mutex::new(list);
-    let sum = Mutex::new(0.0);
-    std::thread::scope(|scope| {
-        for _ in 0..4 {
-            scope.spawn(|| {
-                loop {
-                    let next = queue.lock().unwrap().pop();
-                    let Some(case) = next else {
-                        break;
-                    };
-                    let (image, truth) = image_of(&case);
-                    let text = read_image(&image, dpi_of(&case), options).unwrap();
-                    *sum.lock().unwrap() += char_error_rate(&truth, &text.to_plain_string());
-                }
-            });
-        }
-    });
-    sum.into_inner().unwrap() / pages.len() as f64
-}
-
-fn tuning_pages() -> Vec<&'static str> {
-    corpus::PAGES
-        .iter()
-        .copied()
-        .filter(|page| !corpus::HELD_OUT.contains(page))
-        .collect()
-}
-
-#[test]
-#[ignore = "prints the error rate of the tuning pages for each confidence threshold, run by hand"]
-fn error_rate_by_confidence_threshold() {
-    let pages = tuning_pages();
-    for profile in ["clean", "scan"] {
-        for threshold in [0.0, 0.1, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5] {
-            let options = Options::default().min_confidence(threshold);
-            println!(
-                "{profile} threshold {threshold:.2} cer {:.4}",
-                mean_cer_at(&pages, profile, &options)
-            );
-        }
-    }
-}
-
-#[test]
-#[ignore = "prints the error rate of the tuning pages with the language model, run by hand"]
-fn tuning_error_rates() {
-    let pages = tuning_pages();
-    for profile in ["clean", "scan", "rot90"] {
-        println!(
-            "tuning {profile} cer {:.4}",
-            mean_cer_at(&pages, profile, &Options::default())
-        );
     }
 }
 
@@ -198,7 +122,6 @@ fn a_turned_tuning_page_reads_exactly_like_the_upright_one() {
     }
 }
 
-const HEAP_BOUND: isize = 20 << 20;
 const GATE_PROFILES: [&str; 5] = ["clean", "scan", "rot5", "scan150", "rot90"];
 const GATE_CHAR_CEILING: [(&str, f64, f64); 5] = [
     ("clean", 0.060, 0.040),
@@ -232,119 +155,6 @@ fn every_page_by_profile() {
             read.junk
         );
     }
-}
-
-#[test]
-#[ignore = "prints a stage by stage trace of one page and writes its pictures to /tmp, run by hand"]
-fn trace_by_hand() {
-    let page = std::env::var("PAGE").unwrap_or("en-memo".into());
-    let profile = std::env::var("PROFILE").unwrap_or("photo".into());
-    let case = find_case(&page, &profile);
-    let clean = case.load_clean(&pages_dir()).unwrap();
-    let built = case.build(&clean);
-    let image = &built.image;
-    corpus::write_png(
-        std::path::Path::new(&format!("/tmp/trace-{page}-{profile}-gray.png")),
-        image,
-    )
-    .unwrap();
-    let spec = PageSpec {
-        width: image.width,
-        height: image.height,
-        dpi: 300,
-    };
-    let rows = image.pixels.chunks_exact(image.width);
-    let (bits, scale) = crate::pipeline::binarize(spec, rows).unwrap();
-    let mut flat = GrayImage {
-        width: bits.width,
-        height: bits.height,
-        pixels: vec![255; bits.width * bits.height],
-    };
-    let mut ink = 0usize;
-    for y in 0..bits.height {
-        for x in 0..bits.width {
-            if bits.get(x, y) {
-                flat.pixels[y * bits.width + x] = 0;
-                ink += 1;
-            }
-        }
-    }
-    corpus::write_png(
-        std::path::Path::new(&format!("/tmp/trace-{page}-{profile}-bits.png")),
-        &flat,
-    )
-    .unwrap();
-    println!(
-        "ink {ink} of {} ({:.2} percent)",
-        flat.pixels.len(),
-        100.0 * ink as f64 / flat.pixels.len() as f64
-    );
-    let all = crate::components::extract(&bits, crate::rules::speck_pixels(scale), 1 << 20);
-    let split = crate::rules::split(&all, scale);
-    println!(
-        "components {} text {} line_art {} drawing {}",
-        all.len(),
-        split.text.len(),
-        split.line_art.len(),
-        split.drawing.len()
-    );
-    let mut engine = Engine::new().unwrap();
-    let (quarter, layout) = engine.choose_orientation(&bits, &split, scale);
-    println!(
-        "quarter {quarter} skew {:.2} lines {} truth lines {}",
-        layout.skew.degrees(),
-        layout.lines.len(),
-        built.truth.lines.len()
-    );
-    let truth = built.truth.rects();
-    let mut junk = 0;
-    for line in &layout.lines {
-        let b = line.bounds;
-        let (cx, cy) = ((b.x0 + b.x1) / 2.0, (b.y0 + b.y1) / 2.0);
-        let hit = truth
-            .iter()
-            .any(|r| cx >= r.x0 && cx <= r.x1 && cy >= r.y0 && cy <= r.y1);
-        junk += usize::from(!hit);
-    }
-    let mut boxes = flat.clone();
-    for line in &layout.lines {
-        let b = line.bounds;
-        let (x0, x1) = (b.x0.max(0.0) as usize, (b.x1 as usize).min(boxes.width - 1));
-        let (y0, y1) = (
-            b.y0.max(0.0) as usize,
-            (b.y1 as usize).min(boxes.height - 1),
-        );
-        for x in x0..=x1 {
-            for y in [y0, y1] {
-                boxes.pixels[y * boxes.width + x] = 100;
-            }
-        }
-        for y in y0..=y1 {
-            for x in [x0, x1] {
-                boxes.pixels[y * boxes.width + x] = 100;
-            }
-        }
-    }
-    corpus::write_png(
-        std::path::Path::new(&format!("/tmp/trace-{page}-{profile}-boxes.png")),
-        &boxes,
-    )
-    .unwrap();
-    println!("junk lines (center outside every truth box) {junk}");
-    let text = read_image(image, 300, &Options::default()).unwrap();
-    let out = text.to_plain_string();
-    println!(
-        "cer {:.4} output chars {} truth chars {}",
-        char_error_rate(&built.truth.text(), &out),
-        out.chars().filter(|c| !c.is_whitespace()).count(),
-        built
-            .truth
-            .text()
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .count()
-    );
-    println!("{}", out.chars().take(600).collect::<String>());
 }
 
 struct Measured {
@@ -456,16 +266,6 @@ fn held_out_pages_read_through_the_public_api_within_the_error_ceilings() {
     assert_eq!(GATE_PROFILES.len(), GATE_CHAR_CEILING.len());
 }
 
-fn small_page() -> GrayImage {
-    let case = find_case("ko-minutes", "clean");
-    let clean = case.load_clean(&pages_dir()).unwrap().image;
-    GrayImage {
-        width: clean.width,
-        height: 1100,
-        pixels: clean.pixels[..clean.width * 1100].to_vec(),
-    }
-}
-
 fn streamed(image: &GrayImage, dpi: u32, options: &Options) -> Text {
     let mut reader = Reader::new(image.width, image.height, Some(dpi), options).unwrap();
     for row in image.pixels.chunks_exact(image.width) {
@@ -476,7 +276,7 @@ fn streamed(image: &GrayImage, dpi: u32, options: &Options) -> Text {
 
 #[test]
 fn streaming_rows_one_by_one_gives_the_text_of_the_whole_image() {
-    let image = small_page();
+    let image = small_page(1100);
     let options = Options::default();
     let whole = read_image(&image, 300, &options).unwrap();
     assert!(whole.lines.len() > 5);
@@ -503,7 +303,7 @@ fn streaming_rows_one_by_one_gives_the_text_of_the_whole_image() {
 
 #[test]
 fn an_unknown_resolution_reads_as_300_dpi() {
-    let image = small_page();
+    let image = small_page(1100);
     let options = Options::default();
     let unknown = read_gray(image.width, image.height, None, &image.pixels, &options).unwrap();
     assert_eq!(unknown, read_image(&image, 300, &options).unwrap());
@@ -511,7 +311,7 @@ fn an_unknown_resolution_reads_as_300_dpi() {
 
 #[test]
 fn the_text_is_laid_out_in_input_pixels_with_confidences() {
-    let image = small_page();
+    let image = small_page(1100);
     let text = read_image(&image, 300, &Options::default()).unwrap();
     assert_eq!(text.rotation, 0);
     assert!(text.skew.abs() < 0.2);
@@ -546,7 +346,7 @@ fn the_text_is_laid_out_in_input_pixels_with_confidences() {
 
 #[test]
 fn a_higher_threshold_keeps_fewer_words_and_a_threshold_of_zero_keeps_all() {
-    let image = small_page();
+    let image = small_page(1100);
     let count = |threshold: f32| -> usize {
         let options = Options::default().min_confidence(threshold);
         read_image(&image, 300, &options)
@@ -643,21 +443,8 @@ fn the_rules_of_a_scaled_page_are_in_the_pixels_of_the_input() {
         && near(rule.x0.max(rule.x1), 703.0)));
 }
 
-fn packed(image: &GrayImage, threshold: u8) -> (Vec<u8>, usize) {
-    let stride = image.width.div_ceil(8);
-    let mut rows = vec![0xFFu8; stride * image.height];
-    for y in 0..image.height {
-        for x in 0..image.width {
-            if image.get(x, y) < threshold {
-                rows[y * stride + x / 8] &= !(0x80 >> (x % 8));
-            }
-        }
-    }
-    (rows, stride)
-}
-
 fn read_packed(image: &GrayImage, dpi: u32) -> Text {
-    let (rows, stride) = packed(image, 128);
+    let (rows, stride) = image.packed(128);
     let mut reader =
         Reader::new(image.width, image.height, Some(dpi), &Options::default()).unwrap();
     for row in rows.chunks_exact(stride) {
@@ -797,7 +584,7 @@ fn packed_rows_at_other_resolutions_are_resampled_and_still_read() {
 #[test]
 fn packed_rows_at_a_resolution_the_stages_accept_are_the_page() {
     let image = dots(200, 100, 5, 20);
-    let (rows, stride) = packed(&image, 128);
+    let (rows, stride) = image.packed(128);
     let mut intake = crate::pipeline::Intake::new(crate::input::PageSpec {
         width: 200,
         height: 100,
@@ -977,7 +764,7 @@ fn a_page_of_blank_black_or_noise_never_panics() {
 
 #[test]
 fn the_work_limit_stops_a_page_while_its_rows_arrive_and_while_it_is_read() {
-    let image = small_page();
+    let image = small_page(1100);
     let tiny = Options::default().limits(Limits {
         max_work: 1000,
         ..Limits::default()
@@ -1004,7 +791,7 @@ fn the_work_limit_stops_a_page_while_its_rows_arrive_and_while_it_is_read() {
 
 #[test]
 fn the_pixel_and_component_limits_are_enforced() {
-    let image = small_page();
+    let image = small_page(1100);
     let few_pixels = Options::default().limits(Limits {
         max_pixels: (image.width * image.height - 1) as u64,
         ..Limits::default()
@@ -1029,7 +816,7 @@ fn the_pixel_and_component_limits_are_enforced() {
 
 #[test]
 fn a_tiny_memory_limit_fails_before_the_page_is_held() {
-    let image = small_page();
+    let image = small_page(1100);
     let baseline = ALLOCATOR.thread_current();
     ALLOCATOR.reset_thread_peak();
     for bytes in [0, 1, 1000, 100_000, 500_000] {
@@ -1217,21 +1004,6 @@ fn a_page_of_noise_is_read_from_its_largest_components_and_fails_only_without_me
     });
     let error = heap_within(&noise, 300, &starved).0.unwrap_err();
     assert_eq!(error.kind(), ErrorKind::LimitExceeded);
-}
-
-#[test]
-#[ignore = "prints the lines where packed rows and gray rows read differently, run by hand"]
-fn packed_against_gray_lines_by_hand() {
-    let page = std::env::var("PAGE").unwrap_or("ko-minutes".into());
-    let case = find_case(&page, "clean");
-    let (image, _) = image_of(&case);
-    let gray = read_image(&image, 300, &Options::default()).unwrap();
-    let bits = read_packed(&image, 300);
-    for (a, b) in gray.lines.iter().zip(&bits.lines) {
-        if a.text != b.text {
-            println!("gray   {}\npacked {}", a.text, b.text);
-        }
-    }
 }
 
 fn strip(image: &GrayImage, from: usize, to: usize) -> GrayImage {

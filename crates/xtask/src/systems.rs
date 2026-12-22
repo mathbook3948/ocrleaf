@@ -2,7 +2,8 @@
 //!
 //! macOS runners are the scarce ones, so a pull request waits for one only when a file it changes
 //! can behave differently there. A Rust source cannot when no build condition names a platform,
-//! neither inside the file nor on the `mod` line that brings it in, and it is no build script.
+//! neither inside the file nor on the `mod` line that brings it in, when it calls no function of the
+//! system's math library, whose last digit differs between systems, and when it is no build script.
 //! Fixtures, data files, docs, and guard rules are checked out byte for byte on every system. Every
 //! other file, such as a manifest, a tool version, or the check workflow, counts as able to. The
 //! main branch runs every system on every push, so what this lets through is seen there.
@@ -23,6 +24,10 @@ const PLATFORM_WORDS: [&str; 9] = [
     "target_pointer_width",
     "windows",
     "unix",
+];
+const SYSTEM_MATH: [&str; 22] = [
+    "sin", "cos", "tan", "sin_cos", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "exp",
+    "exp2", "exp_m1", "ln", "ln_1p", "log", "log2", "log10", "powf", "cbrt", "hypot",
 ];
 const BUILD_SCRIPT_CONDITION: &str = "CARGO_CFG_";
 const DECIDES_THE_SYSTEMS: [&str; 2] =
@@ -49,7 +54,7 @@ impl Platform {
     fn of(sources: &BTreeMap<String, String>) -> Self {
         let mut platform = Self::default();
         for (path, text) in sources {
-            if names_a_platform(text) {
+            if names_a_platform(text) || calls_system_math(text) {
                 platform.files.insert(path.clone());
             }
             let Some((folder, file)) = path.rsplit_once('/') else {
@@ -112,6 +117,18 @@ fn names_a_platform(text: &str) -> bool {
         }
     }
     false
+}
+
+fn calls_system_math(text: &str) -> bool {
+    text.split('(').any(|before| {
+        let name = before
+            .rsplit(|letter: char| !(letter.is_alphanumeric() || letter == '_'))
+            .next()
+            .unwrap_or_default();
+        let caller = &before[..before.len() - name.len()];
+        SYSTEM_MATH.contains(&name)
+            && (caller.ends_with('.') || caller.ends_with("f32::") || caller.ends_with("f64::"))
+    })
 }
 
 fn has_platform_word(condition: &str) -> bool {

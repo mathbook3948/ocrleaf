@@ -161,3 +161,30 @@ fn an_empty_or_cut_off_list_runs_on_every_system() {
     assert!(needs_every_system(&[], &plain()));
     assert!(needs_every_system(&many, &plain()));
 }
+
+#[test]
+fn a_call_into_the_math_library_of_the_system_runs_on_every_system() {
+    for text in [
+        "fn a(x: f32) -> f32 { x.sin() }",
+        "fn a(x: f64) -> f64 { f64::powf(x, 0.3) }",
+        "fn a(x: f32) -> f32 {\n    (x + 1.0)\n        .ln()\n}",
+    ] {
+        assert!(calls_system_math(text), "{text}");
+    }
+    for text in [
+        "fn a(x: f32) -> f32 { x.sqrt().mul_add(2.0, 1.0) }",
+        "fn a(x: f32) -> f32 { crate::trig::sin(x) }",
+        "fn sin(x: f32) -> f32 { x }",
+        "fn a(log: &Log) { log.push(1) }",
+    ] {
+        assert!(!calls_system_math(text), "{text}");
+    }
+    let sources = tree(&[(
+        "crates/pages/src/artwork.rs",
+        "fn a(x: f32) -> f32 { x.cos() }",
+    )]);
+    assert!(needs_every_system(
+        &["crates/pages/src/artwork.rs"],
+        &sources
+    ));
+}

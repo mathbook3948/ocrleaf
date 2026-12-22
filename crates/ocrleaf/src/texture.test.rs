@@ -118,6 +118,84 @@ fn poor_lines_of_one_size_that_stand_side_by_side_are_kept() {
     assert_eq!(texture_lines(&reads), vec![false; 6]);
 }
 
+fn boxed(center: (f32, f32), size: (f32, f32)) -> LineRead {
+    LineRead {
+        width: size.0,
+        ..read_of(size.1, center, 2, 250)
+    }
+}
+
+#[test]
+fn lines_that_share_ground_cross_and_lines_that_only_touch_do_not() {
+    let reads = [
+        boxed((100.0, 100.0), (100.0, 40.0)),
+        boxed((180.0, 100.0), (100.0, 40.0)),
+        boxed((100.0, 140.0), (100.0, 40.0)),
+        boxed((500.0, 100.0), (60.0, 300.0)),
+        boxed((500.0, 20.0), (300.0, 20.0)),
+        boxed((900.0, 900.0), (50.0, 50.0)),
+    ];
+    assert_eq!(
+        crossing_lines(&reads),
+        [true, true, false, true, true, false]
+    );
+}
+
+#[test]
+fn crossing_lines_are_the_ones_whose_boxes_share_ground_with_another() {
+    let mut state = 7u32;
+    let mut next = |below: u32| {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        ((state >> 8) % below) as f32
+    };
+    for round in 0..40 {
+        let reads: Vec<LineRead> = (0..30 + round)
+            .map(|_| {
+                let center = (next(60) * 10.0, next(60) * 10.0);
+                boxed(center, (next(9) * 10.0, next(9) * 10.0))
+            })
+            .collect();
+        let plain: Vec<bool> = reads
+            .iter()
+            .enumerate()
+            .map(|(index, read)| {
+                reads.iter().enumerate().any(|(other, held)| {
+                    other != index
+                        && (read.x - held.x).abs() * 2.0 < read.width + held.width
+                        && (read.y - held.y).abs() * 2.0 < read.height + held.height
+                        && read.width.min(read.height) > 0.0
+                        && held.width.min(held.height) > 0.0
+                })
+            })
+            .collect();
+        assert_eq!(crossing_lines(&reads), plain, "round {round}");
+    }
+}
+
+#[test]
+fn the_work_of_finding_crossing_lines_grows_with_the_lines_and_not_with_their_square() {
+    let specks = |count: usize| -> Vec<LineRead> {
+        let mut reads = vec![boxed((5000.0, 100.0), (9000.0, 400.0))];
+        reads.extend((0..count).map(|index| {
+            let at = (
+                10.0 * (index % 100) as f32,
+                1000.0 + 10.0 * (index / 100) as f32,
+            );
+            boxed(at, (4.0, 4.0))
+        }));
+        reads
+    };
+    let work_of = |count: usize| {
+        let reads = specks(count);
+        crate::work::take();
+        assert!(crossing_lines(&reads).iter().all(|crossed| !crossed));
+        crate::work::take()
+    };
+    let (small, large) = (work_of(2_000), work_of(8_000));
+    assert!(small > 0);
+    assert!(large < 6 * small, "{small} {large}");
+}
+
 #[test]
 fn a_few_poor_lines_are_not_enough_to_call_a_texture() {
     let reads = scattered(3, 100.0, 2, 100);

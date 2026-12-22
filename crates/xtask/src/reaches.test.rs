@@ -32,11 +32,15 @@ fn letters_that_no_font_draws_leave_every_class_without_a_typical_bearing_to_fal
 }
 
 #[test]
-fn the_mean_bearing_of_a_class_is_kept_signed_and_within_a_byte() {
+fn the_mean_bearing_of_a_class_is_kept_signed_and_whole() {
     let found = vec![
         vec![[0.03, -0.05], [0.05, 0.03]],
         Vec::new(),
-        vec![[0.4, -0.4]],
+        vec![[0.6, -0.4]],
+        vec![[40.0, -40.0]],
     ];
-    assert_eq!(means(&found), vec![[40, -10], [0, 0], [127, -128]]);
+    assert_eq!(
+        means(&found),
+        vec![[40, -10], [0, 0], [600, -400], [i16::MAX, i16::MIN]]
+    );
 }

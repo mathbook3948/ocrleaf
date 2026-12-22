@@ -198,7 +198,7 @@ fn a_line_a_pixel_or_two_tall_still_has_a_word_gap_range() {
             &path,
             height,
             &[],
-            &[],
+            Bearings::default(),
             [0; crate::script::KINDS],
             PageSpacing::default(),
         );
@@ -212,7 +212,7 @@ fn word_gap_of(items: &[Scored], path: &[usize]) -> Option<i32> {
         path,
         HEIGHT,
         &[],
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     )
@@ -228,7 +228,7 @@ fn linker_with<'a>(
         bigrams,
         kinds: &[],
         reaches: &[],
-        bearings: &[],
+        bearings: Bearings::default(),
         typical: None,
         systems: &[],
         spacing: Spacing::new(word_gap, 0, HEIGHT),
@@ -339,12 +339,25 @@ fn the_reach_of_a_letter_gives_no_room_to_a_joined_reading_or_beside_a_syllable(
     );
 }
 
-const HOOKED: &[u8] = &[35, (-90i8) as u8, 35, 35];
+const fn sides<const N: usize, const M: usize>(values: [i16; N]) -> [u8; M] {
+    let mut bytes = [0u8; M];
+    let mut at = 0;
+    while at < N {
+        let pair = values[at].to_le_bytes();
+        bytes[2 * at] = pair[0];
+        bytes[2 * at + 1] = pair[1];
+        at += 1;
+    }
+    bytes
+}
+
+const HOOKED: &[u8] = &sides::<4, 8>([35, -90, 35, 35]);
+const PLAIN: &[u8] = &sides::<4, 8>([35; 4]);
 
 fn hooked<'a>(bigrams: Option<&'a Bigrams<'a>>, letter_gap: i32, bearings: &'a [u8]) -> Linker<'a> {
     Linker {
         kinds: &[Kind::AsciiLetter; 2],
-        bearings,
+        bearings: Bearings::over(bearings),
         typical: Some([35; 2]),
         spacing: Spacing {
             letter_gap,
@@ -358,7 +371,7 @@ fn hooked<'a>(bigrams: Option<&'a Bigrams<'a>>, letter_gap: i32, bearings: &'a [
 fn a_join_pays_for_the_part_of_a_gap_that_a_short_bearing_hides() {
     let bytes = bigrams(&[(0, 1, 2), (0, 4, 15), (4, 1, 15)]);
     let model = Bigrams::parse(&bytes, "abcd").unwrap();
-    let plain = hooked(Some(&model), 4, &[35; 4]);
+    let plain = hooked(Some(&model), 4, PLAIN);
     let short = hooked(Some(&model), 4, HOOKED);
     assert_eq!(short.link(0, 1, 3), plain.link(0, 1, 3));
     assert_eq!(short.link(0, 1, 4).0, plain.link(0, 1, 8).0);
@@ -371,7 +384,7 @@ fn a_join_pays_for_the_part_of_a_gap_that_a_short_bearing_hides() {
 fn a_short_bearing_past_the_letter_gap_of_the_line_hides_half_as_much() {
     let bytes = bigrams(&[(0, 1, 2), (0, 4, 15), (4, 1, 15)]);
     let model = Bigrams::parse(&bytes, "abcd").unwrap();
-    let free = hooked(Some(&model), 0, &[35; 4]).link(0, 1, 8).0;
+    let free = hooked(Some(&model), 0, PLAIN).link(0, 1, 8).0;
     assert_eq!(hooked(Some(&model), 0, HOOKED).link(0, 1, 6).0, free);
     assert!(hooked(Some(&model), 0, HOOKED).link(0, 1, 7).0 > free);
     assert_eq!(hooked(Some(&model), 2, HOOKED).link(0, 1, 5).0, free);
@@ -380,7 +393,7 @@ fn a_short_bearing_past_the_letter_gap_of_the_line_hides_half_as_much() {
 
 #[test]
 fn without_a_language_model_the_gap_that_a_short_bearing_hides_counts_toward_a_space() {
-    let plain = hooked(None, 4, &[35; 4]);
+    let plain = hooked(None, 4, PLAIN);
     let short = hooked(None, 4, HOOKED);
     assert_eq!(plain.link(0, 1, 7), (0, false));
     assert_eq!(short.link(0, 1, 3), (0, false));
@@ -400,11 +413,11 @@ fn a_short_bearing_hides_nothing_when_the_templates_show_no_typical_bearing() {
     for gap in [4, 7, 8, 9] {
         assert_eq!(
             unknown(Some(&model), HOOKED).link(0, 1, gap),
-            unknown(Some(&model), &[35; 4]).link(0, 1, gap)
+            unknown(Some(&model), PLAIN).link(0, 1, gap)
         );
         assert_eq!(
             unknown(None, HOOKED).link(0, 1, gap),
-            unknown(None, &[35; 4]).link(0, 1, gap)
+            unknown(None, PLAIN).link(0, 1, gap)
         );
     }
 }
@@ -417,15 +430,12 @@ fn a_short_bearing_hides_nothing_beside_a_syllable_or_on_a_line_with_a_pitch() {
         kinds: &[Kind::AsciiLetter, Kind::Hangul],
         ..hooked(Some(&model), 4, bearings)
     };
-    assert_eq!(beside(HOOKED).link(0, 1, 9), beside(&[35; 4]).link(0, 1, 9));
+    assert_eq!(beside(HOOKED).link(0, 1, 9), beside(PLAIN).link(0, 1, 9));
     let pitched = |bearings| Linker {
         spacing: Spacing::new(Some(8), 30, HEIGHT),
         ..hooked(Some(&model), 4, bearings)
     };
-    assert_eq!(
-        pitched(HOOKED).link(0, 1, 9),
-        pitched(&[35; 4]).link(0, 1, 9)
-    );
+    assert_eq!(pitched(HOOKED).link(0, 1, 9), pitched(PLAIN).link(0, 1, 9));
 }
 
 #[test]
@@ -617,7 +627,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         bigrams: None,
         kinds: &KINDS,
         reaches: &[],
-        bearings: &[],
+        bearings: Bearings::default(),
         typical: None,
         systems: &[],
         spacing,
@@ -659,7 +669,7 @@ fn syllables_are_spaced_by_their_pitch_and_not_by_their_ink() {
         &path,
         40,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     );
@@ -708,10 +718,11 @@ fn a_character_on_a_pitched_line_gives_up_the_mean_bearing_of_its_class() {
     const LATIN: u32 = 4;
     const LETTER: u32 = 8;
     const DIGIT: u32 = 9;
-    let mut bearings = [0u8; 20];
-    bearings[8..10].copy_from_slice(&[(-25i8) as u8, 0]);
-    bearings[16..18].copy_from_slice(&[50, 50]);
-    bearings[18..20].copy_from_slice(&[75, 75]);
+    let mut milli = [0i16; 20];
+    milli[8..10].copy_from_slice(&[-25, 0]);
+    milli[16..18].copy_from_slice(&[50, 50]);
+    milli[18..20].copy_from_slice(&[75, 75]);
+    let bearings = sides::<20, 40>(milli);
     let tail = |class: u32, x0: i32, x1: i32, pitched: bool| Tail {
         class,
         x0,
@@ -719,7 +730,7 @@ fn a_character_on_a_pitched_line_gives_up_the_mean_bearing_of_its_class() {
         pitched,
     };
     let pitched = Linker {
-        bearings: &bearings,
+        bearings: Bearings::over(&bearings),
         ..kinded(Spacing::new(Some(7), 34, 40))
     };
     assert_eq!(pitched.gap(tail(SYLLABLE, 0, 26, false), LETTER, 36, 50), 4);
@@ -730,7 +741,7 @@ fn a_character_on_a_pitched_line_gives_up_the_mean_bearing_of_its_class() {
     assert_eq!(pitched.gap(tail(LETTER, 0, 14, true), LETTER, 20, 34), 4);
     assert_eq!(pitched.gap(tail(LETTER, 0, 14, false), LETTER, 16, 30), 0);
     let unpitched = Linker {
-        bearings: &bearings,
+        bearings: Bearings::over(&bearings),
         ..kinded(Spacing::new(Some(7), 0, 40))
     };
     assert_eq!(unpitched.gap(tail(LETTER, 0, 14, false), LETTER, 20, 34), 6);
@@ -754,7 +765,7 @@ fn gaps_between_ideographic_characters_do_not_make_a_word_gap() {
             &path,
             HEIGHT,
             &KINDS,
-            &[],
+            Bearings::default(),
             [0; crate::script::KINDS],
             PageSpacing::default()
         )
@@ -793,7 +804,7 @@ fn the_script_of_a_class_costs_by_how_rare_it_is_in_the_line() {
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     );
@@ -808,7 +819,7 @@ fn the_script_of_a_class_costs_by_how_rare_it_is_in_the_line() {
             &path,
             HEIGHT,
             &KINDS,
-            &[],
+            Bearings::default(),
             [0; crate::script::KINDS],
             PageSpacing::default()
         )
@@ -826,7 +837,7 @@ fn a_page_prior_gives_a_short_line_the_script_of_its_page() {
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         page,
         PageSpacing::default(),
     );
@@ -842,7 +853,7 @@ fn a_long_line_outweighs_a_small_page_prior() {
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0, 0, 2, 0],
         PageSpacing::default(),
     );
@@ -857,7 +868,7 @@ fn digits_and_marks_take_no_side_in_the_script_of_a_line() {
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [8, 0, 0, 0],
         PageSpacing::default(),
     );
@@ -868,7 +879,7 @@ fn digits_and_marks_take_no_side_in_the_script_of_a_line() {
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [8, 0, 0, 0],
         PageSpacing::default(),
     );
@@ -996,7 +1007,7 @@ fn script_of(class: u32, boxes: &[(i32, i32)], prior: [u32; crate::script::KINDS
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         prior,
         PageSpacing::default(),
     )
@@ -1019,7 +1030,7 @@ fn letters_of_either_form_on_the_grid_make_no_word_gap() {
             &path,
             HEIGHT,
             &KINDS,
-            &[],
+            Bearings::default(),
             [0; crate::script::KINDS],
             PageSpacing::default(),
         );
@@ -1267,7 +1278,7 @@ fn a_letter_run_on_the_grid_does_not_lose_its_last_letter_to_a_digit_of_its_shap
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     );
@@ -1289,7 +1300,7 @@ fn a_line_whose_gaps_are_all_as_wide_as_a_space_is_spaced_at_every_gap() {
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     );
@@ -1305,7 +1316,7 @@ fn a_line_whose_gaps_are_all_as_narrow_as_those_between_letters_is_not_spaced() 
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     );
@@ -1352,7 +1363,7 @@ fn a_mark_that_joins_two_digits_gives_no_evidence_for_the_word_gap() {
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     );
@@ -1367,7 +1378,7 @@ fn a_glyph_as_tall_as_the_digits_between_them_is_evidence_like_any_other() {
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     );
@@ -1391,7 +1402,7 @@ fn word_then_digits(steps: &[i32], first: i32) -> (Linker<'static>, Vec<(i32, i3
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     );
@@ -1447,7 +1458,7 @@ fn a_narrow_digit_at_the_pitch_of_the_numbers_of_its_line_is_not_spaced() {
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     );
@@ -1470,7 +1481,7 @@ fn narrow_digits_beside_one_that_fills_the_pitch_are_not_spaced() {
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     );
@@ -1493,7 +1504,7 @@ fn a_digit_wider_than_the_pitch_does_not_join_spaced_digits() {
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     );
@@ -1512,7 +1523,7 @@ fn digits_alone_on_a_line_with_one_pitch_are_not_spaced() {
             &path,
             HEIGHT,
             &KINDS,
-            &[],
+            Bearings::default(),
             [0; crate::script::KINDS],
             PageSpacing::default(),
         );
@@ -1550,7 +1561,7 @@ fn a_digit_pair_is_not_spaced_across_a_gap_far_under_the_word_gaps_of_its_line()
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     );
@@ -1579,7 +1590,7 @@ fn digits_beside_a_page(boxes: &[(i32, i32)], page_gap: i32) -> Spacing {
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing {
             word_gap: page_gap,
@@ -1678,7 +1689,7 @@ fn an_oversize_mark_at_the_start_of_a_line_keeps_its_word_spaces() {
         &path,
         63,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     );
@@ -1851,7 +1862,7 @@ fn word_digits_word(digits: [(i32, i32); 2]) -> Spacing {
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing::default(),
     )
@@ -1925,7 +1936,7 @@ fn short_line(page: PageSpacing) -> (Spacing, [(i32, i32); 4]) {
         &path,
         40,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         page,
     );
@@ -1970,7 +1981,7 @@ fn a_line_that_shows_the_pitch_of_its_syllables_keeps_it_and_reports_it() {
         &path,
         40,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing {
             syllable_pitch: 1200,
@@ -1990,7 +2001,7 @@ fn a_line_with_no_syllable_takes_no_pitch_from_its_page() {
         &path,
         HEIGHT,
         &KINDS,
-        &[],
+        Bearings::default(),
         [0; crate::script::KINDS],
         PageSpacing {
             syllable_pitch: 850,
@@ -2018,4 +2029,58 @@ fn the_first_character_of_a_line_is_read_after_a_space_or_after_the_end_of_the_l
         ..linker(None, Some(8))
     };
     assert_eq!(silent.start(1), 0);
+}
+
+#[test]
+fn full_width_characters_on_a_line_with_cells_are_measured_between_their_cells() {
+    const MARK: u32 = 2;
+    const IDEOGRAPH: u32 = 3;
+    const LATIN: u32 = 4;
+    let mut milli = [0i16; 20];
+    milli[4..6].copy_from_slice(&[100, 600]);
+    milli[6..8].copy_from_slice(&[100, 100]);
+    let bearings = sides::<20, 40>(milli);
+    let on = |cells: bool| Linker {
+        bearings: Bearings::over(&bearings),
+        spacing: Spacing {
+            cells,
+            ..Spacing::new(Some(7), 0, 40)
+        },
+        ..kinded(Spacing::default())
+    };
+    let tail = |class: u32| Tail {
+        class,
+        x0: 0,
+        x1: 10,
+        pitched: false,
+    };
+    assert_eq!(on(true).gap(tail(MARK), IDEOGRAPH, 44, 80), 6);
+    assert_eq!(on(true).gap(tail(IDEOGRAPH), IDEOGRAPH, 44, 80), 26);
+    assert_eq!(on(true).gap(tail(MARK), IDEOGRAPH, 20, 56), 0);
+    assert_eq!(on(true).gap(tail(MARK), LATIN, 44, 80), 34);
+    assert_eq!(on(false).gap(tail(MARK), IDEOGRAPH, 44, 80), 34);
+    let wide = on(true).spacing.wide_gap;
+    assert!(!on(true).link(MARK, IDEOGRAPH, 6).1);
+    assert!(on(false).link(MARK, IDEOGRAPH, 34).1 == (34 >= wide));
+}
+
+#[test]
+fn a_line_has_cells_when_its_first_reading_shows_an_ideographic_character() {
+    let cells = |class: u32| {
+        let (items, path) = path_of_class(class, &[(0, 10), (12, 22), (24, 34)]);
+        spacing_of(
+            &items,
+            &path,
+            HEIGHT,
+            &KINDS,
+            Bearings::default(),
+            [0; crate::script::KINDS],
+            PageSpacing::default(),
+        )
+        .cells
+    };
+    assert!(cells(2));
+    assert!(!cells(0));
+    assert!(!cells(4));
+    assert!(!cells(6));
 }

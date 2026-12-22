@@ -249,6 +249,8 @@ pub(crate) struct Linker<'a> {
     pub(crate) script_weight: u32,
     pub(crate) unseen_weight: u32,
     pub(crate) relief: i64,
+    /// The class the line above ended with, when the line may go on with its last word.
+    pub(crate) above: Option<u32>,
 }
 
 impl Linker<'_> {
@@ -406,8 +408,11 @@ impl Linker<'_> {
     }
 
     fn start(&self, class: u32) -> i64 {
-        self.bigrams
-            .map_or(0, |bigrams| self.lm(bigrams.space(), class))
+        self.bigrams.map_or(0, |bigrams| {
+            let fresh = self.lm(bigrams.space(), class);
+            self.above
+                .map_or(fresh, |above| fresh.min(self.lm(above, class)))
+        })
     }
 
     fn end(&self, class: u32) -> i64 {
@@ -611,6 +616,8 @@ pub(crate) struct Word {
     pub(crate) width_sum: u32,
     pub(crate) chars: u32,
     pub(crate) systems: Systems,
+    /// The class of its last character.
+    pub(crate) last: u32,
 }
 
 /// Adds the characters of a reading to words that end in the character `previous` names, and
@@ -639,6 +646,7 @@ pub(crate) fn append_words(
                 word.width_sum += (edge.x1 - edge.x0).max(0) as u32;
                 word.chars += 1;
                 word.systems.add(linker.systems_of(class));
+                word.last = class;
             }
             _ => {
                 let mut systems = Systems::default();
@@ -653,6 +661,7 @@ pub(crate) fn append_words(
                     width_sum: (edge.x1 - edge.x0).max(0) as u32,
                     chars: 1,
                     systems,
+                    last: class,
                 });
             }
         }

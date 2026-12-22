@@ -237,6 +237,7 @@ fn linker_with<'a>(
         script_weight: 0,
         unseen_weight: 0,
         relief: 0,
+        above: None,
     }
 }
 
@@ -510,6 +511,7 @@ fn what_the_model_charges_each_character_does_not_join_two_letters_into_one_glyp
     weights.params.relief = 50;
     let relieved = Linker {
         relief: relief_of(&weights, &items, &[0, 1]),
+        above: None,
         ..linker(Some(&model), None)
     };
     assert_eq!(classes(&weights, &relieved), vec![0, 0]);
@@ -528,6 +530,7 @@ fn a_piece_that_sits_on_a_class_gets_back_no_more_than_its_distance() {
     weights.params.junk = 16_000;
     let relieved = Linker {
         relief: 3000,
+        above: None,
         ..linker(Some(&model), None)
     };
     let (reading, cost) = beam_with_cost(&weights, &relieved, &items, 2);
@@ -535,6 +538,7 @@ fn a_piece_that_sits_on_a_class_gets_back_no_more_than_its_distance() {
     assert_eq!(classes, vec![2]);
     let plain = Linker {
         relief: 2400,
+        above: None,
         ..linker(Some(&model), None)
     };
     assert_eq!(beam_with_cost(&weights, &plain, &items, 2).1, cost);
@@ -622,6 +626,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         script_weight: 0,
         unseen_weight: 0,
         relief: 0,
+        above: None,
     }
 }
 
@@ -1993,4 +1998,24 @@ fn a_line_with_no_syllable_takes_no_pitch_from_its_page() {
         },
     );
     assert_eq!(spacing.pitch, 0);
+}
+
+#[test]
+fn the_first_character_of_a_line_is_read_after_a_space_or_after_the_end_of_the_line_above() {
+    let bytes = bigrams(&[(4, 1, 15), (0, 1, 2), (4, 2, 1), (0, 2, 15)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let alone = linker(Some(&model), Some(8));
+    let under = Linker {
+        above: Some(0),
+        ..linker(Some(&model), Some(8))
+    };
+    assert_eq!(alone.start(1), alone.lm(4, 1));
+    assert_eq!(under.start(1), under.lm(0, 1));
+    assert!(under.start(1) < alone.start(1));
+    assert_eq!(under.start(2), alone.start(2));
+    let silent = Linker {
+        above: Some(0),
+        ..linker(None, Some(8))
+    };
+    assert_eq!(silent.start(1), 0);
 }

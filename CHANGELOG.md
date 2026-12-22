@@ -17,6 +17,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A glyph is no longer read as a character of quite another size or place on the line, such as a tall bar for a short stroke, since the cost of such a misfit now keeps growing with its size.
 - Fine print on a tilted page is read far better, since a small glyph of such a page is now cut at twice the resolution and no longer keeps the steps of the tilt at the size of its strokes.
 
 ## 0.1.4

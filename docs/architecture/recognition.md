@@ -24,6 +24,7 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - The templates are one binary file embedded in the crate and parsed in place, and parsing is the only gate between the file and the matcher, so a damaged file is refused and never panics or misreads.
 - The embedded files pass their gates once in a process, and every read shares the parsed views, which hold no heap.
 - A line context holds the em and baseline of the line, estimated from what the best candidates of every glyph agree on, and a candidate whose class shape disagrees with the ink box gets a penalty, which separates o from O and the comma from the apostrophe.
+- The penalty grows with the square of the disagreement and has no ceiling short of its number range, since under a ceiling a class far from the ink box in size or place paid no more than one a little off and took the glyph on shape alone.
 - The candidate that the shape alone ranks first always stays among the decoder's candidates, so a font that sets a glyph larger than the template fonts do cannot hide it from the language model.
 - Rare look-alikes, such as fullwidth Latin letters and digits, carry a prior penalty.
 - Look-alike Hangul, kana, and CJK symbol pairs, one stroke apart as 통 and 동 are or one bend apart as く and the left angle bracket are, get a discriminant direction of their own, kept only when it beats the class means with each template font left out in turn, and its verdict is a margin the language model can overrule only when it is narrow.

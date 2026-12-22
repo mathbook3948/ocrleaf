@@ -104,7 +104,7 @@ fn a_map_keeps_its_labels_and_drops_its_linework() {
 #[test]
 fn a_page_with_a_logo_and_a_chart_reads_as_it_does_without_them() {
     let source = page("en-memo");
-    let limit = 1000;
+    let limit = 950;
     let region: Vec<&corpus::TruthLine> = source
         .truth
         .lines

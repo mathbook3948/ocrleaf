@@ -45,6 +45,7 @@ fn line_read(line: &Line, words: &[(decode::Word, u16)]) -> Option<LineRead> {
     Some(LineRead {
         x: (frame_box.x0 + frame_box.x1) / 2.0,
         y: (frame_box.y0 + frame_box.y1) / 2.0,
+        width: frame_box.x1 - frame_box.x0,
         height: frame_box.y1 - frame_box.y0,
         glyphs,
         kept: words

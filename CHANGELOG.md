@@ -14,6 +14,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A texture that breaks into large blobs of about one size is no longer read as lines of rare ideographs, since lines that match poorly and run through each other are now a texture whatever their sizes are.
 - A photograph or other texture with no text gives stray characters less often, since a few glyphs that happen to match well in the middle of a texture are now judged with the lines around them and no longer count as text by themselves.
 - Small print on a tilted page is read right more often, such as `taken` and `and` that were read with a Hangul letter for the last two letters on a page turned by 15 degrees, since a glyph cut along the tilt now also takes the pixels that lie at least half on ink, which fills the steps that the turn leaves along a stroke.
 - A point, a comma, a colon, or a bracket after a Korean syllable is spaced from it far less often, as in `목적.` and `한빛시스템(주)` that were read as `목적 .` and `한빛시스템 (주)`, since a syllable beside a character of another kind is now measured from the edge of its cell and not from its ink.

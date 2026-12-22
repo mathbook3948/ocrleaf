@@ -22,11 +22,25 @@ run = [
 
 [tasks.check]
 description = "Fast checks first, then lint, every test, the doctests, and the docs, as every pull request runs"
+run = [
+  { task = "check-parts" },
+  { task = "check-stream" },
+]
+
+[tasks.check-parts]
+description = "Everything of check besides the tests that read whole pages through the public API, as one of the two Linux jobs runs"
 depends = ["check-fast"]
 run = [
   "cargo clippy --workspace --all-targets -- -D warnings",
   "cargo rustdoc --package ocrleaf -- -D warnings",
-  "cargo test --workspace",
+  "cargo test --workspace -- --skip stream::",
+]
+
+[tasks.check-stream]
+description = "The tests that read whole pages through the public API, as the other of the two Linux jobs runs"
+run = [
+  "cargo test --workspace stream::",
+  "cargo test --workspace --doc stream::",
 ]
 
 [tasks.docs]

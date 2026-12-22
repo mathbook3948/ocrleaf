@@ -1,3 +1,5 @@
+use std::sync::Mutex;
+
 use corpus::{PAGES, Page, cases, char_error_rate, line_recall, pages_dir, word_accuracy};
 
 fn load(name: &str) -> Page {
@@ -7,22 +9,33 @@ fn load(name: &str) -> Page {
 
 #[test]
 fn every_case_builds_with_boxes_inside_the_image() {
-    for page in PAGES {
-        let clean = load(page);
-        assert!(!clean.truth.lines.is_empty(), "{page} has no truth");
-        for case in cases().into_iter().filter(|case| case.page == page) {
-            let built = case.build(&clean);
-            let (width, height) = (built.image.width as f32, built.image.height as f32);
-            assert_eq!(built.truth.lines.len(), clean.truth.lines.len());
-            for line in &built.truth.lines {
-                let rect = line.rect;
-                assert!(
-                    rect.x0 >= 0.0 && rect.y0 >= 0.0 && rect.x1 <= width && rect.y1 <= height,
-                    "{} has a box outside the image",
-                    case.name()
-                );
-                assert!(rect.area() > 0.0, "{} has an empty box", case.name());
-            }
+    let pages = Mutex::new(PAGES.iter());
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while let Some(page) = { pages.lock().unwrap().next() } {
+                    every_case_of_a_page_builds(page);
+                }
+            });
+        }
+    });
+}
+
+fn every_case_of_a_page_builds(page: &str) {
+    let clean = load(page);
+    assert!(!clean.truth.lines.is_empty(), "{page} has no truth");
+    for case in cases().into_iter().filter(|case| case.page == page) {
+        let built = case.build(&clean);
+        let (width, height) = (built.image.width as f32, built.image.height as f32);
+        assert_eq!(built.truth.lines.len(), clean.truth.lines.len());
+        for line in &built.truth.lines {
+            let rect = line.rect;
+            assert!(
+                rect.x0 >= 0.0 && rect.y0 >= 0.0 && rect.x1 <= width && rect.y1 <= height,
+                "{} has a box outside the image",
+                case.name()
+            );
+            assert!(rect.area() > 0.0, "{} has an empty box", case.name());
         }
     }
 }

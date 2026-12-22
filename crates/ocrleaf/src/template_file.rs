@@ -2,7 +2,7 @@ use crate::features::FEATURE_DIM;
 use crate::recognizer::SHORTLIST;
 
 /// The bytes that open a template file.
-pub const MAGIC: [u8; 8] = *b"OCRLTPL\x05";
+pub const MAGIC: [u8; 8] = *b"OCRLTPL\x06";
 /// How many classes one entry of the character index spans.
 pub const INDEX_SPAN: usize = 256;
 /// The length of the fixed header.
@@ -15,6 +15,8 @@ pub const STATS_LEN: usize = 6;
 pub const REACH_LEN: usize = 2;
 /// The bytes of one class in the bearing section: its left and its right side.
 pub const BEARING_LEN: usize = 2;
+/// How many writing systems of Han characters a class is marked with.
+pub const SYSTEMS: usize = 3;
 /// The most projected dimensions a template file may hold, which sizes the recognizer work area.
 pub const MAX_DIM_FULL: usize = 160;
 /// The most classes a template file may hold, one per Unicode scalar value.
@@ -156,6 +158,7 @@ pub struct Templates<'a> {
     bases: &'a [u8],
     reaches: &'a [u8],
     bearings: &'a [u8],
+    systems: &'a [u8],
 }
 
 pub(crate) fn read_u32(bytes: &[u8], at: usize) -> u32 {
@@ -220,8 +223,9 @@ impl<'a> Templates<'a> {
             product(variants, 4)?,
             product(classes, REACH_LEN)?,
             product(classes, BEARING_LEN)?,
+            classes,
         ];
-        let mut sections: [&[u8]; 9] = [&[]; 9];
+        let mut sections: [&[u8]; 10] = [&[]; 10];
         let mut at = HEADER_LEN;
         for (slot, size) in sections.iter_mut().zip(sizes) {
             let end = at.checked_add(size).ok_or(TemplateError::Layout)?;
@@ -259,6 +263,9 @@ impl<'a> Templates<'a> {
             }
             last = Some(base);
         }
+        if sections[9].iter().any(|&systems| systems >> SYSTEMS != 0) {
+            return Err(TemplateError::Range);
+        }
         Ok(Self {
             classes,
             rows,
@@ -277,6 +284,7 @@ impl<'a> Templates<'a> {
             bases,
             reaches: sections[7],
             bearings: sections[8],
+            systems: sections[9],
         })
     }
 
@@ -402,6 +410,14 @@ impl<'a> Templates<'a> {
     pub fn bearings(&self) -> &'a [u8] {
         self.bearings
     }
+
+    /// The writing systems of every class, one byte each: bit 0 for a Han character of
+    /// simplified Chinese, bit 1 for one of traditional Chinese, and bit 2 for one of Japanese,
+    /// as the character sets GB 2312, Big5, and JIS X 0208 hold it. A class that is no Han
+    /// character of these sets has none.
+    pub fn systems(&self) -> &'a [u8] {
+        self.systems
+    }
 }
 
 /// Everything a template file holds, in the form the builder produces it.
@@ -437,6 +453,8 @@ pub struct TemplateData {
     /// The mean side bearing of every class on its left and on its right, in thousandths of an
     /// em. A class past the end of the list has none.
     pub bearings: Vec<[i8; BEARING_LEN]>,
+    /// The writing systems of every class, as bits. A class past the end of the list has none.
+    pub systems: Vec<u8>,
 }
 
 /// The bytes of a template file with its weights replaced by `params`, everything else kept.
@@ -511,6 +529,7 @@ pub fn serialize(data: &TemplateData) -> Vec<u8> {
         let bearing = data.bearings.get(class).copied().unwrap_or_default();
         out.extend(bearing.map(|side| side as u8));
     }
+    out.extend((0..classes).map(|class| data.systems.get(class).copied().unwrap_or_default()));
     out
 }
 

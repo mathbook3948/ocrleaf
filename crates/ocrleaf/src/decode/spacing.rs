@@ -6,7 +6,9 @@ use crate::grid::Ink;
 use crate::lattice::Edge;
 use crate::script::KINDS;
 use crate::script::Kind;
+use crate::script::tells_system;
 use crate::template_file::BEARING_LEN;
+use crate::template_file::SYSTEMS;
 
 const MIN_GLYPHS_FOR_BAND: usize = 4;
 const OVERSIZE_PERCENT: i32 = 125;
@@ -103,6 +105,9 @@ pub(crate) struct Spacing {
     /// The cost in sixteenths of a bit of a character of each kind, from how many characters of
     /// the first reading of the line are of it.
     pub(crate) script: [u32; KINDS],
+    /// The cost in sixteenths of a bit of a character of each set of writing systems, from how
+    /// many Han characters of each system the page has shown before the line.
+    pub(crate) system: [u32; 1 << SYSTEMS],
     /// The word gaps that the line shows between characters that are not both digits, for the
     /// page to judge a line of digits alone by.
     pub(crate) words: WordGaps,
@@ -142,6 +147,7 @@ impl Spacing {
             digit_gap: 0,
             digit_pitch: 0,
             script: [0; KINDS],
+            system: [0; 1 << SYSTEMS],
             words: WordGaps::default(),
             undecided: false,
         }
@@ -567,6 +573,25 @@ pub(crate) fn spacing_of(
     }
     spacing.script = script_costs(&found, prior);
     spacing
+}
+
+/// The cost of a character of each set of writing systems on a page that has shown `seen` Han
+/// characters of each system: how many times fewer the best of its systems was seen than the one
+/// seen most, in sixteenths of a bit. A character that every system writes, or none, costs
+/// nothing.
+pub(crate) fn system_costs(seen: [u32; SYSTEMS]) -> [u32; 1 << SYSTEMS] {
+    let most = seen.into_iter().max().unwrap_or(0);
+    std::array::from_fn(|systems| {
+        if !tells_system(systems as u8) {
+            return 0;
+        }
+        let best = (0..SYSTEMS)
+            .filter(|system| systems >> system & 1 == 1)
+            .map(|system| seen[system])
+            .max()
+            .unwrap_or(0);
+        bits16(most.saturating_add(1)) - bits16(best.saturating_add(1))
+    })
 }
 
 fn bits16(value: u32) -> u32 {

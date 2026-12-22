@@ -92,3 +92,45 @@ fn a_full_width_mark_pays_as_ideographic_and_tells_no_script() {
     assert_eq!(prior[Kind::Hangul.index()], 16);
     assert_eq!(prior[Kind::Ideographic.index()], 0);
 }
+
+#[test]
+fn a_text_counts_only_the_han_characters_that_not_every_system_writes() {
+    let mut systems = Systems::default();
+    for marks in [0, 7, 1, 1, 5, 6, 2] {
+        systems.add(marks);
+    }
+    assert_eq!(systems.prior(1, 16), [3, 2, 2]);
+    assert!(!tells_system(0) && !tells_system(7));
+    assert!((1..7).all(tells_system));
+}
+
+#[test]
+fn a_page_counts_a_word_by_how_sure_its_reading_is() {
+    let mut sure = Systems::default();
+    sure.add(1);
+    sure.add(1);
+    let mut doubtful = Systems::default();
+    doubtful.add(4);
+    let mut page = Systems::default();
+    page.take(sure, 900);
+    page.take(doubtful, 400);
+    assert_eq!(page.prior(1000, 16), [2, 0, 0]);
+    page.take(doubtful, 400);
+    assert_eq!(page.prior(1000, 16), [2, 0, 1]);
+}
+
+#[test]
+fn a_long_page_holds_its_writing_system_no_harder_than_its_mass() {
+    let mut line = Systems::default();
+    for _ in 0..40 {
+        line.add(1);
+    }
+    for _ in 0..10 {
+        line.add(4);
+    }
+    let mut page = Systems::default();
+    page.take(line, 1000);
+    assert_eq!(page.prior(1000, 64), [40, 0, 10]);
+    assert_eq!(page.prior(1000, 16), [16, 0, 4]);
+    assert_eq!(page.prior(1000, 40), [40, 0, 10]);
+}

@@ -53,3 +53,21 @@ fn no_forbidden_character_is_written_literally_in_the_set() {
     let set = extras();
     assert!(set.contains(&0xB7) && set.contains(&0x30FB) && set.contains(&0x318D));
 }
+
+#[test]
+fn a_character_is_marked_with_every_set_that_holds_it() {
+    let gb: BTreeSet<u32> = [0x4E00, 0x8D5B].into();
+    let big5: BTreeSet<u32> = [0x4E00, 0x8CFD].into();
+    let jis: BTreeSet<u32> = [0x4E00, 0x8CFD, 0x5358].into();
+    let chars = ['a', '\u{4E00}', '\u{5358}', '\u{8CFD}', '\u{8D5B}'];
+    assert_eq!(
+        systems_of(&chars, &gb, &big5, &jis),
+        [
+            0,
+            SIMPLIFIED | TRADITIONAL | JAPANESE,
+            JAPANESE,
+            TRADITIONAL | JAPANESE,
+            SIMPLIFIED
+        ]
+    );
+}

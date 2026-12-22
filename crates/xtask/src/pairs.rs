@@ -25,7 +25,7 @@ use crate::templates::run_units;
 
 pub const OUTPUT: &str = "crates/ocrleaf/data/pairs.bin";
 const THREADS: usize = 4;
-const NEIGHBOURS: usize = 2;
+const NEIGHBOURS: usize = 4;
 const SHRINK: f64 = 0.3;
 const WEIGHT_PEAK: f64 = 127.0;
 

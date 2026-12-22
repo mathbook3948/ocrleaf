@@ -220,6 +220,14 @@ fn the_room_a_full_width_mark_leaves_in_its_cell_is_not_read_as_a_space() {
 }
 
 #[test]
+fn a_syllable_is_told_from_a_look_alike_past_its_two_nearest() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["ko-small"], &["clean"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(text.contains("이메일로 하실 수 있으며"), "{text}");
+}
+
+#[test]
 fn a_word_broken_between_two_lines_is_read_with_the_line_above() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["ko-report"], &["clean"])[0];

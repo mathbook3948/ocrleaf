@@ -133,7 +133,7 @@ struct Buffers {
     features: Scratch,
     cutter: Cutter,
     feature: Feature,
-    projected: [i32; MAX_DIM_FULL],
+    projected: [i16; MAX_DIM_FULL],
 }
 
 #[derive(Clone, Copy)]
@@ -187,23 +187,32 @@ enum Size {
     IdeographicMark,
 }
 
-fn as_signed(byte: u8) -> i32 {
-    i32::from(byte as i8)
-}
-
 const LARGEST_DIFFERENCE: i32 = COARSE_CLAMP - i8::MIN as i32;
 const _: () = assert!(LARGEST_DIFFERENCE.pow(2) as usize <= i32::MAX as usize / MAX_DIM_FULL);
-const _: () = assert!(i8::MIN as i64 * i16::MIN as i64 <= i64::MAX / FEATURE_DIM as i64);
+const PRODUCTS_PER_SUM: usize = 256;
+const _: () =
+    assert!(i8::MIN as i64 * i16::MIN as i64 <= i32::MAX as i64 / PRODUCTS_PER_SUM as i64);
 
-fn squared_distance<'s>(projected: &[i32], stored: impl Iterator<Item = &'s u8>) -> u32 {
-    projected
-        .iter()
-        .zip(stored)
-        .map(|(&target, &stored)| {
-            let difference = target.wrapping_sub(as_signed(stored));
-            difference.wrapping_mul(difference)
-        })
-        .fold(0, i32::wrapping_add) as u32
+fn squared_distance(target: &[i16], stored: &[u8]) -> u32 {
+    let pairs = target.iter().zip(stored);
+    let squares = pairs.map(|(&target, &stored)| {
+        let difference = i32::from(target.wrapping_sub(i16::from(stored as i8)));
+        difference.wrapping_mul(difference)
+    });
+    squares.fold(0, i32::wrapping_add) as u32
+}
+
+fn dot_product(weights: &[u8], feature: &Feature) -> i64 {
+    let chunks = weights
+        .chunks(PRODUCTS_PER_SUM)
+        .zip(feature.chunks(PRODUCTS_PER_SUM));
+    let sums = chunks.map(|(weights, values)| {
+        let pairs = weights.iter().zip(values);
+        let products =
+            pairs.map(|(&weight, &value)| i32::from(weight as i8).wrapping_mul(i32::from(value)));
+        products.fold(0, i32::wrapping_add)
+    });
+    sums.map(i64::from).sum()
 }
 
 fn keep_nearest_of_each_class(sorted: &mut [Candidate]) -> usize {
@@ -534,15 +543,10 @@ impl<'a> Recognizer<'a> {
         }
         let class = recognition.shortlist[0].class as usize;
         let templates = self.templates;
-        let projected = &self.buffers.projected[..templates.dim_full];
-        let coarse_width = templates.dim_coarse;
         let mut distances = [0u32; STYLE_SLOTS];
         let mut count = 0;
         for row in core::iter::once(class).chain(templates.variants_of(class)) {
-            let stored = templates.coarse_all()[row * coarse_width..][..coarse_width]
-                .iter()
-                .chain(templates.fine(row));
-            distances[count] = squared_distance(projected, stored);
+            distances[count] = self.full_distance(row);
             count += 1;
         }
         work::add((count * templates.dim_full) as u64);
@@ -553,9 +557,17 @@ impl<'a> Recognizer<'a> {
         &self.templates
     }
 
+    fn full_distance(&self, row: usize) -> u32 {
+        let templates = self.templates;
+        let width = templates.dim_coarse;
+        let (coarse, fine) = self.buffers.projected[..templates.dim_full].split_at(width);
+        squared_distance(coarse, &templates.coarse_all()[row * width..][..width])
+            + squared_distance(fine, templates.fine(row))
+    }
+
     /// The projected feature vector of a raw one, as the recognizer matches it.
     #[cfg(feature = "build")]
-    pub(crate) fn projected(&mut self, feature: &Feature) -> &[i32] {
+    pub(crate) fn projected(&mut self, feature: &Feature) -> &[i16] {
         self.buffers.feature = *feature;
         self.project();
         &self.buffers.projected[..self.templates.dim_full]
@@ -565,18 +577,11 @@ impl<'a> Recognizer<'a> {
         let templates = self.templates;
         let buffers = &mut *self.buffers;
         for row in 0..templates.dim_full {
-            let weights = templates.projection_row(row);
-            let accumulated: i64 = weights
-                .iter()
-                .zip(buffers.feature.iter())
-                .map(|(&weight, &value)| {
-                    i64::from(as_signed(weight)).wrapping_mul(i64::from(value))
-                })
-                .fold(0, i64::wrapping_add);
+            let accumulated = dot_product(templates.projection_row(row), &buffers.feature);
             let scaled = (accumulated * templates.multiplier + (1i64 << (templates.shift - 1)))
                 >> templates.shift;
             buffers.projected[row] =
-                scaled.clamp(-i64::from(COARSE_CLAMP), i64::from(COARSE_CLAMP)) as i32;
+                scaled.clamp(-i64::from(COARSE_CLAMP), i64::from(COARSE_CLAMP)) as i16;
         }
     }
 
@@ -599,7 +604,7 @@ impl<'a> Recognizer<'a> {
                 &mut len,
                 Candidate {
                     class: row as u32,
-                    distance: squared_distance(&projected[..coarse_width], centroid.iter()),
+                    distance: squared_distance(&projected[..coarse_width], centroid),
                 },
             );
         }
@@ -607,7 +612,7 @@ impl<'a> Recognizer<'a> {
         for candidate in &mut shortlist[..len] {
             let fine = templates.fine(candidate.class as usize);
             let rest = &projected[coarse_width..templates.dim_full];
-            candidate.distance += squared_distance(rest, fine.iter());
+            candidate.distance += squared_distance(rest, fine);
             candidate.class = templates.class_of_row(candidate.class as usize) as u32;
         }
         shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
@@ -617,8 +622,6 @@ impl<'a> Recognizer<'a> {
 
     fn add_marks(&self, shortlist: &mut [Candidate], len: &mut usize) {
         let templates = self.templates;
-        let projected = &self.buffers.projected[..templates.dim_full];
-        let coarse_width = templates.dim_coarse;
         let mut matched = 0;
         for (row, &size) in self.sizes.iter().enumerate() {
             if size == Size::Plain || !self.style.reads(self.places[row]) {
@@ -628,13 +631,10 @@ impl<'a> Recognizer<'a> {
             if row < templates.classes && shortlist[..*len].iter().any(|held| held.class == class) {
                 continue;
             }
-            let stored = templates.coarse_all()[row * coarse_width..][..coarse_width]
-                .iter()
-                .chain(templates.fine(row));
             matched += 1;
             let found = Candidate {
                 class,
-                distance: squared_distance(projected, stored),
+                distance: self.full_distance(row),
             };
             match shortlist[..*len]
                 .iter_mut()

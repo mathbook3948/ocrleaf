@@ -113,7 +113,7 @@ impl<'a> Probe<'a> {
     }
 
     /// The projected feature vector of a raw one, as the recognizer matches it.
-    pub fn project(&mut self, feature: &Feature) -> Vec<i32> {
+    pub fn project(&mut self, feature: &Feature) -> Vec<i16> {
         self.recognizer.projected(feature).to_vec()
     }
 

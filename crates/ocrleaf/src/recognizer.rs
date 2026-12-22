@@ -38,6 +38,7 @@ const CONFIDENCE_PENALTY: Penalty = Penalty {
 const COARSE_CLAMP: i32 = 255;
 const PLAIN_PLACE: u8 = 0;
 const MERGED_PLACE: u8 = 1;
+const LARGEST_PENALTY: u32 = u32::MAX / 2;
 const CALIBRATION_BASELINES: usize = 5;
 const CALIBRATION_EMS: usize = 15;
 const EM_SCALE: i64 = 16;
@@ -898,8 +899,8 @@ impl<'a> Matcher<'a> {
         let offset = to_milli(i64::from(context.baseline) - center);
         let tolerance = i64::from(params.tolerance_milli);
         let term = |observed: i64, expected: i16, weight: u32| {
-            let difference = (observed - i64::from(expected)).abs().min(3 * tolerance);
-            i64::from(weight) * difference * difference
+            let difference = i128::from(observed - i64::from(expected));
+            i128::from(weight) * difference * difference
         };
         let offset_weight = if self.sizes[class] == Size::IdeographicMark {
             params.offset_weight / SMALL_MARK_OFFSET_RELIEF
@@ -909,9 +910,10 @@ impl<'a> Matcher<'a> {
         let sigma_squared = term(height, shape.height, params.height_weight)
             + term(offset, shape.offset, offset_weight)
             + term(width, shape.width, params.width_weight);
-        let unit = i64::from(self.templates.unit_x256);
-        let scaled = sigma_squared * unit * unit / (tolerance * tolerance * 256 * 256);
-        scaled.min(i64::from(u32::MAX / 2)) as u32
+        let unit = i128::from(self.templates.unit_x256);
+        let scale = i128::from(tolerance * tolerance * 256 * 256);
+        let scaled = sigma_squared.saturating_mul(unit * unit) / scale;
+        scaled.min(i128::from(LARGEST_PENALTY)) as u32
     }
 
     fn prior_under(&self, params: &Penalty, class: usize) -> u32 {

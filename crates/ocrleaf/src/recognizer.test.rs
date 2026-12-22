@@ -852,3 +852,47 @@ fn the_embedded_recognizer_is_the_one_parsed_from_the_embedded_bytes() {
         parsed.templates().rows
     );
 }
+
+#[test]
+fn a_glyph_pays_more_the_further_its_box_is_from_the_shape_of_its_class() {
+    let recognizer = Recognizer::new().unwrap();
+    let class = recognizer.templates().class_of('o').unwrap();
+    let context = LineContext {
+        em: 40 * EM_SCALE as i32,
+        baseline: 100 * EM_SCALE as i32,
+    };
+    let paid: Vec<u32> = (1..=12)
+        .map(|tenths| {
+            let ink = InkBox {
+                x0: 0,
+                y0: 100 - 20 * tenths,
+                x1: 20,
+                y1: 100,
+            };
+            recognizer.penalty(class, Style::Merged, ink, &context)
+        })
+        .collect();
+    let least = paid
+        .iter()
+        .position(|&cost| cost == *paid.iter().min().unwrap());
+    let rising = &paid[least.unwrap()..];
+    assert!(rising.len() >= 8, "{paid:?}");
+    assert!(rising.windows(2).all(|pair| pair[0] < pair[1]), "{paid:?}");
+}
+
+#[test]
+fn the_penalty_of_a_box_of_any_size_stays_at_its_bound() {
+    let recognizer = Recognizer::new().unwrap();
+    let class = recognizer.templates().class_of('o').unwrap();
+    let context = LineContext { em: 1, baseline: 0 };
+    let ink = InkBox {
+        x0: i32::MIN / 2,
+        y0: i32::MIN / 2,
+        x1: i32::MAX / 2,
+        y1: i32::MAX / 2,
+    };
+    assert_eq!(
+        recognizer.penalty(class, Style::Merged, ink, &context),
+        LARGEST_PENALTY
+    );
+}

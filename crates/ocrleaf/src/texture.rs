@@ -6,7 +6,7 @@ use crate::work;
 
 const POOR_PERMILLE: u32 = 430;
 const LONG_LINE_GLYPHS: u32 = 12;
-const REACH_PERCENT: f32 = 700.0;
+const REACH_PERCENT: f32 = 1050.0;
 const MIN_LINES: u32 = 4;
 const TEXTURE_PERCENT: u32 = 75;
 const HEIGHT_SPREAD_PERCENT: f32 = 30.0;
@@ -52,13 +52,13 @@ struct Tally {
 }
 
 impl Tally {
-    fn add(&mut self, other: &Self) {
-        self.lines += other.lines;
-        self.glyphs += other.glyphs;
-        self.poor += other.poor;
-        self.crossing += other.crossing;
-        self.heights += other.heights;
-        self.squares += other.squares;
+    fn add(&mut self, read: &LineRead, crossing: bool) {
+        self.lines += 1;
+        self.glyphs += read.glyphs;
+        self.poor += if read.is_poor() { read.glyphs } else { 0 };
+        self.crossing += u32::from(crossing);
+        self.heights += read.height;
+        self.squares += read.height * read.height;
     }
 
     fn lines_cross(&self) -> bool {
@@ -243,8 +243,8 @@ fn crossing_lines(reads: &[LineRead]) -> Vec<bool> {
 }
 
 /// Tells for each line whether it belongs to a texture, such as a photograph, paper grain, or
-/// a drawing, which no text is in. A line is texture when the lines around it, within seven
-/// line heights and itself among them, are poor matches of their templates for at least three
+/// a drawing, which no text is in. A line is texture when the lines around it, those whose centers
+/// lie within ten and a half line heights of its own along and across the page, itself among them, are poor matches of their templates for at least three
 /// quarters of their glyphs, and they do what the lines of one text never do: their heights
 /// vary, with a standard deviation of 30 percent of their mean or more, or at least three
 /// quarters of them run through another line of the page. A line stands as text by itself when
@@ -260,25 +260,13 @@ pub(crate) fn texture_lines(reads: &[LineRead]) -> Vec<bool> {
             .map(|read| (read.height.max(1.0) as u32, read.glyphs)),
     )
     .max(1) as f32;
-    let cell_size = typical * REACH_PERCENT / 100.0;
-    let cell = |read: &LineRead| {
-        (
-            (read.x / cell_size).floor() as i32,
-            (read.y / cell_size).floor() as i32,
-        )
-    };
+    let reach = typical * REACH_PERCENT / 100.0;
+    let cell = |x: f32, y: f32| ((x / reach).floor() as i32, (y / reach).floor() as i32);
     let crossing = crossing_lines(reads);
-    let mut cells: BTreeMap<(i32, i32), Tally> = BTreeMap::new();
-    for (read, &crossing) in reads.iter().zip(&crossing) {
+    let mut cells: BTreeMap<(i32, i32), Vec<usize>> = BTreeMap::new();
+    for (index, read) in reads.iter().enumerate() {
         work::add(1);
-        let (cx, cy) = cell(read);
-        let entry = cells.entry((cx, cy)).or_default();
-        entry.lines += 1;
-        entry.glyphs += read.glyphs;
-        entry.poor += if read.is_poor() { read.glyphs } else { 0 };
-        entry.crossing += u32::from(crossing);
-        entry.heights += read.height;
-        entry.squares += read.height * read.height;
+        cells.entry(cell(read.x, read.y)).or_default().push(index);
     }
     reads
         .iter()
@@ -287,12 +275,21 @@ pub(crate) fn texture_lines(reads: &[LineRead]) -> Vec<bool> {
             if read.stands_alone() {
                 return false;
             }
-            let (cx, cy) = cell(read);
+            let (first_x, first_y) = cell(read.x - reach, read.y - reach);
+            let (last_x, last_y) = cell(read.x + reach, read.y + reach);
             let mut around = Tally::default();
-            for x in cx - 1..=cx + 1 {
-                for y in cy - 1..=cy + 1 {
-                    if let Some(found) = cells.get(&(x, y)) {
-                        around.add(found);
+            for x in first_x..=last_x {
+                for y in first_y..=last_y {
+                    let Some(members) = cells.get(&(x, y)) else {
+                        continue;
+                    };
+                    work::add(members.len() as u64);
+                    for &index in members {
+                        let other = &reads[index];
+                        if (other.x - read.x).abs() > reach || (other.y - read.y).abs() > reach {
+                            continue;
+                        }
+                        around.add(other, crossing[index]);
                     }
                 }
             }

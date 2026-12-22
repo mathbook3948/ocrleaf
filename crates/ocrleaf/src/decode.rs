@@ -13,6 +13,7 @@ use crate::recognizer::Ranked;
 use crate::recognizer::Recognition;
 use crate::recognizer::Recognizer;
 use crate::script::Kind;
+use crate::template_file::BEARING_LEN;
 use crate::template_file::REACH_LEN;
 use crate::work;
 
@@ -239,6 +240,7 @@ pub(crate) struct Linker<'a> {
     pub(crate) kinds: &'a [Kind],
     pub(crate) reaches: &'a [u8],
     pub(crate) bearings: &'a [u8],
+    pub(crate) typical: Option<[i32; BEARING_LEN]>,
     pub(crate) spacing: Spacing,
     pub(crate) space_gain: u32,
     pub(crate) lambda: u32,
@@ -261,14 +263,18 @@ impl Linker<'_> {
         })
     }
 
-    fn room(&self, previous: u32, class: u32) -> i64 {
-        let proportional = |class| {
+    fn proportional(&self, previous: u32, class: u32) -> bool {
+        let letter = |class| {
             matches!(
                 kind_at(self.kinds, class),
                 Kind::AsciiLetter | Kind::Latin | Kind::Neutral
             )
         };
-        if self.spacing.pitch > 0 || !proportional(previous) || !proportional(class) {
+        self.spacing.pitch == 0 && letter(previous) && letter(class)
+    }
+
+    fn room(&self, previous: u32, class: u32) -> i64 {
+        if !self.proportional(previous, class) {
             return 0;
         }
         let reach = |class: u32, side: usize| {
@@ -279,17 +285,35 @@ impl Linker<'_> {
         (reach(previous, 1) + reach(class, 0)) * i64::from(self.spacing.height)
     }
 
-    fn gap_penalty(&self, threshold: Option<i32>, gap: i32, room: Option<i64>) -> i64 {
+    fn hidden(&self, previous: u32, class: u32) -> i64 {
+        let Some(typical) = self.typical.filter(|_| self.proportional(previous, class)) else {
+            return 0;
+        };
+        let short = |class: u32, side: usize| {
+            self.bearings
+                .get(BEARING_LEN * class as usize + side)
+                .map_or(0, |&bearing| {
+                    i64::from((typical[side] - i32::from(bearing as i8)).max(0))
+                })
+        };
+        (short(previous, 1) + short(class, 0)) * i64::from(self.spacing.height)
+    }
+
+    fn seen(&self, gap: i32, room: i64) -> i64 {
+        let within = room.min(i64::from(self.spacing.letter_gap) * 1000);
+        i64::from(gap) * 1000 + within + (room - within) / 2
+    }
+
+    fn gap_penalty(&self, threshold: Option<i32>, gap: i32, room: i64, spaced: bool) -> i64 {
         let Some(threshold) = threshold else {
-            return if room.is_some() { i64::MAX / 4 } else { 0 };
+            return if spaced { i64::MAX / 4 } else { 0 };
         };
         let threshold = i64::from(threshold).max(1);
-        let miss = match room {
-            Some(room) => {
-                let within = room.min(i64::from(self.spacing.letter_gap) * 1000);
-                (threshold - i64::from(gap)) * 1000 - within - (room - within) / 2
-            }
-            None => (i64::from(gap) - threshold) * 1000,
+        let seen = self.seen(gap, room);
+        let miss = if spaced {
+            threshold * 1000 - seen
+        } else {
+            seen - threshold * 1000
         };
         miss.max(0) * i64::from(self.space_gain) / threshold / 1000
     }
@@ -350,17 +374,22 @@ impl Linker<'_> {
             self.spacing.word_gap
         };
         let Some(bigrams) = self.bigrams else {
-            return (0, threshold.is_some_and(|threshold| gap >= threshold));
+            let seen = self.seen(gap, self.hidden(previous, class));
+            return (
+                0,
+                threshold.is_some_and(|threshold| seen >= i64::from(threshold) * 1000),
+            );
         };
         if ideographic && gap < self.spacing.wide_gap {
             return (self.lm(previous, class), false);
         }
         let space = bigrams.space();
-        let joined = self.lm(previous, class) + self.gap_penalty(threshold, gap, None);
+        let hidden = self.hidden(previous, class);
+        let joined = self.lm(previous, class) + self.gap_penalty(threshold, gap, hidden, false);
         let room = self.room(previous, class);
         let spaced = self.lm(previous, space)
             + self.lm(space, class)
-            + self.gap_penalty(threshold, gap, Some(room));
+            + self.gap_penalty(threshold, gap, room, true);
         if spaced < joined {
             (spaced, true)
         } else {

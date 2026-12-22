@@ -215,3 +215,29 @@ fn poor_lines_far_from_text_are_texture_while_the_text_stays() {
 fn no_lines_give_no_verdicts() {
     assert!(texture_lines(&[]).is_empty());
 }
+
+#[test]
+fn the_lines_around_a_line_do_not_depend_on_where_the_page_starts() {
+    let reach = 30.0 * REACH_PERCENT / 100.0;
+    let near = reach * 0.8;
+    for step in 0..40 {
+        let shift = reach * step as f32 / 20.0;
+        let at = |x: f32, y: f32| (x + shift, y + shift);
+        let reads = [
+            read_of(30.0, at(0.0, 0.0), 1, 600),
+            read_of(12.0, at(near, 0.0), 3, 100),
+            read_of(30.0, at(-near, 0.0), 3, 100),
+            read_of(80.0, at(0.0, near), 3, 100),
+        ];
+        assert!(texture_lines(&reads)[0], "shift {shift}");
+        let apart: Vec<LineRead> = reads
+            .iter()
+            .enumerate()
+            .map(|(index, read)| LineRead {
+                x: read.x + if index == 1 { reach } else { 0.0 },
+                ..*read
+            })
+            .collect();
+        assert!(!texture_lines(&apart)[0], "shift {shift}");
+    }
+}

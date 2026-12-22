@@ -1,6 +1,7 @@
 use super::*;
 use crate::bigram_file::BigramData;
 use crate::bigram_file::serialize;
+use crate::decode::spacing::PageSpacing;
 use crate::decode::spacing::Placed;
 use crate::decode::spacing::Spacing;
 use crate::decode::spacing::Tail;
@@ -199,14 +200,23 @@ fn a_line_a_pixel_or_two_tall_still_has_a_word_gap_range() {
             &[],
             &[],
             [0; crate::script::KINDS],
-            0,
+            PageSpacing::default(),
         );
         assert!(spacing.word_gap.is_none_or(|gap| gap >= 2), "{height}");
     }
 }
 
 fn word_gap_of(items: &[Scored], path: &[usize]) -> Option<i32> {
-    spacing_of(items, path, HEIGHT, &[], &[], [0; crate::script::KINDS], 0).word_gap
+    spacing_of(
+        items,
+        path,
+        HEIGHT,
+        &[],
+        &[],
+        [0; crate::script::KINDS],
+        PageSpacing::default(),
+    )
+    .word_gap
 }
 
 fn linker_with<'a>(
@@ -639,7 +649,15 @@ fn syllables_are_spaced_by_their_pitch_and_not_by_their_ink() {
         (294, 322),
     ];
     let (items, path) = path_of_class(0, &boxes);
-    let spacing = spacing_of(&items, &path, 40, &KINDS, &[], [0; crate::script::KINDS], 0);
+    let spacing = spacing_of(
+        &items,
+        &path,
+        40,
+        &KINDS,
+        &[],
+        [0; crate::script::KINDS],
+        PageSpacing::default(),
+    );
     assert!((30..=36).contains(&spacing.pitch), "{}", spacing.pitch);
     let linker = kinded(spacing);
     let tail = |at: usize| Tail {
@@ -733,7 +751,7 @@ fn gaps_between_ideographic_characters_do_not_make_a_word_gap() {
             &KINDS,
             &[],
             [0; crate::script::KINDS],
-            0
+            PageSpacing::default()
         )
         .word_gap,
         None
@@ -772,7 +790,7 @@ fn the_script_of_a_class_costs_by_how_rare_it_is_in_the_line() {
         &KINDS,
         &[],
         [0; crate::script::KINDS],
-        0,
+        PageSpacing::default(),
     );
     assert!(spacing.script[Kind::Hangul.index()] < spacing.script[Kind::Latin.index()]);
     let mut linker = kinded(spacing);
@@ -787,7 +805,7 @@ fn the_script_of_a_class_costs_by_how_rare_it_is_in_the_line() {
             &KINDS,
             &[],
             [0; crate::script::KINDS],
-            0
+            PageSpacing::default()
         )
         .script,
         [0; crate::script::KINDS]
@@ -798,7 +816,15 @@ fn the_script_of_a_class_costs_by_how_rare_it_is_in_the_line() {
 fn a_page_prior_gives_a_short_line_the_script_of_its_page() {
     let (items, path) = path_of_class(0, &[(0, 10), (12, 22)]);
     let page = [0, 0, 40, 0];
-    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, &[], page, 0);
+    let spacing = spacing_of(
+        &items,
+        &path,
+        HEIGHT,
+        &KINDS,
+        &[],
+        page,
+        PageSpacing::default(),
+    );
     assert!(spacing.script[Kind::Latin.index()] < spacing.script[Kind::Hangul.index()]);
     assert!(spacing.script[Kind::Latin.index()] < spacing.script[Kind::Ideographic.index()]);
 }
@@ -806,17 +832,41 @@ fn a_page_prior_gives_a_short_line_the_script_of_its_page() {
 #[test]
 fn a_long_line_outweighs_a_small_page_prior() {
     let (items, path) = path_of_class(0, &[(0, 10), (12, 22), (24, 34), (36, 46), (48, 58)]);
-    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, &[], [0, 0, 2, 0], 0);
+    let spacing = spacing_of(
+        &items,
+        &path,
+        HEIGHT,
+        &KINDS,
+        &[],
+        [0, 0, 2, 0],
+        PageSpacing::default(),
+    );
     assert!(spacing.script[Kind::Hangul.index()] < spacing.script[Kind::Latin.index()]);
 }
 
 #[test]
 fn digits_and_marks_take_no_side_in_the_script_of_a_line() {
     let (items, path) = path_of_class(5, &[(0, 10), (12, 22), (24, 34), (36, 46)]);
-    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, &[], [8, 0, 0, 0], 0);
+    let spacing = spacing_of(
+        &items,
+        &path,
+        HEIGHT,
+        &KINDS,
+        &[],
+        [8, 0, 0, 0],
+        PageSpacing::default(),
+    );
     assert_eq!(spacing.script[Kind::Neutral.index()], 0);
     let (items, path) = path_of_class(4, &[(0, 10), (12, 22), (24, 34), (36, 46)]);
-    let spacing = spacing_of(&items, &path, HEIGHT, &KINDS, &[], [8, 0, 0, 0], 0);
+    let spacing = spacing_of(
+        &items,
+        &path,
+        HEIGHT,
+        &KINDS,
+        &[],
+        [8, 0, 0, 0],
+        PageSpacing::default(),
+    );
     assert!(spacing.script[Kind::Latin.index()] > spacing.script[Kind::Hangul.index()]);
 }
 
@@ -936,7 +986,15 @@ fn classes_of(reading: &Reading) -> Vec<u32> {
 
 fn script_of(class: u32, boxes: &[(i32, i32)], prior: [u32; crate::script::KINDS]) -> Spacing {
     let (items, path) = path_of_class(class, boxes);
-    spacing_of(&items, &path, HEIGHT, &KINDS, &[], prior, 0)
+    spacing_of(
+        &items,
+        &path,
+        HEIGHT,
+        &KINDS,
+        &[],
+        prior,
+        PageSpacing::default(),
+    )
 }
 
 #[test]
@@ -958,7 +1016,7 @@ fn letters_of_either_form_on_the_grid_make_no_word_gap() {
             &KINDS,
             &[],
             [0; crate::script::KINDS],
-            0,
+            PageSpacing::default(),
         );
         assert_eq!(spacing.word_gap, None, "class {class}");
     }
@@ -1206,7 +1264,7 @@ fn a_letter_run_on_the_grid_does_not_lose_its_last_letter_to_a_digit_of_its_shap
         &KINDS,
         &[],
         [0; crate::script::KINDS],
-        0,
+        PageSpacing::default(),
     );
     let mut linker = kinded(spacing);
     linker.script_weight = 16;
@@ -1228,7 +1286,7 @@ fn a_line_whose_gaps_are_all_as_wide_as_a_space_is_spaced_at_every_gap() {
         &KINDS,
         &[],
         [0; crate::script::KINDS],
-        0,
+        PageSpacing::default(),
     );
     assert_eq!(spacing.word_gap, Some(fallback_gap(HEIGHT)));
 }
@@ -1244,7 +1302,7 @@ fn a_line_whose_gaps_are_all_as_narrow_as_those_between_letters_is_not_spaced() 
         &KINDS,
         &[],
         [0; crate::script::KINDS],
-        0,
+        PageSpacing::default(),
     );
     assert_eq!(spacing.word_gap, None);
 }
@@ -1291,7 +1349,7 @@ fn a_mark_that_joins_two_digits_gives_no_evidence_for_the_word_gap() {
         &KINDS,
         &[],
         [0; crate::script::KINDS],
-        0,
+        PageSpacing::default(),
     );
     assert_eq!(spacing.word_gap, Some(12));
 }
@@ -1306,7 +1364,7 @@ fn a_glyph_as_tall_as_the_digits_between_them_is_evidence_like_any_other() {
         &KINDS,
         &[],
         [0; crate::script::KINDS],
-        0,
+        PageSpacing::default(),
     );
     assert!(spacing.word_gap.is_some_and(|gap| gap < 12), "{spacing:?}");
 }
@@ -1330,7 +1388,7 @@ fn word_then_digits(steps: &[i32], first: i32) -> (Linker<'static>, Vec<(i32, i3
         &KINDS,
         &[],
         [0; crate::script::KINDS],
-        0,
+        PageSpacing::default(),
     );
     (kinded(spacing), boxes)
 }
@@ -1386,7 +1444,7 @@ fn a_narrow_digit_at_the_pitch_of_the_numbers_of_its_line_is_not_spaced() {
         &KINDS,
         &[],
         [0; crate::script::KINDS],
-        0,
+        PageSpacing::default(),
     );
     let linker = kinded(spacing);
     assert_eq!(linker.spacing.digit_pitch, 20, "{:?}", linker.spacing);
@@ -1409,7 +1467,7 @@ fn narrow_digits_beside_one_that_fills_the_pitch_are_not_spaced() {
         &KINDS,
         &[],
         [0; crate::script::KINDS],
-        0,
+        PageSpacing::default(),
     );
     let linker = kinded(spacing);
     assert_eq!(linker.spacing.digit_pitch, 20, "{:?}", linker.spacing);
@@ -1432,7 +1490,7 @@ fn a_digit_wider_than_the_pitch_does_not_join_spaced_digits() {
         &KINDS,
         &[],
         [0; crate::script::KINDS],
-        0,
+        PageSpacing::default(),
     );
     assert_eq!(spacing.digit_pitch, 0, "{spacing:?}");
 }
@@ -1451,7 +1509,7 @@ fn digits_alone_on_a_line_with_one_pitch_are_not_spaced() {
             &KINDS,
             &[],
             [0; crate::script::KINDS],
-            0,
+            PageSpacing::default(),
         );
         assert_eq!(spacing.word_gap, None);
     }
@@ -1489,10 +1547,10 @@ fn a_digit_pair_is_not_spaced_across_a_gap_far_under_the_word_gaps_of_its_line()
         &KINDS,
         &[],
         [0; crate::script::KINDS],
-        0,
+        PageSpacing::default(),
     );
     let linker = kinded(spacing);
-    assert_eq!(linker.spacing.digit_pitch, 0);
+    assert_eq!(linker.spacing.digit_pitch, 15);
     assert!(linker.spacing.digit_gap > 9, "{:?}", linker.spacing);
     assert!(linker.link(ASCII_LETTER, ASCII_LETTER, 22).1);
     let before = Tail {
@@ -1518,7 +1576,10 @@ fn digits_beside_a_page(boxes: &[(i32, i32)], page_gap: i32) -> Spacing {
         &KINDS,
         &[],
         [0; crate::script::KINDS],
-        page_gap,
+        PageSpacing {
+            word_gap: page_gap,
+            ..PageSpacing::default()
+        },
     )
 }
 
@@ -1607,7 +1668,15 @@ fn an_oversize_mark_at_the_start_of_a_line_keeps_its_word_spaces() {
     }
     expected.pop();
     let path: Vec<usize> = (0..items.len()).collect();
-    let spacing = spacing_of(&items, &path, 63, &KINDS, &[], [0; crate::script::KINDS], 0);
+    let spacing = spacing_of(
+        &items,
+        &path,
+        63,
+        &KINDS,
+        &[],
+        [0; crate::script::KINDS],
+        PageSpacing::default(),
+    );
     let linker = kinded(spacing);
     let found: Vec<bool> = items
         .windows(2)
@@ -1745,4 +1814,183 @@ fn a_candidate_pays_for_a_writing_system_that_its_page_does_not_show() {
     assert_eq!(linker.script_cost(1), 48);
     assert_eq!(linker.script_cost(2), 0);
     assert_eq!(linker.script_cost(3), 0);
+}
+
+fn word_digits_word(digits: [(i32, i32); 2]) -> Spacing {
+    let after = digits[1].1 + 22;
+    let boxes = [
+        (0, 12),
+        (15, 27),
+        (30, 42),
+        (45, 57),
+        digits[0],
+        digits[1],
+        (after, after + 12),
+        (after + 15, after + 27),
+        (after + 49, after + 61),
+    ];
+    let classes = [
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_DIGIT,
+        ASCII_DIGIT,
+        ASCII_LETTER,
+        ASCII_LETTER,
+        ASCII_LETTER,
+    ];
+    let (items, path) = path_of_classes(&classes, &boxes);
+    spacing_of(
+        &items,
+        &path,
+        HEIGHT,
+        &KINDS,
+        &[],
+        [0; crate::script::KINDS],
+        PageSpacing::default(),
+    )
+}
+
+fn pair_spaced(spacing: Spacing, digits: [(i32, i32); 2]) -> bool {
+    let linker = kinded(spacing);
+    let before = Tail {
+        class: ASCII_DIGIT,
+        x0: digits[0].0,
+        x1: digits[0].1,
+        pitched: false,
+    };
+    let gap = linker.gap(before, ASCII_DIGIT, digits[1].0, digits[1].1);
+    linker.link(ASCII_DIGIT, ASCII_DIGIT, gap).1
+}
+
+#[test]
+fn the_only_digit_pair_of_a_line_is_not_spaced_when_its_wider_digit_fills_the_step() {
+    let narrow_then_wide = [(79, 85), (101, 121)];
+    let spacing = word_digits_word(narrow_then_wide);
+    assert_eq!(spacing.digit_gap, 15, "{spacing:?}");
+    assert_eq!(spacing.digit_pitch, 29);
+    assert!(!pair_spaced(spacing, narrow_then_wide));
+    let two_narrow = [(79, 85), (101, 107)];
+    let spacing = word_digits_word(two_narrow);
+    assert_eq!(spacing.digit_pitch, 0);
+    assert!(pair_spaced(spacing, two_narrow));
+}
+
+#[test]
+fn a_line_with_one_digit_pair_takes_the_digit_pitch_of_its_page() {
+    let two_narrow = [(79, 85), (101, 107)];
+    let mut spacing = word_digits_word(two_narrow);
+    assert_eq!((spacing.digit_pitch, spacing.digit_step), (0, 22));
+    assert_eq!(spacing.pitches.mean(), 0);
+    let page_pitch = 22 * 1000 / spacing.height;
+    spacing.take_page_pitch(page_pitch);
+    assert_eq!(spacing.digit_pitch, page_pitch * spacing.height / 1000);
+    assert!(!pair_spaced(spacing, two_narrow));
+}
+
+#[test]
+fn a_page_pitch_far_from_the_step_of_a_line_is_not_taken() {
+    let two_narrow = [(79, 85), (101, 107)];
+    for page_step in [14, 30] {
+        let mut spacing = word_digits_word(two_narrow);
+        spacing.take_page_pitch(page_step * 1000 / spacing.height);
+        assert_eq!(spacing.digit_pitch, 0, "{page_step}");
+        assert!(pair_spaced(spacing, two_narrow), "{page_step}");
+    }
+    let mut none = Spacing::new(Some(8), 0, HEIGHT);
+    none.take_page_pitch(500);
+    assert_eq!(none.digit_pitch, 0);
+}
+
+#[test]
+fn a_line_reports_the_digit_pitch_it_shows_for_the_page() {
+    let spacing = word_digits_word([(79, 85), (101, 121)]);
+    assert_eq!(spacing.pitches.mean(), 29 * 1000 / spacing.height);
+    let mut kept = spacing;
+    kept.take_page_pitch(600);
+    assert_eq!(kept.digit_pitch, 29);
+}
+
+fn short_line(page: PageSpacing) -> (Spacing, [(i32, i32); 4]) {
+    let boxes = [(0, 30), (34, 62), (68, 82), (96, 124)];
+    let (items, path) = path_of_class(0, &boxes);
+    let spacing = spacing_of(
+        &items,
+        &path,
+        40,
+        &KINDS,
+        &[],
+        [0; crate::script::KINDS],
+        page,
+    );
+    (spacing, boxes)
+}
+
+fn syllables_spaced(spacing: Spacing, boxes: &[(i32, i32)], at: usize) -> bool {
+    let linker = kinded(spacing);
+    let before = Tail {
+        class: 0,
+        x0: boxes[at - 1].0,
+        x1: boxes[at - 1].1,
+        pitched: false,
+    };
+    let gap = linker.gap(before, 0, boxes[at].0, boxes[at].1);
+    linker.link(0, 0, gap).1
+}
+
+#[test]
+fn a_line_with_too_few_syllables_is_measured_by_the_pitch_of_its_page() {
+    let (alone, boxes) = short_line(PageSpacing::default());
+    assert_eq!(alone.pitch, 0);
+    assert!(syllables_spaced(alone, &boxes, 3));
+    let shown = 34 * 1000 / alone.height;
+    let (beside, boxes) = short_line(PageSpacing {
+        syllable_pitch: shown,
+        ..PageSpacing::default()
+    });
+    assert_eq!(beside.pitch, shown * beside.height / 1000);
+    for at in 1..4 {
+        assert!(!syllables_spaced(beside, &boxes, at), "{at}");
+    }
+    assert_eq!(beside.syllables.mean(), 0);
+}
+
+#[test]
+fn a_line_that_shows_the_pitch_of_its_syllables_keeps_it_and_reports_it() {
+    let boxes: Vec<(i32, i32)> = (0..7).map(|at| (at * 34, at * 34 + 28)).collect();
+    let (items, path) = path_of_class(0, &boxes);
+    let spacing = spacing_of(
+        &items,
+        &path,
+        40,
+        &KINDS,
+        &[],
+        [0; crate::script::KINDS],
+        PageSpacing {
+            syllable_pitch: 1200,
+            ..PageSpacing::default()
+        },
+    );
+    assert_eq!(spacing.pitch, 34);
+    assert_eq!(spacing.syllables.mean(), 34 * 1000 / spacing.height);
+}
+
+#[test]
+fn a_line_with_no_syllable_takes_no_pitch_from_its_page() {
+    let boxes = [(0, 12), (15, 27), (30, 42), (64, 76)];
+    let (items, path) = path_of_class(ASCII_LETTER, &boxes);
+    let spacing = spacing_of(
+        &items,
+        &path,
+        HEIGHT,
+        &KINDS,
+        &[],
+        [0; crate::script::KINDS],
+        PageSpacing {
+            syllable_pitch: 850,
+            ..PageSpacing::default()
+        },
+    );
+    assert_eq!(spacing.pitch, 0);
 }

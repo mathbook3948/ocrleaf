@@ -198,6 +198,24 @@ fn small_letters_on_a_tilted_page_are_not_read_as_one_wider_glyph() {
 }
 
 #[test]
+fn the_short_last_line_of_a_paragraph_is_spaced_by_the_pitch_of_its_page() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["ko-small"], &["clean"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(text.contains("\n수 있습니다.\n"), "{text}");
+    assert!(text.contains("\n겠습니다.\n"), "{text}");
+}
+
+#[test]
+fn a_two_digit_number_beside_syllables_is_not_spaced_inside() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["ko-minutes"], &["clean"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(text.contains("제12차"), "{text}");
+    assert!(text.contains("3월 12일"), "{text}");
+}
+
+#[test]
 fn a_han_character_is_not_read_as_its_look_alike_of_another_writing_system() {
     let mut reader = Engine::new().unwrap();
     for (page, wanted) in [

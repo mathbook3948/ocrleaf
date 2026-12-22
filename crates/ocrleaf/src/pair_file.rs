@@ -109,7 +109,7 @@ impl<'a> Pairs<'a> {
 
     /// What the stored pair of the two classes makes of the projected feature, or `None` when
     /// they form no stored pair.
-    pub fn judge(&self, one: u32, other: u32, projected: &[i32]) -> Option<Verdict> {
+    pub fn judge(&self, one: u32, other: u32, projected: &[i16]) -> Option<Verdict> {
         let wanted = (one.min(other), one.max(other));
         let mut low = 0;
         let mut high = self.len();

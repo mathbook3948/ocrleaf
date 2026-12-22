@@ -10,6 +10,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Changed
 
+- A page is read in about 60 % of the time, with the same text, since the distances to the templates are now computed in 16-bit numbers.
 - A page between 200 and 300 dpi takes about as long to read as the same page scanned at 300 dpi, since it is now enlarged to it, and one too large to enlarge within the size limit is still read at its own resolution.
 
 ### Fixed

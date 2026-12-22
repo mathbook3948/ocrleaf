@@ -1197,3 +1197,19 @@ fn a_small_page_of_a_few_lines_turned_by_a_half_is_detected_at_300_dpi() {
     let text = reader.finish().unwrap();
     assert_eq!(text.rotation, 180);
 }
+
+#[test]
+fn the_text_is_the_same_for_every_number_of_threads() {
+    let page = image_of(&find_case("en-memo", "clean")).0;
+    let read = |options: &Options| {
+        read_gray(page.width, page.height, Some(300), &page.pixels, options).unwrap()
+    };
+    let alone = read(&Options::default().threads(1));
+    assert!(!alone.lines.is_empty());
+    assert_eq!(read(&Options::default()), alone);
+    assert_eq!(read(&Options::default().threads(0)), alone);
+    assert_eq!(read(&Options::default().threads(3)), alone);
+    assert_eq!(Options::default().threads(0).thread_count(), 1);
+    assert_eq!(Options::default().threads(3).thread_count(), 3);
+    assert!(Options::default().thread_count() >= 1);
+}

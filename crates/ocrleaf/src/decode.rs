@@ -13,6 +13,7 @@ use crate::recognizer::Ranked;
 use crate::recognizer::Recognition;
 use crate::recognizer::Recognizer;
 use crate::script::Kind;
+use crate::script::Systems;
 use crate::template_file::BEARING_LEN;
 use crate::template_file::REACH_LEN;
 use crate::work;
@@ -251,12 +252,16 @@ pub(crate) struct Linker<'a> {
 }
 
 impl Linker<'_> {
+    fn systems_of(&self, class: u32) -> u8 {
+        self.systems.get(class as usize).copied().unwrap_or(0)
+    }
+
     pub(crate) fn script_cost(&self, class: u32) -> i64 {
         let kind = kind_at(self.kinds, class);
         let unseen = self.bigrams.is_some_and(|bigrams| bigrams.is_unseen(class)) as i64
             * i64::from(self.unseen_weight);
-        let systems = self.systems.get(class as usize).copied().unwrap_or(0);
-        let script = self.spacing.script[kind.index()] + self.spacing.system[usize::from(systems)];
+        let systems = usize::from(self.systems_of(class));
+        let script = self.spacing.script[kind.index()] + self.spacing.system[systems];
         i64::from(script) * i64::from(self.script_weight) / 16 + unseen
     }
 
@@ -605,6 +610,7 @@ pub(crate) struct Word {
     pub(crate) distance_sum: u64,
     pub(crate) width_sum: u32,
     pub(crate) chars: u32,
+    pub(crate) systems: Systems,
 }
 
 /// Adds the characters of a reading to words that end in the character `previous` names, and
@@ -632,17 +638,23 @@ pub(crate) fn append_words(
                 word.distance_sum += distance;
                 word.width_sum += (edge.x1 - edge.x0).max(0) as u32;
                 word.chars += 1;
+                word.systems.add(linker.systems_of(class));
             }
-            _ => words.push(Word {
-                text: char_of(class).to_string(),
-                x0: edge.x0,
-                y0: edge.y0,
-                x1: edge.x1,
-                y1: edge.y1,
-                distance_sum: distance,
-                width_sum: (edge.x1 - edge.x0).max(0) as u32,
-                chars: 1,
-            }),
+            _ => {
+                let mut systems = Systems::default();
+                systems.add(linker.systems_of(class));
+                words.push(Word {
+                    text: char_of(class).to_string(),
+                    x0: edge.x0,
+                    y0: edge.y0,
+                    x1: edge.x1,
+                    y1: edge.y1,
+                    distance_sum: distance,
+                    width_sum: (edge.x1 - edge.x0).max(0) as u32,
+                    chars: 1,
+                    systems,
+                });
+            }
         }
         *previous = Some(Tail {
             class,

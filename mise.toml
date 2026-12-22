@@ -32,6 +32,7 @@ description = "Everything of check besides the tests that read whole pages throu
 depends = ["check-fast"]
 run = [
   "cargo clippy --workspace --all-targets -- -D warnings",
+  "cargo clippy --package ocrleaf --lib -- -D warnings",
   "cargo rustdoc --package ocrleaf -- -D warnings",
   "cargo test --workspace -- --skip stream::",
 ]

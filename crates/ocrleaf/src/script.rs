@@ -132,12 +132,12 @@ pub(crate) fn tells_system(systems: u8) -> bool {
     systems != 0 && systems != (1 << SYSTEMS) - 1
 }
 
-/// How many Han characters of each writing system a page has shown so far, counting only those
-/// that not every system writes, which tells a look-alike of another system from the character
-/// the page means.
+/// How many Han characters of each writing system a text shows, counting only those that not
+/// every system writes, which tells a look-alike of another system from the character the page
+/// means.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Systems {
-    seen: [u32; SYSTEMS],
+    seen: [u64; SYSTEMS],
 }
 
 impl Systems {
@@ -152,9 +152,28 @@ impl Systems {
         }
     }
 
-    /// The characters shown of each writing system.
-    pub(crate) fn seen(&self) -> [u32; SYSTEMS] {
-        self.seen
+    /// Counts the characters of a part of the text, each as much as `weight`, so that what the
+    /// reader is sure of outweighs what it read from noise.
+    pub(crate) fn take(&mut self, part: Self, weight: u32) {
+        for (seen, more) in self.seen.iter_mut().zip(part.seen) {
+            *seen = seen.saturating_add(more.saturating_mul(u64::from(weight)));
+        }
+    }
+
+    /// The characters shown of each writing system as counts of which the largest is at most
+    /// `mass`, where `unit` is the weight of one character, so that a long page holds its
+    /// writing system no harder than a short one.
+    pub(crate) fn prior(&self, unit: u32, mass: u32) -> [u32; SYSTEMS] {
+        let most = self.seen.into_iter().max().unwrap_or(0);
+        let full = u64::from(unit.max(1)).saturating_mul(u64::from(mass));
+        let (scale, unit) = if most > full {
+            (u128::from(mass), u128::from(most))
+        } else {
+            (1, u128::from(unit.max(1)))
+        };
+        self.seen.map(|seen| {
+            u32::try_from((u128::from(seen) * scale + unit / 2) / unit).unwrap_or(u32::MAX)
+        })
     }
 }
 

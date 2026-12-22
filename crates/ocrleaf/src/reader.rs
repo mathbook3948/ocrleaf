@@ -286,15 +286,6 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// The writing systems of the class of a character, or none for one the templates lack.
-    pub(crate) fn systems_of(&self, c: char) -> u8 {
-        let templates = self.recognizer.templates();
-        templates
-            .class_of(c)
-            .and_then(|class| templates.systems().get(class).copied())
-            .unwrap_or(0)
-    }
-
     fn weights(&self, height: i32) -> Weights {
         Weights {
             params: self.params,

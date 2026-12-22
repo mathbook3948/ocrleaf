@@ -332,15 +332,16 @@ fn read_pair(reader: &mut Engine, case: &EvalCase) -> Pair {
                 language_model,
                 orientation: true,
                 script_prior: shown.prior(PAGE_SCRIPT_MASS),
-                systems_seen: systems.seen(),
+                systems_seen: systems.prior(1, PAGE_SCRIPT_MASS),
                 ..ReadOptions::default()
             };
             slot.push(reader.decode_line(&segmented, &mut scored, options));
         }
         if let Some(text) = texts[1].last() {
             shown.add(text, 1000);
-            for c in text.chars() {
-                systems.add(reader.systems_of(c));
+            let templates = reader.recognizer.templates();
+            for class in text.chars().filter_map(|c| templates.class_of(c)) {
+                systems.add(templates.systems()[class]);
             }
         }
     }

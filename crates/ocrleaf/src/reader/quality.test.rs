@@ -228,6 +228,20 @@ fn a_syllable_is_told_from_a_look_alike_past_its_two_nearest() {
 }
 
 #[test]
+fn a_han_character_is_told_from_a_look_alike_one_stroke_away() {
+    let mut reader = Engine::new().unwrap();
+    for (page, wanted) in [
+        ("zh-hans-notice", "凌晨的访问量"),
+        ("ja-plan", "お問い合わせ"),
+        ("zh-hant-terms", "服務內容"),
+    ] {
+        let case = &selected(&[page], &["clean"])[0];
+        let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+        assert!(text.contains(wanted), "{page} {wanted}: {text}");
+    }
+}
+
+#[test]
 fn a_word_broken_between_two_lines_is_read_with_the_line_above() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["ko-report"], &["clean"])[0];

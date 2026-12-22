@@ -27,8 +27,9 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - The penalty grows with the square of the disagreement and has no ceiling short of its number range, since under a ceiling a class far from the ink box in size or place paid no more than one a little off and took the glyph on shape alone.
 - The candidate that the shape alone ranks first always stays among the decoder's candidates, so a font that sets a glyph larger than the template fonts do cannot hide it from the language model.
 - Rare look-alikes, such as fullwidth Latin letters and digits, carry a prior penalty.
-- Look-alike Hangul, kana, and CJK symbol pairs, one stroke apart as 통 and 동 are or one bend apart as く and the left angle bracket are, get a discriminant direction of their own, kept only when it beats the class means with each template font left out in turn, and its verdict is a margin the language model can overrule only when it is narrow.
-- A class is paired with its six nearest look-alikes, since pairs with farther ones no longer change what the pages read.
+- Look-alike Hangul, kana, Han, and CJK symbol pairs, one stroke apart as 통 and 동 are or one bend apart as く and the left angle bracket are, get a discriminant direction of their own, kept only when it beats the class means with each template font left out in turn, and its verdict is a margin the language model can overrule only when it is narrow.
+- A syllable, a kana, or a CJK symbol is paired with its six nearest look-alikes and a Han character with its two nearest, since pairs with farther ones no longer change what the pages read.
+- Letters, digits, and geometric shapes take no pairs, since their look-alikes are told by size and position, which a direction in the shape space does not hold.
 - A weight of a pair direction is stored in four bits, since the directions read the same with them as with a byte each and a pair then takes half the room.
 - The package job fails a packed crate at the size limit of the registry, so a rebuild of the data cannot pass it unseen.
 - The nearest class is judged against every class of its shortlist that it shares a pair with, and one that wins its pair takes the lead, so a look-alike that a third class edges out of second place still meets its pair.

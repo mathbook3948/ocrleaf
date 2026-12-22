@@ -191,6 +191,21 @@ fn as_signed(byte: u8) -> i32 {
     i32::from(byte as i8)
 }
 
+const LARGEST_DIFFERENCE: i32 = COARSE_CLAMP - i8::MIN as i32;
+const _: () = assert!(LARGEST_DIFFERENCE.pow(2) as usize <= i32::MAX as usize / MAX_DIM_FULL);
+const _: () = assert!(i8::MIN as i64 * i16::MIN as i64 <= i64::MAX / FEATURE_DIM as i64);
+
+fn squared_distance<'s>(projected: &[i32], stored: impl Iterator<Item = &'s u8>) -> u32 {
+    projected
+        .iter()
+        .zip(stored)
+        .map(|(&target, &stored)| {
+            let difference = target.wrapping_sub(as_signed(stored));
+            difference.wrapping_mul(difference)
+        })
+        .fold(0, i32::wrapping_add) as u32
+}
+
 fn keep_nearest_of_each_class(sorted: &mut [Candidate]) -> usize {
     let mut kept = 0;
     for at in 0..sorted.len() {
@@ -527,15 +542,7 @@ impl<'a> Recognizer<'a> {
             let stored = templates.coarse_all()[row * coarse_width..][..coarse_width]
                 .iter()
                 .chain(templates.fine(row));
-            let distance: i32 = projected
-                .iter()
-                .zip(stored)
-                .map(|(&target, &stored)| {
-                    let difference = target - as_signed(stored);
-                    difference * difference
-                })
-                .sum();
-            distances[count] = distance as u32;
+            distances[count] = squared_distance(projected, stored);
             count += 1;
         }
         work::add((count * templates.dim_full) as u64);
@@ -562,8 +569,10 @@ impl<'a> Recognizer<'a> {
             let accumulated: i64 = weights
                 .iter()
                 .zip(buffers.feature.iter())
-                .map(|(&weight, &value)| i64::from(as_signed(weight)) * i64::from(value))
-                .sum();
+                .map(|(&weight, &value)| {
+                    i64::from(as_signed(weight)).wrapping_mul(i64::from(value))
+                })
+                .fold(0, i64::wrapping_add);
             let scaled = (accumulated * templates.multiplier + (1i64 << (templates.shift - 1)))
                 >> templates.shift;
             buffers.projected[row] =
@@ -585,29 +594,20 @@ impl<'a> Recognizer<'a> {
             if !self.style.reads(self.places[row]) {
                 continue;
             }
-            let mut distance = 0i32;
-            for (&target, &stored) in projected[..coarse_width].iter().zip(centroid) {
-                let difference = target - as_signed(stored);
-                distance += difference * difference;
-            }
             insert_sorted(
                 &mut shortlist,
                 &mut len,
                 Candidate {
                     class: row as u32,
-                    distance: distance as u32,
+                    distance: squared_distance(&projected[..coarse_width], centroid.iter()),
                 },
             );
         }
         work::add((templates.rows * coarse_width) as u64);
         for candidate in &mut shortlist[..len] {
             let fine = templates.fine(candidate.class as usize);
-            let mut distance = candidate.distance as i32;
-            for (&target, &stored) in projected[coarse_width..templates.dim_full].iter().zip(fine) {
-                let difference = target - as_signed(stored);
-                distance += difference * difference;
-            }
-            candidate.distance = distance as u32;
+            let rest = &projected[coarse_width..templates.dim_full];
+            candidate.distance += squared_distance(rest, fine.iter());
             candidate.class = templates.class_of_row(candidate.class as usize) as u32;
         }
         shortlist[..len].sort_by_key(|candidate| (candidate.distance, candidate.class));
@@ -631,18 +631,10 @@ impl<'a> Recognizer<'a> {
             let stored = templates.coarse_all()[row * coarse_width..][..coarse_width]
                 .iter()
                 .chain(templates.fine(row));
-            let distance: i32 = projected
-                .iter()
-                .zip(stored)
-                .map(|(&target, &stored)| {
-                    let difference = target - as_signed(stored);
-                    difference * difference
-                })
-                .sum();
             matched += 1;
             let found = Candidate {
                 class,
-                distance: distance as u32,
+                distance: squared_distance(projected, stored),
             };
             match shortlist[..*len]
                 .iter_mut()

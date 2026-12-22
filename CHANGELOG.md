@@ -17,6 +17,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A short Korean line, such as the last line of a paragraph or a heading like `제1장 총강`, is no longer spaced inside a word, since a line with too few syllables to show their pitch now takes the pitch the page has shown.
 - A two-digit number beside Korean syllables, such as `12일` or `제12차`, is no longer spaced inside when it is the only number of its line, since one pair of digits now shows the digit pitch of a line and a line with too few digits takes the pitch the page has shown.
 - A Han character is far less often read as its look-alike of another writing system, such as `賽` for `赛` or `単` for `单` on a page of simplified Chinese, since a page now tells from the characters it has shown which of simplified Chinese, traditional Chinese, and Japanese it writes.
 - A word that follows one ending in f, such as the "all" of "of all", is no longer joined to it when the hook of the f narrows the gap to that between two letters of the line.

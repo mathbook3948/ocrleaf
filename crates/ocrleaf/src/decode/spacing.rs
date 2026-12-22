@@ -84,8 +84,8 @@ pub(crate) struct Tail {
 pub(crate) struct Spacing {
     /// The separation from which a gap is a word gap, or `None` for a line with no spaces.
     pub(crate) word_gap: Option<i32>,
-    /// The distance between the centers of two neighbouring syllables of one word, or zero when
-    /// the line has too few syllables to tell.
+    /// The distance between the centers of two neighbouring syllables of one word, which a line
+    /// with too few syllables takes from its page, or zero when neither can tell.
     pub(crate) pitch: i32,
     /// The height of the text of the line, which stands for its em where a share of an em is
     /// turned into pixels.
@@ -107,6 +107,9 @@ pub(crate) struct Spacing {
     pub(crate) digit_step: i32,
     /// The digit pitch the line shows, for the page to judge a line with too few digits by.
     pub(crate) pitches: WordGaps,
+    /// The pitch of the syllables that the line shows, for the page to measure a line with too
+    /// few syllables by.
+    pub(crate) syllables: WordGaps,
     /// The cost in sixteenths of a bit of a character of each kind, from how many characters of
     /// the first reading of the line are of it.
     pub(crate) script: [u32; KINDS],
@@ -119,6 +122,14 @@ pub(crate) struct Spacing {
     /// Whether the line has no gap but those between digits, at the pitch of one number, and the
     /// page had shown no word gap yet to judge them by.
     pub(crate) undecided: bool,
+}
+
+/// What the lines of a page read so far tell a line too short to show it itself, each in
+/// thousandths of a line height: the mean word gap and the mean pitch of the syllables.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PageSpacing {
+    pub(crate) word_gap: i32,
+    pub(crate) syllable_pitch: i32,
 }
 
 /// The word gaps of the lines of a page, each as a thousandth of the height of its line, so
@@ -167,6 +178,7 @@ impl Spacing {
             digit_pitch: 0,
             digit_step: 0,
             pitches: WordGaps::default(),
+            syllables: WordGaps::default(),
             script: [0; KINDS],
             system: [0; 1 << SYSTEMS],
             words: WordGaps::default(),
@@ -493,11 +505,17 @@ pub(crate) fn spacing_of(
     kinds: &[Kind],
     bearings: &[u8],
     prior: [u32; KINDS],
-    page_gap: i32,
+    page: PageSpacing,
 ) -> Spacing {
     let found = placed(scored, path, kinds, height);
     let height = text_height(&found, height);
-    let pitch = syllable_pitch(&found);
+    let shown = syllable_pitch(&found);
+    let pitch = if shown == 0 && found.iter().any(|glyph| glyph.kind == Kind::Hangul) {
+        page.syllable_pitch * height / 1000
+    } else {
+        shown
+    };
+    let page_gap = page.word_gap;
     let measure = Measure {
         kinds,
         bearings,
@@ -592,6 +610,12 @@ pub(crate) fn spacing_of(
     let filled = steps.pitch - steps.widest < spacing.digit_gap;
     if digits == 0 && steps.count >= 1 && (closed * 2 > digit_pairs.len() || filled) {
         spacing.digit_pitch = steps.pitch;
+    }
+    if shown > 0 {
+        spacing.syllables = WordGaps {
+            sum: i64::from(shown) * 1000 / i64::from(height.max(1)),
+            count: 1,
+        };
     }
     spacing.digit_step = steps.pitch;
     if spacing.digit_pitch > 0 {

@@ -1039,8 +1039,9 @@ impl<'a> Matcher<'a> {
                 });
             candidate.distance.saturating_add(extra)
         };
+        let set_in_cells = context.is_some_and(|context| context.set_in_cells);
         let is_bar = |candidate: &Candidate| {
-            BARS.contains(&self.templates.char_of(candidate.class as usize))
+            set_in_cells && BARS.contains(&self.templates.char_of(candidate.class as usize))
         };
         let bar = recognition.shortlist[..recognition.len]
             .iter()

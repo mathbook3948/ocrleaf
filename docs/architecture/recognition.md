@@ -34,6 +34,9 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - A Hangul jamo outside a syllable is a rare class too, since a piece of a syllable or a blurred letter has the shape of one.
 - The confidence of a jamo leaves the prior of a rare class out, since the decoder gives the prior back to a jamo that stands apart from words and a word of one jamo would otherwise fall under the bar of a sure reading.
 - A mathematical operator is a rare class as a jamo is, and its confidence leaves the prior out the same way.
+- The Han character `一` and the long vowel mark `ー` are one stroke in a gothic face, so on a line set in cells the two rank one step apart at the distance of the nearer one and the language model chooses between them.
+- A line that is not set in cells keeps the two apart, since an arrow of a Korean page took the long vowel mark at the distance of the Han character.
+- The two share the judged distance and not the shape distance alone, since the shape of one with the size penalty of the other is a score that neither class earned, and it read an arrow as the long vowel mark.
 - Look-alike Hangul, kana, Han, and CJK symbol pairs, one stroke apart as 통 and 동 are or one bend apart as く and the left angle bracket are, get a discriminant direction of their own, kept only when it beats the class means with each template font left out in turn, and its verdict is a margin the language model can overrule only when it is narrow.
 - A syllable, a kana, or a CJK symbol is paired with its six nearest look-alikes and a Han character with its two nearest, since pairs with farther ones no longer change what the pages read.
 - Letters, digits, and geometric shapes take no pairs, since their look-alikes are told by size and position, which a direction in the shape space does not hold.

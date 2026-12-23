@@ -506,3 +506,33 @@ fn a_middle_dot_of_japanese_text_is_the_katakana_middle_dot() {
     );
     assert!(!text.contains(['\u{318D}', '\u{00B7}']), "{text}");
 }
+
+#[test]
+fn a_long_vowel_mark_of_a_gothic_face_is_not_the_han_one() {
+    let text = read_render("bars-zen-kaku-gothic-new-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert!(
+        lines[0].starts_with("\u{30B3}\u{30D4}\u{30FC}\u{306F}\u{4E00}\u{679A}"),
+        "{text}"
+    );
+    assert!(lines[1].starts_with("\u{30E1}\u{30FC}\u{30EB}"), "{text}");
+    assert!(lines[2].starts_with("\u{30AB}\u{30FC}\u{30C9}"), "{text}");
+    assert!(
+        lines[2].contains("\u{4E00}\u{4EBA}\u{4E00}\u{679A}"),
+        "{text}"
+    );
+    assert!(!text.contains('\u{FF0D}'), "{text}");
+}
+
+#[test]
+fn a_han_one_of_a_chinese_gothic_page_is_no_long_vowel_mark() {
+    let text = read_render("ones-noto-sans-sc-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 2, "{text}");
+    assert!(lines[0].starts_with("\u{4E00}\u{3001}"), "{text}");
+    assert!(lines[0].contains("\u{7B2C}\u{4E00}\u{4E2A}"), "{text}");
+    assert!(lines[1].contains("\u{5341}\u{4E00}\u{9875}"), "{text}");
+    assert_eq!(text.matches('\u{4E00}').count(), 6, "{text}");
+    assert!(!text.contains(['\u{30FC}', '\u{FF0D}']), "{text}");
+}

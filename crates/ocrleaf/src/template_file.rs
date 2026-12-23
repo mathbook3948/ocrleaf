@@ -2,11 +2,11 @@ use crate::features::FEATURE_DIM;
 use crate::recognizer::SHORTLIST;
 
 /// The bytes that open a template file.
-pub const MAGIC: [u8; 8] = *b"OCRLTPL\x07";
+pub const MAGIC: [u8; 8] = *b"OCRLTPL\x08";
 /// How many classes one entry of the character index spans.
 pub const INDEX_SPAN: usize = 256;
 /// The length of the fixed header.
-pub const HEADER_LEN: usize = 76;
+pub const HEADER_LEN: usize = 80;
 #[cfg(any(feature = "build", test))]
 const PARAMS_AT: usize = 8 + 4 * 8;
 /// The bytes one class takes in the statistics section.
@@ -16,6 +16,8 @@ pub const REACH_LEN: usize = 2;
 /// The sides of one class in the bearing section: its left and its right.
 pub const BEARING_LEN: usize = 2;
 const BEARING_BYTES: usize = 2;
+/// The bytes of one entry of the middle section: its class and the shape of the class.
+pub const MIDDLE_LEN: usize = 4 + STATS_LEN;
 
 /// The mean side bearings of every class: the room that the advance of a class leaves on the
 /// left of its ink, and then on the right, as the mean over the template fonts, in signed
@@ -189,6 +191,16 @@ pub struct Templates<'a> {
     reaches: &'a [u8],
     bearings: &'a [u8],
     systems: &'a [u8],
+    middles: &'a [u8],
+}
+
+fn shape_at(row: &[u8]) -> ClassShape {
+    let value = |n: usize| i16::from_le_bytes([row[2 * n], row[2 * n + 1]]);
+    ClassShape {
+        height: value(0),
+        offset: value(1),
+        width: value(2),
+    }
 }
 
 pub(crate) fn read_u32(bytes: &[u8], at: usize) -> u32 {
@@ -233,6 +245,10 @@ impl<'a> Templates<'a> {
         if variants > (STYLE_SLOTS - 1) * classes {
             return Err(TemplateError::Dimensions);
         }
+        let middles = field(17) as usize;
+        if middles > classes {
+            return Err(TemplateError::Dimensions);
+        }
         let rows = classes + variants;
         if multiplier < 1
             || !(MIN_SHIFT..=MAX_SHIFT).contains(&shift)
@@ -254,8 +270,9 @@ impl<'a> Templates<'a> {
             product(classes, REACH_LEN)?,
             product(classes, BEARING_LEN * BEARING_BYTES)?,
             classes,
+            product(middles, MIDDLE_LEN)?,
         ];
-        let mut sections: [&[u8]; 10] = [&[]; 10];
+        let mut sections: [&[u8]; 11] = [&[]; 11];
         let mut at = HEADER_LEN;
         for (slot, size) in sections.iter_mut().zip(sizes) {
             let end = at.checked_add(size).ok_or(TemplateError::Layout)?;
@@ -296,6 +313,14 @@ impl<'a> Templates<'a> {
         if sections[9].iter().any(|&systems| systems >> SYSTEMS != 0) {
             return Err(TemplateError::Range);
         }
+        let mut last = None;
+        for entry in sections[10].as_chunks::<MIDDLE_LEN>().0 {
+            let class = read_u32(entry, 0) as usize;
+            if class >= classes || last >= Some(class) {
+                return Err(TemplateError::Range);
+            }
+            last = Some(class);
+        }
         Ok(Self {
             classes,
             rows,
@@ -315,6 +340,7 @@ impl<'a> Templates<'a> {
             reaches: sections[7],
             bearings: sections[8],
             systems: sections[9],
+            middles: sections[10],
         })
     }
 
@@ -416,13 +442,24 @@ impl<'a> Templates<'a> {
 
     /// The size and position statistics of a class.
     pub fn shape(&self, class: usize) -> ClassShape {
-        let row = &self.stats[class * STATS_LEN..(class + 1) * STATS_LEN];
-        let value = |n: usize| i16::from_le_bytes([row[2 * n], row[2 * n + 1]]);
-        ClassShape {
-            height: value(0),
-            offset: value(1),
-            width: value(2),
+        shape_at(&self.stats[class * STATS_LEN..(class + 1) * STATS_LEN])
+    }
+
+    /// The size and position of a full-width mark as the fonts draw it that set such marks in
+    /// the middle of their cells, which the fonts of traditional Chinese do. `None` for a class
+    /// that those fonts draw as every font does.
+    pub fn middle(&self, class: usize) -> Option<ClassShape> {
+        let entry = |at: usize| &self.middles[at * MIDDLE_LEN..(at + 1) * MIDDLE_LEN];
+        let (mut low, mut high) = (0, self.middles.len() / MIDDLE_LEN);
+        while low < high {
+            let at = low + (high - low) / 2;
+            match (read_u32(entry(at), 0) as usize).cmp(&class) {
+                std::cmp::Ordering::Less => low = at + 1,
+                std::cmp::Ordering::Greater => high = at,
+                std::cmp::Ordering::Equal => return Some(shape_at(&entry(at)[4..])),
+            }
         }
+        None
     }
 
     /// The reach of every class, `REACH_LEN` bytes each: how far the ink of the class may stand
@@ -483,6 +520,9 @@ pub struct TemplateData {
     pub bearings: Vec<[i16; BEARING_LEN]>,
     /// The writing systems of every class, as bits. A class past the end of the list has none.
     pub systems: Vec<u8>,
+    /// The classes that the fonts of traditional Chinese set in the middle of their cells, in
+    /// ascending order, each with its size and position in those fonts.
+    pub middles: Vec<(u32, ClassShape)>,
 }
 
 /// The bytes of a template file with its weights replaced by `params`, everything else kept.
@@ -526,7 +566,7 @@ pub fn serialize(data: &TemplateData) -> Vec<u8> {
     ]
     .into_iter()
     .chain(data.params.fields())
-    .chain([data.variants.len() as u32])
+    .chain([data.variants.len() as u32, data.middles.len() as u32])
     {
         out.extend_from_slice(&value.to_le_bytes());
     }
@@ -558,6 +598,12 @@ pub fn serialize(data: &TemplateData) -> Vec<u8> {
         out.extend(bearing.iter().flat_map(|side| side.to_le_bytes()));
     }
     out.extend((0..classes).map(|class| data.systems.get(class).copied().unwrap_or_default()));
+    for (class, shape) in &data.middles {
+        out.extend_from_slice(&class.to_le_bytes());
+        for value in [shape.height, shape.offset, shape.width] {
+            out.extend_from_slice(&value.to_le_bytes());
+        }
+    }
     out
 }
 

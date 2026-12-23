@@ -25,6 +25,7 @@ fn template_bytes(chars: &str, seed: usize) -> Vec<u8> {
         reaches: Vec::new(),
         bearings: Vec::new(),
         systems: Vec::new(),
+        middles: Vec::new(),
     })
 }
 

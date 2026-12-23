@@ -170,12 +170,13 @@ pub(crate) fn contexts_of(
     recognizer: &Recognizer,
     scored: &[Scored],
     path: &[usize],
+    middle: bool,
 ) -> Vec<LineContext> {
     let glyphs: Vec<Recognition> = path
         .iter()
         .filter_map(|&index| scored[index].recognition)
         .collect();
-    recognizer.calibrations(&glyphs)
+    recognizer.calibrations(&glyphs, middle)
 }
 
 /// What every character read with the language model gets back: the share `params.relief` of

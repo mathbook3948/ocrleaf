@@ -132,6 +132,23 @@ pub(crate) fn tells_system(systems: u8) -> bool {
     systems != 0 && systems != (1 << SYSTEMS) - 1
 }
 
+/// Whether a page sets its full-width marks in the middle of their cells, as a page of
+/// traditional Chinese does, from the characters of each kind it has `shown` and the characters
+/// of each writing system it has `seen`. Ideographic characters are the kind it has shown most,
+/// so that a Han character read from noise on a page of letters decides nothing, and it has seen
+/// more characters of traditional Chinese than of simplified Chinese and no fewer than of
+/// Japanese, since nearly every traditional character is a Japanese one too and only a kana or
+/// a character that Japanese alone writes tells the two apart.
+pub(crate) fn sets_marks_in_the_middle(shown: [u32; KINDS], seen: [u32; SYSTEMS]) -> bool {
+    let ideographic = Kind::Ideographic.index();
+    let leads = shown
+        .iter()
+        .enumerate()
+        .all(|(kind, &count)| kind == ideographic || count < shown[ideographic]);
+    let [simplified, traditional, japanese] = seen;
+    leads && traditional > simplified && traditional >= japanese
+}
+
 /// How many Han characters and kana of each writing system a text shows, counting only those
 /// that not every system writes, which tells a look-alike of another system from the character
 /// the page means.

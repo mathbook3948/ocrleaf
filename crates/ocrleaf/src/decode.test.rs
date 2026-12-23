@@ -2151,3 +2151,19 @@ fn a_jamo_is_turned_away_as_noise_by_its_distance_without_the_prior() {
     assert_eq!(read(1, reject + rare - 1), 1);
     assert_eq!(read(1, reject + rare + 1), 0);
 }
+
+#[test]
+fn a_syllable_is_never_read_from_an_edge_wider_than_the_line_is_tall() {
+    let kinds = [Kind::Hangul, Kind::AsciiLetter];
+    let read = |class: u32, width: i32| {
+        let items = vec![scored(0, 1, 0, width, &[(class, 60)])];
+        let linker = Linker {
+            kinds: &kinds,
+            ..linker(None, Some(8))
+        };
+        beam(&weights(), &linker, &items, 1).chars.len()
+    };
+    assert_eq!(read(0, HEIGHT), 1);
+    assert_eq!(read(0, HEIGHT + 1), 0);
+    assert_eq!(read(1, HEIGHT + 1), 1);
+}

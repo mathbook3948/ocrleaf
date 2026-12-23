@@ -278,6 +278,12 @@ impl Linker<'_> {
             && !matches!(kind_at(self.kinds, class), Kind::Neutral | Kind::WideMark)
     }
 
+    fn overflows_a_cell(&self, class: u32, edge: &Edge) -> bool {
+        self.spacing.height > 0
+            && edge.width() > self.spacing.height
+            && kind_at(self.kinds, class) == Kind::Hangul
+    }
+
     pub(crate) fn script_cost(&self, class: u32) -> i64 {
         let kind = kind_at(self.kinds, class);
         let unseen = self.bigrams.is_some_and(|bigrams| bigrams.is_unseen(class)) as i64
@@ -465,7 +471,8 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
 /// candidates, whose cost is the distance with the context penalty and the geometry of the
 /// edge plus what the language model says about the pair, or it is noise at a fixed cost.
 /// An ASCII letter or digit is never read from an edge that holds an empty column, since such
-/// a character is one piece across its width in every font. A character gets the relief of the
+/// a character is one piece across its width in every font. A Hangul syllable is never read from
+/// an edge wider than the line is tall, since a syllable fills a square cell at most. A character gets the relief of the
 /// linker back, though never more than the distance of the nearest candidate of its edge, and so
 /// does each piece left as noise: a stroke that sits on some class at no distance earns
 /// nothing, and a line of nothing but noise, whose typical distance is large, does not turn
@@ -539,6 +546,7 @@ pub(crate) fn beam_with_cost(
                     let prior = weights.distance(linker.rare) * i64::from(apart);
                     if own - prior > weights.reject()
                         || splits_a_letter(linker.kinds, candidate.class, &item.edge)
+                        || linker.overflows_a_cell(candidate.class, &item.edge)
                     {
                         continue;
                     }

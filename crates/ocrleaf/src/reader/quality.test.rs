@@ -275,6 +275,21 @@ fn a_blurred_letter_is_not_read_as_a_jamo_standing_alone() {
 }
 
 #[test]
+fn a_middle_dot_between_two_syllables_is_not_lost_into_a_syllable() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["ko-official"], &["clean"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    for wanted in [
+        "시\u{00B7}군\u{00B7}구립",
+        "읍\u{00B7}면\u{00B7}동 작은",
+        "대출\u{00B7}반납",
+        "토\u{00B7}일요일",
+    ] {
+        assert!(text.contains(wanted), "{wanted}: {text}");
+    }
+}
+
+#[test]
 fn two_letters_that_touch_are_not_read_as_an_operator_inside_a_word() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["en-fine-print"], &["scan150"])[0];

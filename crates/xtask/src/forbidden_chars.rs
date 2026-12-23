@@ -6,6 +6,8 @@ const VENDORED_PREFIXES: [&str; 1] = [".claude/skills/"];
 
 const QUOTED_SOURCES: [&str; 1] = [".github/assets/constitution.html"];
 
+const PAGE_TRUTHS: (&str, &str) = ("eval/pages/", ".tsv");
+
 const READMES: [&str; 3] = ["README.md", "README.ko.md", "crates/ocrleaf/README.md"];
 
 const FORBIDDEN: [(char, &str); 13] = [
@@ -58,6 +60,12 @@ pub fn is_quoted_source(path: &str) -> bool {
     QUOTED_SOURCES.contains(&path)
 }
 
+/// The truth of a corpus page keeps the characters the page sets, which the reader is measured
+/// on and which `xtask pages` writes.
+pub fn is_page_truth(path: &str) -> bool {
+    path.starts_with(PAGE_TRUTHS.0) && path.ends_with(PAGE_TRUTHS.1)
+}
+
 /// The line numbers, counted from 1, that sit inside a ```text block. In a
 /// README such a block holds what ocrleaf read from an example image, which
 /// `xtask readme` checks against ocrleaf itself, so its characters are output
@@ -96,10 +104,9 @@ pub fn run(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
 
     let mut violations = Vec::new();
     let project_files = String::from_utf8(listing.stdout)?;
-    for path in project_files
-        .split('\0')
-        .filter(|path| !path.is_empty() && !is_vendored(path) && !is_quoted_source(path))
-    {
+    for path in project_files.split('\0').filter(|path| {
+        !path.is_empty() && !is_vendored(path) && !is_quoted_source(path) && !is_page_truth(path)
+    }) {
         let Ok(bytes) = std::fs::read(workspace_root.join(path)) else {
             continue;
         };

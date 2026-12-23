@@ -547,3 +547,40 @@ fn a_capital_i_of_a_sans_face_is_not_a_small_l_where_the_words_tell() {
     assert!(lines[1].contains("Italy sell"), "{text}");
     assert!(lines[2].starts_with("In all, I will"), "{text}");
 }
+
+#[test]
+fn a_small_l_of_a_serif_face_is_not_a_capital_i_beside_one() {
+    let text = read_render("stems-noto-serif-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "Illinois is still ill, I told Bill.",
+            "I will list all eleven lilies."
+        ],
+        "{text}"
+    );
+}
+
+#[test]
+fn a_line_of_numbers_between_few_syllables_keeps_the_word_spaces_its_page_shows() {
+    let text = read_render("gaps-nanum-gothic-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert_eq!(
+        lines[1],
+        "\u{C804}\u{D654} 02-555-0102(\u{B0B4}\u{C120} 67), \u{D3C9}\u{C77C} 09:00~17:30 \u{C6B4}\u{C601}",
+        "{text}"
+    );
+}
+
+#[test]
+fn a_heading_set_with_wide_letter_spacing_takes_no_spaces_from_its_page() {
+    let text = read_render("tracking-nanum-gothic-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert_eq!(
+        lines[1], "\u{C815}\u{AE30}\u{D68C}\u{C758}\u{B85D}",
+        "{text}"
+    );
+}

@@ -275,6 +275,14 @@ fn a_blurred_letter_is_not_read_as_a_jamo_standing_alone() {
 }
 
 #[test]
+fn two_letters_that_touch_are_not_read_as_an_operator_inside_a_word() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["en-fine-print"], &["scan150"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(text.contains("the company"), "{text}");
+}
+
+#[test]
 fn a_stroke_on_a_chinese_page_is_not_read_as_a_kana() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["zh-hans-forum"], &["scan"])[0];

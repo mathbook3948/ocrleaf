@@ -649,6 +649,7 @@ fn a_glyph_set_taller_than_its_templates_stays_a_candidate_of_the_decoder() {
         em: 44 * EM_SCALE as i32,
         baseline: 676 * EM_SCALE as i32,
         middle: false,
+        set_in_cells: false,
     };
     let ranked = recognizer.rank(&recognition, Some(&context));
     let read: Vec<char> = ranked.items[..CANDIDATES]
@@ -690,6 +691,7 @@ fn the_confidence_distance_is_the_ranked_distance_under_the_committed_weights() 
         em: 44 * EM_SCALE as i32,
         baseline: 676 * EM_SCALE as i32,
         middle: false,
+        set_in_cells: false,
     };
     let ranked = recognizer.rank(&recognition, Some(&context));
     for item in &ranked.items[..ranked.len] {
@@ -708,6 +710,7 @@ fn the_confidence_distance_does_not_move_with_the_template_weights() {
         em: 44 * EM_SCALE as i32,
         baseline: 676 * EM_SCALE as i32,
         middle: false,
+        set_in_cells: false,
     };
     let class = recognition.shortlist[0].class;
     let judged = recognizer.confidence_distance(&recognition, class, Some(&context));
@@ -864,6 +867,7 @@ fn a_glyph_pays_more_the_further_its_box_is_from_the_shape_of_its_class() {
         em: 40 * EM_SCALE as i32,
         baseline: 100 * EM_SCALE as i32,
         middle: false,
+        set_in_cells: false,
     };
     let paid: Vec<u32> = (1..=12)
         .map(|tenths| {
@@ -892,6 +896,7 @@ fn the_penalty_of_a_box_of_any_size_stays_at_its_bound() {
         em: 1,
         baseline: 0,
         middle: false,
+        set_in_cells: false,
     };
     let ink = InkBox {
         x0: i32::MIN / 2,
@@ -925,6 +930,7 @@ fn a_mark_in_the_middle_of_its_cell_fits_a_page_that_sets_its_marks_there() {
         em: em * EM_SCALE as i32,
         baseline: baseline * EM_SCALE as i32,
         middle,
+        set_in_cells: false,
     };
     let penalty = |class: usize, middle: bool| {
         recognizer
@@ -1033,4 +1039,43 @@ fn a_mathematical_operator_is_a_rare_class_whose_confidence_leaves_the_prior_out
         .matcher
         .prior_under(&Penalty::of(&recognizer.params), arrow);
     assert_eq!(prior, 0);
+}
+
+#[test]
+fn a_katakana_middle_dot_is_no_rare_class_on_a_line_of_cells() {
+    let recognizer = Recognizer::new().unwrap();
+    let templates = recognizer.templates();
+    let distances = |c: char, cells: bool| {
+        let class = templates.class_of(c).unwrap() as u32;
+        let mut shortlist = [Candidate::default(); SHORTLIST];
+        shortlist[0] = Candidate {
+            class,
+            distance: 1000,
+        };
+        let recognition = Recognition {
+            shortlist,
+            len: 1,
+            ink: InkBox::default(),
+            style: Style::Merged,
+        };
+        let context = LineContext {
+            em: 640,
+            baseline: 640,
+            middle: false,
+            set_in_cells: cells,
+        };
+        let ranked = recognizer.matcher.rank(&recognition, Some(&context)).items[0].distance;
+        let judged = recognizer
+            .matcher
+            .confidence_distance(&recognition, class, Some(&context))
+            .unwrap();
+        (ranked, judged)
+    };
+    let prior = recognizer.matcher.rare_prior();
+    let (rare, doubted) = distances('\u{30FB}', false);
+    let (home, trusted) = distances('\u{30FB}', true);
+    assert_eq!(rare - home, prior);
+    assert!(doubted > trusted);
+    assert_eq!(distances('\u{FF21}', false), distances('\u{FF21}', true));
+    assert_eq!(distances('\u{00B7}', false), distances('\u{00B7}', true));
 }

@@ -2221,3 +2221,17 @@ fn the_syllable_cell_is_as_wide_as_the_line_sets_its_syllables() {
     assert_eq!(cell_of(&[HEIGHT, stretched, HEIGHT]), HEIGHT);
     assert_eq!(cell_of(&[]), HEIGHT);
 }
+
+#[test]
+fn a_line_is_set_in_cells_when_a_cell_character_costs_least_by_its_script() {
+    let of_cells = |script| {
+        let mut spacing = Spacing::new(None, 0, HEIGHT);
+        spacing.script = script;
+        spacing.is_set_in_cells()
+    };
+    assert!(of_cells([64, 0, 48, 0]));
+    assert!(!of_cells([0, 64, 48, 0]));
+    assert!(!of_cells([64, 48, 0, 0]));
+    assert!(!of_cells([64, 48, 48, 0]));
+    assert!(!of_cells([0, 0, 0, 0]));
+}

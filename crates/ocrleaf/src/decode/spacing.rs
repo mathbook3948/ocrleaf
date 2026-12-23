@@ -26,7 +26,7 @@ const MIN_SCRIPT_CHARS: usize = 3;
 const DIGIT_WORD_PERCENT: i32 = 70;
 const DIGIT_BREAK_PERCENT: i32 = 120;
 const DIGIT_PITCH_PERCENTILE: usize = 25;
-const MARK_HEIGHT_PERCENT: i32 = 50;
+pub(super) const MARK_HEIGHT_PERCENT: i32 = 50;
 
 fn log_scale(gap: i32) -> u64 {
     let value = (gap.max(0) + 1) as u32;
@@ -159,6 +159,13 @@ impl WordGaps {
 }
 
 impl Spacing {
+    /// Whether the script of the line is that of the characters that stand in cells: such a
+    /// character costs less, by the script costs of the line, than a syllable and than a letter.
+    pub(crate) fn is_set_in_cells(&self) -> bool {
+        let [hangul, cells, letters, _] = self.script;
+        cells < hangul && cells < letters
+    }
+
     /// Takes the digit pitch of the page, given in thousandths of a line height, when the line
     /// shows none of its own and its digits step by about that pitch.
     pub(crate) fn take_page_pitch(&mut self, page_pitch: i32) {

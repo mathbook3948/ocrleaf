@@ -485,3 +485,24 @@ fn a_run_of_letters_whose_end_stands_on_the_grid_is_in_one_form_whole() {
         assert!(wide == 0 || narrow == 0, "{found} at {dpi} dpi");
     }
 }
+
+#[test]
+fn a_middle_dot_of_japanese_text_is_the_katakana_middle_dot() {
+    let text = read_render("dots-mplus-1p-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 4, "{text}");
+    assert!(lines[0].contains("\u{30FB}\u{5370}\u{5237}"), "{text}");
+    assert!(lines[0].contains("\u{30FB}\u{73FE}\u{91D1}"), "{text}");
+    assert!(lines[1].starts_with("\u{30FB}\u{30B3}\u{30D4}"), "{text}");
+    assert!(lines[2].starts_with('\u{30FB}'), "{text}");
+    assert_eq!(lines[2].matches('\u{30FB}').count(), 3, "{text}");
+    assert!(
+        lines[2].contains("Excel") && lines[2].contains("Word"),
+        "{text}"
+    );
+    assert!(
+        lines[3].contains("\u{30FB}\u{96FB}\u{8A71}\u{30FB}\u{7A93}\u{53E3}"),
+        "{text}"
+    );
+    assert!(!text.contains(['\u{318D}', '\u{00B7}']), "{text}");
+}

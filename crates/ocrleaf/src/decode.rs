@@ -1,5 +1,6 @@
 use crate::bigram_file::Bigrams;
 use crate::bigram_file::DecodeParams;
+use crate::decode::spacing::MARK_HEIGHT_PERCENT;
 use crate::decode::spacing::Measure;
 use crate::decode::spacing::Spacing;
 use crate::decode::spacing::Tail;
@@ -280,9 +281,9 @@ impl Linker<'_> {
 
     fn holds_a_mark_past_its_cell(&self, class: u32, edge: &Edge, pieces: &[i32]) -> bool {
         let small = |node: u32| {
-            pieces
-                .get(node as usize)
-                .is_some_and(|&tall| tall > 0 && tall * 2 < self.spacing.height)
+            pieces.get(node as usize).is_some_and(|&tall| {
+                tall > 0 && tall * 100 < MARK_HEIGHT_PERCENT * self.spacing.height
+            })
         };
         self.spacing.cell > 0
             && edge.width() > self.spacing.cell

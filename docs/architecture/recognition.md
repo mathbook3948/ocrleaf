@@ -37,6 +37,9 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - The Han character `一` and the long vowel mark `ー` are one stroke in a gothic face, so on a line set in cells the two rank one step apart at the distance of the nearer one and the language model chooses between them.
 - A line that is not set in cells keeps the two apart, since an arrow of a Korean page took the long vowel mark at the distance of the Han character.
 - The two share the judged distance and not the shape distance alone, since the shape of one with the size penalty of the other is a score that neither class earned, and it read an arrow as the long vowel mark.
+- The capital `I` and the small `l` are one stem in a sans face, so on a line that is not set in cells the capital ranks one step behind a small `l` that leads the candidates, since the nearer template took `Items` as `ltems` against the language model.
+- A capital `I` that leads keeps its lead, since the language model leans to the small letter and read `GCl` for a column name in capitals.
+- The two stay apart where another class leads the candidates, since a blurred `f` otherwise read as the small `l` at the distance of the capital, such as `alter` for `after`.
 - Look-alike Hangul, kana, Han, and CJK symbol pairs, one stroke apart as 통 and 동 are or one bend apart as く and the left angle bracket are, get a discriminant direction of their own, kept only when it beats the class means with each template font left out in turn, and its verdict is a margin the language model can overrule only when it is narrow.
 - A syllable, a kana, or a CJK symbol is paired with its six nearest look-alikes and a Han character with its two nearest, since pairs with farther ones no longer change what the pages read.
 - Letters, digits, and geometric shapes take no pairs, since their look-alikes are told by size and position, which a direction in the shape space does not hold.

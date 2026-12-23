@@ -536,3 +536,14 @@ fn a_han_one_of_a_chinese_gothic_page_is_no_long_vowel_mark() {
     assert_eq!(text.matches('\u{4E00}').count(), 6, "{text}");
     assert!(!text.contains(['\u{30FC}', '\u{FF0D}']), "{text}");
 }
+
+#[test]
+fn a_capital_i_of_a_sans_face_is_not_a_small_l_where_the_words_tell() {
+    let text = read_render("stems-roboto-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert!(lines[0].starts_with("Items in stock"), "{text}");
+    assert!(lines[0].ends_with("small lamps."), "{text}");
+    assert!(lines[1].contains("Italy sell"), "{text}");
+    assert!(lines[2].starts_with("In all, I will"), "{text}");
+}

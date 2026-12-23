@@ -48,7 +48,7 @@ Two paragraphs of a published paper rendered at 200 dpi, then turned 2.5 degrees
 <img src="https://raw.githubusercontent.com/mathbook3948/ocrleaf/main/.github/assets/scan.png" alt="Two paragraphs of English text, tilted slightly and grainy like a scan" width="720">
 
 ```text
-At a high level, the tidyverse is a language for solving data science challenges with R code. lts
+At a high level, the tidyverse is a language for solving data science challenges with R code. Its
 primary goal is to facilitate a conversation between a human and a computer about data. Less
 abstractly, the tidyverse is a collection of R packages that share a high-level design philosophy
 and low-level grammar and data structures, so that learning one package makes it easier to

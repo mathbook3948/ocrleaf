@@ -237,6 +237,8 @@ fn linker_with<'a>(
         script_weight: 0,
         unseen_weight: 0,
         relief: 0,
+        jamo: (0, 0),
+        rare: 0,
         above: None,
     }
 }
@@ -636,6 +638,8 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         script_weight: 0,
         unseen_weight: 0,
         relief: 0,
+        jamo: (0, 0),
+        rare: 0,
         above: None,
     }
 }
@@ -2083,4 +2087,67 @@ fn a_line_has_cells_when_its_first_reading_shows_an_ideographic_character() {
     assert!(!cells(0));
     assert!(!cells(4));
     assert!(!cells(6));
+}
+
+const JAMO_KINDS: [Kind; 4] = [Kind::AsciiLetter, Kind::Latin, Kind::Neutral, Kind::Hangul];
+
+fn jamo_cost(candidates: &[(u32, i32)], word_gap: i32) -> i64 {
+    let items: Vec<Scored> = candidates
+        .iter()
+        .enumerate()
+        .map(|(at, &(class, x0))| scored(at as u32, at as u32 + 1, x0, x0 + 10, &[(class, 60)]))
+        .collect();
+    let linker = Linker {
+        kinds: &JAMO_KINDS,
+        jamo: (1, 2),
+        rare: 40,
+        ..linker(None, Some(word_gap))
+    };
+    let (reading, cost) = beam_with_cost(&weights(), &linker, &items, items.len());
+    assert_eq!(reading.chars.len(), candidates.len());
+    cost
+}
+
+#[test]
+fn a_jamo_apart_from_words_gets_the_prior_of_a_rare_class_back() {
+    let prior = weights().distance(40);
+    let one = weights().distance(60);
+    assert_eq!(jamo_cost(&[(1, 0)], 8), one - prior);
+    assert_eq!(jamo_cost(&[(1, 0), (2, 12)], 8), 2 * one - prior);
+    assert_eq!(jamo_cost(&[(2, 0), (1, 12), (2, 24)], 8), 3 * one - prior);
+    assert_eq!(jamo_cost(&[(1, 0), (1, 12)], 8), 2 * one - 2 * prior);
+    assert_eq!(jamo_cost(&[(0, 0), (1, 40), (3, 80)], 8), 3 * one - prior);
+}
+
+#[test]
+fn a_jamo_that_touches_a_character_of_a_word_keeps_the_prior() {
+    let one = weights().distance(60);
+    assert_eq!(jamo_cost(&[(0, 0), (1, 12)], 8), 2 * one);
+    assert_eq!(jamo_cost(&[(1, 0), (0, 12)], 8), 2 * one);
+    assert_eq!(jamo_cost(&[(3, 0), (1, 12), (3, 24)], 8), 3 * one);
+    assert_eq!(
+        jamo_cost(&[(0, 0), (1, 12), (1, 24), (2, 36)], 8),
+        4 * one - weights().distance(40)
+    );
+}
+
+#[test]
+fn a_jamo_is_turned_away_as_noise_by_its_distance_without_the_prior() {
+    let weights = weights();
+    let rare = 100;
+    let reject = (weights.reject() / 16) as u32;
+    let read = |class: u32, distance: u32| {
+        let items = vec![scored(0, 1, 0, 10, &[(class, distance)])];
+        let linker = Linker {
+            kinds: &JAMO_KINDS,
+            jamo: (1, 2),
+            rare,
+            ..linker(None, Some(8))
+        };
+        beam(&weights, &linker, &items, 1).chars.len()
+    };
+    assert_eq!(read(0, reject - 1), 1);
+    assert_eq!(read(0, reject + 1), 0);
+    assert_eq!(read(1, reject + rare - 1), 1);
+    assert_eq!(read(1, reject + rare + 1), 0);
 }

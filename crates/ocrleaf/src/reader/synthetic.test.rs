@@ -361,7 +361,11 @@ const RENDERED_LINES: [&str; 4] = [
 ];
 
 fn read_rendered_lines(dpi: u32) -> String {
-    let path = pages_dir().join(format!("../renders/dejavu-serif-{dpi}.png"));
+    read_render(&format!("dejavu-serif-{dpi}"), dpi)
+}
+
+fn read_render(name: &str, dpi: u32) -> String {
+    let path = pages_dir().join(format!("../renders/{name}.png"));
     let image = corpus::read_png(&path).unwrap();
     let spec = PageSpec {
         width: image.width,
@@ -382,6 +386,17 @@ fn read_rendered_lines(dpi: u32) -> String {
 fn assert_rendered_lines_spaced(dpi: u32) {
     let found = spacing_of(&RENDERED_LINES.join("\n"), &read_rendered_lines(dpi));
     assert_eq!((found.missing, found.extra), (0, 0), "{dpi} dpi");
+}
+
+#[test]
+fn a_jamo_that_labels_a_choice_is_read_by_itself() {
+    let text = read_render("choices-nanum-gothic-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 6, "{text}");
+    for (line, label) in lines[1..5].iter().zip(["ㄱ. ", "ㄴ. ", "ㄷ. ", "ㄹ. "]) {
+        assert!(line.starts_with(label), "{label}: {text}");
+    }
+    assert!(lines[5].contains("ㄱ, ㄴ"), "{text}");
 }
 
 #[test]

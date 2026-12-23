@@ -616,6 +616,8 @@ impl<'a> Engine<'a> {
             script_weight: self.params.script,
             unseen_weight: self.params.unseen,
             relief: 0,
+            jamo: self.recognizer.jamo(),
+            rare: self.recognizer.rare_prior(),
             above: None,
         };
         let mut words = Vec::new();
@@ -689,6 +691,8 @@ impl<'a> Engine<'a> {
             script_weight: self.params.script,
             unseen_weight: self.params.unseen,
             relief: 0,
+            jamo: self.recognizer.jamo(),
+            rare: self.recognizer.rare_prior(),
             above: options.above,
         }
     }

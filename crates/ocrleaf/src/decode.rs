@@ -219,6 +219,7 @@ struct Hypothesis {
     last_x0: i32,
     last_x1: i32,
     last_pitched: bool,
+    alone: bool,
     trace: u32,
 }
 
@@ -251,6 +252,10 @@ pub(crate) struct Linker<'a> {
     pub(crate) script_weight: u32,
     pub(crate) unseen_weight: u32,
     pub(crate) relief: i64,
+    /// The classes of the jamo that stand by themselves, as the first and the one past the last.
+    pub(crate) jamo: (u32, u32),
+    /// The distance a jamo pays beside a character of a word.
+    pub(crate) rare: u32,
     /// The class the line above ended with, when the line may go on with its last word.
     pub(crate) above: Option<u32>,
 }
@@ -258,6 +263,15 @@ pub(crate) struct Linker<'a> {
 impl Linker<'_> {
     fn systems_of(&self, class: u32) -> u8 {
         self.systems.get(class as usize).copied().unwrap_or(0)
+    }
+
+    fn is_jamo(&self, class: u32) -> bool {
+        (self.jamo.0..self.jamo.1).contains(&class)
+    }
+
+    fn is_of_a_word(&self, class: u32) -> bool {
+        !self.is_jamo(class)
+            && !matches!(kind_at(self.kinds, class), Kind::Neutral | Kind::WideMark)
     }
 
     pub(crate) fn script_cost(&self, class: u32) -> i64 {
@@ -427,8 +441,8 @@ impl Linker<'_> {
 }
 
 fn prune(list: &mut Vec<Hypothesis>, keyed: bool) {
-    list.sort_by_key(|h| (if keyed { h.last } else { 0 }, h.cost, h.trace));
-    list.dedup_by_key(|h| if keyed { h.last } else { 0 });
+    list.sort_by_key(|h| (if keyed { h.last } else { 0 }, h.alone, h.cost, h.trace));
+    list.dedup_by_key(|h| (if keyed { h.last } else { 0 }, h.alone));
     list.sort_by_key(|h| (h.cost, h.last, h.trace));
     list.truncate(BEAM);
 }
@@ -479,6 +493,7 @@ pub(crate) fn beam_with_cost(
         last_x0: i32::MIN,
         last_x1: i32::MIN,
         last_pitched: false,
+        alone: false,
         trace: NO_TRACE,
     });
     for node in 0..=nodes {
@@ -510,12 +525,15 @@ pub(crate) fn beam_with_cost(
                     last_x0: hypothesis.last_x0,
                     last_x1: hypothesis.last_x1,
                     last_pitched: hypothesis.last_pitched,
+                    alone: hypothesis.alone,
                     trace: steps.len() as u32 - 1,
                 });
                 let back = linker.back(weights, item);
                 for candidate in &item.ranked.items[..item.ranked.len.min(CANDIDATES)] {
                     let own = weights.distance(candidate.distance);
-                    if own > weights.reject()
+                    let jamo = linker.is_jamo(candidate.class);
+                    let prior = weights.distance(linker.rare) * i64::from(jamo);
+                    if own - prior > weights.reject()
                         || splits_a_letter(linker.kinds, candidate.class, &item.edge)
                     {
                         continue;
@@ -526,14 +544,20 @@ pub(crate) fn beam_with_cost(
                         x1: hypothesis.last_x1,
                         pitched: hypothesis.last_pitched,
                     });
-                    let link = match before {
-                        None => linker.start(candidate.class),
+                    let (link, spaced) = match before {
+                        None => (linker.start(candidate.class), true),
                         Some(before) => {
                             let gap =
                                 linker.gap(before, candidate.class, item.edge.x0, item.edge.x1);
-                            linker.link(hypothesis.last, candidate.class, gap).0
+                            linker.link(hypothesis.last, candidate.class, gap)
                         }
                     };
+                    let after_a_word = jamo && !spaced && linker.is_of_a_word(hypothesis.last);
+                    let before_a_word =
+                        hypothesis.alone && !spaced && linker.is_of_a_word(candidate.class);
+                    let alone = jamo && !after_a_word;
+                    let rare = weights.distance(linker.rare)
+                        * (i64::from(before_a_word) - i64::from(alone));
                     steps.push(Step {
                         previous: hypothesis.trace,
                         edge: index as u32,
@@ -545,7 +569,8 @@ pub(crate) fn beam_with_cost(
                             + geometry
                             + link
                             + joined(join, linker.kinds, candidate.class, &item.edge)
-                            + linker.script_cost(candidate.class),
+                            + linker.script_cost(candidate.class)
+                            + rare,
                         last: candidate.class,
                         last_x0: item.edge.x0,
                         last_x1: item.edge.x1,
@@ -555,6 +580,7 @@ pub(crate) fn beam_with_cost(
                             item.edge.x0,
                             item.edge.x1,
                         ),
+                        alone,
                         trace: steps.len() as u32 - 1,
                     });
                 }

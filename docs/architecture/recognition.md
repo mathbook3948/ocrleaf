@@ -31,7 +31,8 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - A font sets its marks in the middle when its ideographic full stop stands nearer the middle of a character that fills its cell than the baseline, so the template builder finds those fonts by their own drawing and no list names them.
 - The candidate that the shape alone ranks first always stays among the decoder's candidates, so a font that sets a glyph larger than the template fonts do cannot hide it from the language model.
 - Rare look-alikes, such as fullwidth Latin letters and digits, carry a prior penalty.
-- A Hangul jamo standing alone is a rare class too, since print seldom sets one outside a syllable and a piece of a syllable or a blurred letter has the shape of one.
+- A Hangul jamo outside a syllable is a rare class too, since a piece of a syllable or a blurred letter has the shape of one.
+- The confidence of a jamo leaves the prior of a rare class out, since the decoder gives the prior back to a jamo that stands apart from words and a word of one jamo would otherwise fall under the bar of a sure reading.
 - Look-alike Hangul, kana, Han, and CJK symbol pairs, one stroke apart as 통 and 동 are or one bend apart as く and the left angle bracket are, get a discriminant direction of their own, kept only when it beats the class means with each template font left out in turn, and its verdict is a margin the language model can overrule only when it is narrow.
 - A syllable, a kana, or a CJK symbol is paired with its six nearest look-alikes and a Han character with its two nearest, since pairs with farther ones no longer change what the pages read.
 - Letters, digits, and geometric shapes take no pairs, since their look-alikes are told by size and position, which a direction in the shape space does not hold.

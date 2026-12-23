@@ -21,3 +21,5 @@ Each render is the four lines that the reader tests of these renders expect, dra
 `gaps-nanum-gothic-300.png` is a Korean line of a phone number and opening hours between two English lines, so that the page shows a word gap and no pitch of syllables, drawn the same way from `NanumGothic-Regular.ttf`, which `eval/fonts.tsv` pins as `nanum-gothic`, at 46 pixels, with the lines starting 150 pixels from the left and 120 pixels from the top, 90 pixels apart, and the page cropped to 1800 by 430 pixels.
 
 `tracking-nanum-gothic-300.png` is a Korean heading of five syllables, each drawn 8 pixels past the advance of the one before it, between the same two English lines, drawn the same way from the same font at 46 pixels and cropped to 1800 by 430 pixels.
+
+`date-gothic-a1-300.png` is two Korean lines, the second with a date whose day is the first number of two digits on the page, drawn the same way from `GothicA1-Regular.ttf`, which `crates/xtask/templates/fonts.tsv` pins as `gothic-a1`, at 46 pixels, with the lines starting 150 pixels from the left and 120 pixels from the top, 90 pixels apart, and the page cropped to 1800 by 340 pixels.

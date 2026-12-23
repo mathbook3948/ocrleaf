@@ -398,6 +398,9 @@ impl Linker<'_> {
             self.spacing.digit_pitch > 0 && !breaks_pitch(step, self.spacing.digit_pitch);
         if digits && (gap < self.spacing.digit_gap || on_pitch) {
             0
+        } else if digits && self.spacing.digit_pitch == 0 && self.spacing.pitch > 0 {
+            let room = measure.bearing(before.class, 1) + measure.bearing(class, 0);
+            (gap - room).max(0)
         } else if digits {
             gap
         } else {

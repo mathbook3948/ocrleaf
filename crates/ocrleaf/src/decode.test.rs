@@ -741,7 +741,15 @@ fn a_character_on_a_pitched_line_gives_up_the_mean_bearing_of_its_class() {
     assert_eq!(pitched.gap(tail(LETTER, 0, 14, false), LETTER, 20, 34), 2);
     assert_eq!(pitched.gap(tail(LETTER, 0, 14, false), LATIN, 20, 34), 5);
     assert_eq!(pitched.gap(tail(DIGIT, 0, 10, false), LETTER, 16, 30), 1);
-    assert_eq!(pitched.gap(tail(DIGIT, 0, 10, false), DIGIT, 16, 26), 6);
+    assert_eq!(pitched.gap(tail(DIGIT, 0, 10, false), DIGIT, 16, 26), 0);
+    assert_eq!(pitched.gap(tail(DIGIT, 0, 10, false), DIGIT, 30, 40), 14);
+    let mut stepping = Spacing::new(Some(7), 34, 40);
+    stepping.digit_pitch = 12;
+    let stepping = Linker {
+        bearings: Bearings::over(&bearings),
+        ..kinded(stepping)
+    };
+    assert_eq!(stepping.gap(tail(DIGIT, 0, 10, false), DIGIT, 30, 40), 20);
     assert_eq!(pitched.gap(tail(LETTER, 0, 14, true), LETTER, 20, 34), 4);
     assert_eq!(pitched.gap(tail(LETTER, 0, 14, false), LETTER, 16, 30), 0);
     let unpitched = Linker {

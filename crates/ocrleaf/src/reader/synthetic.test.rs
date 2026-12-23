@@ -400,6 +400,15 @@ fn a_jamo_that_labels_a_choice_is_read_by_itself() {
 }
 
 #[test]
+fn an_operator_that_stands_between_spaces_is_read() {
+    let text = read_render("operators-nanum-myeongjo-300", 300);
+    assert!(text.contains("x ≤ 10"), "{text}");
+    assert!(text.contains("y ≥ 3"), "{text}");
+    assert!(text.contains("x ≠ y"), "{text}");
+    assert!(text.contains("x ≤ 5 and y ≥ 2"), "{text}");
+}
+
+#[test]
 fn rendered_lines_of_short_words_keep_their_spaces_at_150_dpi() {
     assert_rendered_lines_spaced(150);
 }

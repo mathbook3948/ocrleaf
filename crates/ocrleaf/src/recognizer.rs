@@ -46,9 +46,10 @@ const EM_SCALE: i64 = 16;
 const CALIBRATION_KEPT: usize = 2;
 const SMALL_MARK_MILLI: i16 = 400;
 const SMALL_MARK_OFFSET_RELIEF: u32 = 8;
-const JAMO: (char, char) = ('\u{3131}', '\u{318E}');
-const RARE_RANGES: [(char, char); 6] = [
-    JAMO,
+const APART: [(char, char); 2] = [('\u{3131}', '\u{318E}'), ('\u{2190}', '\u{22FF}')];
+const RARE_RANGES: [(char, char); 7] = [
+    APART[0],
+    APART[1],
     ('\u{FF10}', '\u{FF19}'),
     ('\u{FF21}', '\u{FF3A}'),
     ('\u{FF41}', '\u{FF5A}'),
@@ -932,13 +933,16 @@ impl<'a> Matcher<'a> {
         scaled.min(i128::from(LARGEST_PENALTY)) as u32
     }
 
-    /// The classes of the Hangul jamo that stand by themselves, as the first and the one past the last.
-    pub(crate) fn jamo(&self) -> (u32, u32) {
-        let after = char::from_u32(JAMO.1 as u32 + 1).unwrap_or(JAMO.1);
-        (
-            self.templates.lower_bound(JAMO.0) as u32,
-            self.templates.lower_bound(after) as u32,
-        )
+    /// The runs of classes that are rare only inside a word, each as its first class and the one
+    /// past its last.
+    pub(crate) fn apart(&self) -> [(u32, u32); APART.len()] {
+        APART.map(|(first, last)| {
+            let after = char::from_u32(last as u32 + 1).unwrap_or(last);
+            (
+                self.templates.lower_bound(first) as u32,
+                self.templates.lower_bound(after) as u32,
+            )
+        })
     }
 
     /// The distance a rare class stands behind its look-alikes.
@@ -976,8 +980,11 @@ impl<'a> Matcher<'a> {
             .iter()
             .find(|candidate| candidate.class == class)?;
         let index = class as usize;
-        let (first, after) = self.jamo();
-        let prior = if (first..after).contains(&class) {
+        let apart = self
+            .apart()
+            .iter()
+            .any(|&(first, after)| (first..after).contains(&class));
+        let prior = if apart {
             0
         } else {
             self.prior_under(&CONFIDENCE_PENALTY, index)

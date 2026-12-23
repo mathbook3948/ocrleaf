@@ -252,9 +252,10 @@ pub(crate) struct Linker<'a> {
     pub(crate) script_weight: u32,
     pub(crate) unseen_weight: u32,
     pub(crate) relief: i64,
-    /// The classes of the jamo that stand by themselves, as the first and the one past the last.
-    pub(crate) jamo: (u32, u32),
-    /// The distance a jamo pays beside a character of a word.
+    /// The runs of classes that are rare only inside a word, each as its first class and the one
+    /// past its last.
+    pub(crate) apart: [(u32, u32); 2],
+    /// The distance such a class pays beside a character of a word.
     pub(crate) rare: u32,
     /// The class the line above ended with, when the line may go on with its last word.
     pub(crate) above: Option<u32>,
@@ -265,12 +266,14 @@ impl Linker<'_> {
         self.systems.get(class as usize).copied().unwrap_or(0)
     }
 
-    fn is_jamo(&self, class: u32) -> bool {
-        (self.jamo.0..self.jamo.1).contains(&class)
+    fn stands_apart(&self, class: u32) -> bool {
+        self.apart
+            .iter()
+            .any(|&(first, after)| (first..after).contains(&class))
     }
 
     fn is_of_a_word(&self, class: u32) -> bool {
-        !self.is_jamo(class)
+        !self.stands_apart(class)
             && !matches!(kind_at(self.kinds, class), Kind::Neutral | Kind::WideMark)
     }
 
@@ -531,8 +534,8 @@ pub(crate) fn beam_with_cost(
                 let back = linker.back(weights, item);
                 for candidate in &item.ranked.items[..item.ranked.len.min(CANDIDATES)] {
                     let own = weights.distance(candidate.distance);
-                    let jamo = linker.is_jamo(candidate.class);
-                    let prior = weights.distance(linker.rare) * i64::from(jamo);
+                    let apart = linker.stands_apart(candidate.class);
+                    let prior = weights.distance(linker.rare) * i64::from(apart);
                     if own - prior > weights.reject()
                         || splits_a_letter(linker.kinds, candidate.class, &item.edge)
                     {
@@ -552,10 +555,10 @@ pub(crate) fn beam_with_cost(
                             linker.link(hypothesis.last, candidate.class, gap)
                         }
                     };
-                    let after_a_word = jamo && !spaced && linker.is_of_a_word(hypothesis.last);
+                    let after_a_word = apart && !spaced && linker.is_of_a_word(hypothesis.last);
                     let before_a_word =
                         hypothesis.alone && !spaced && linker.is_of_a_word(candidate.class);
-                    let alone = jamo && !after_a_word;
+                    let alone = apart && !after_a_word;
                     let rare = weights.distance(linker.rare)
                         * (i64::from(before_a_word) - i64::from(alone));
                     steps.push(Step {

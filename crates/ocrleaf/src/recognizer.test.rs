@@ -957,7 +957,7 @@ fn a_full_width_mark_is_a_small_glyph_of_an_ideographic_kind() {
 fn a_jamo_is_a_rare_class_whose_confidence_leaves_the_prior_out() {
     let recognizer = Recognizer::new().unwrap();
     let templates = recognizer.templates();
-    let (first, after) = recognizer.matcher.jamo();
+    let (first, after) = recognizer.matcher.apart()[0];
     let prior = |c: char| {
         let class = templates.class_of(c).unwrap();
         recognizer
@@ -994,4 +994,38 @@ fn a_jamo_is_a_rare_class_whose_confidence_leaves_the_prior_out() {
         assert_eq!(prior(other), 0, "{other}");
     }
     assert!(judged('\u{FF21}') > 1000);
+}
+
+#[test]
+fn an_arrow_or_an_operator_is_a_rare_class_whose_confidence_leaves_the_prior_out() {
+    let recognizer = Recognizer::new().unwrap();
+    let templates = recognizer.templates();
+    let (first, after) = recognizer.matcher.apart()[1];
+    for symbol in ['\u{2192}', '\u{221E}', '\u{2264}', '\u{2194}'] {
+        let class = templates.class_of(symbol).unwrap();
+        assert!((first..after).contains(&(class as u32)), "{symbol}");
+        let prior = recognizer
+            .matcher
+            .prior_under(&Penalty::of(&recognizer.params), class);
+        assert_eq!(prior, recognizer.matcher.rare_prior(), "{symbol}");
+        let mut shortlist = [Candidate::default(); SHORTLIST];
+        shortlist[0] = Candidate {
+            class: class as u32,
+            distance: 1000,
+        };
+        let recognition = Recognition {
+            shortlist,
+            len: 1,
+            ink: InkBox::default(),
+            style: Style::Merged,
+        };
+        let judged = recognizer
+            .matcher
+            .confidence_distance(&recognition, class as u32, None);
+        assert_eq!(judged, Some(1000), "{symbol}");
+    }
+    for other in ['+', '=', 'x', '\u{3131}'] {
+        let class = templates.class_of(other).unwrap() as u32;
+        assert!(!(first..after).contains(&class), "{other}");
+    }
 }

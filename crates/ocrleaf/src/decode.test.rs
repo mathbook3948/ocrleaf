@@ -237,7 +237,7 @@ fn linker_with<'a>(
         script_weight: 0,
         unseen_weight: 0,
         relief: 0,
-        jamo: (0, 0),
+        apart: [(0, 0); 2],
         rare: 0,
         above: None,
     }
@@ -638,7 +638,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         script_weight: 0,
         unseen_weight: 0,
         relief: 0,
-        jamo: (0, 0),
+        apart: [(0, 0); 2],
         rare: 0,
         above: None,
     }
@@ -2099,7 +2099,7 @@ fn jamo_cost(candidates: &[(u32, i32)], word_gap: i32) -> i64 {
         .collect();
     let linker = Linker {
         kinds: &JAMO_KINDS,
-        jamo: (1, 2),
+        apart: [(1, 2), (0, 0)],
         rare: 40,
         ..linker(None, Some(word_gap))
     };
@@ -2140,7 +2140,7 @@ fn a_jamo_is_turned_away_as_noise_by_its_distance_without_the_prior() {
         let items = vec![scored(0, 1, 0, 10, &[(class, distance)])];
         let linker = Linker {
             kinds: &JAMO_KINDS,
-            jamo: (1, 2),
+            apart: [(1, 2), (0, 0)],
             rare,
             ..linker(None, Some(8))
         };

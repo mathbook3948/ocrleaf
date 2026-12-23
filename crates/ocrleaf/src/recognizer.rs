@@ -50,6 +50,7 @@ const SMALL_MARK_OFFSET_RELIEF: u32 = 8;
 /// How many runs of classes are rare only inside a word.
 pub(crate) const APART_RUNS: usize = 2;
 const APART: [(char, char); APART_RUNS] = [('\u{3131}', '\u{318E}'), ('\u{2200}', '\u{22FF}')];
+const BARS: [char; 2] = ['\u{4E00}', '\u{30FC}'];
 const RARE_RANGES: [(char, char); 7] = [
     APART[0],
     APART[1],
@@ -1025,7 +1026,7 @@ impl<'a> Matcher<'a> {
             len: 0,
         };
         let mut shape_best = None;
-        for candidate in &recognition.shortlist[..recognition.len] {
+        let judged = |candidate: &Candidate| {
             let class = candidate.class as usize;
             let prior = if self.is_at_home(class, context) {
                 0
@@ -1036,9 +1037,25 @@ impl<'a> Matcher<'a> {
                 + context.map_or(0, |context| {
                     self.penalty(class, recognition.style, recognition.ink, context)
                 });
+            candidate.distance.saturating_add(extra)
+        };
+        let is_bar = |candidate: &Candidate| {
+            BARS.contains(&self.templates.char_of(candidate.class as usize))
+        };
+        let bar = recognition.shortlist[..recognition.len]
+            .iter()
+            .filter(|candidate| is_bar(candidate))
+            .map(judged)
+            .min();
+        for candidate in &recognition.shortlist[..recognition.len] {
             let scored = Candidate {
                 class: candidate.class,
-                distance: candidate.distance.saturating_add(extra),
+                distance: match bar {
+                    Some(least) if is_bar(candidate) => {
+                        least.saturating_add(u32::from(judged(candidate) > least))
+                    }
+                    _ => judged(candidate),
+                },
             };
             insert_sorted(&mut ranked.items, &mut ranked.len, scored);
             if shape_best.is_none() {

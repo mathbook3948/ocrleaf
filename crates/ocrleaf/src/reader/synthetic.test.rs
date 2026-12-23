@@ -506,3 +506,21 @@ fn a_middle_dot_of_japanese_text_is_the_katakana_middle_dot() {
     );
     assert!(!text.contains(['\u{318D}', '\u{00B7}']), "{text}");
 }
+
+#[test]
+fn a_long_vowel_mark_of_a_gothic_face_is_not_the_han_one() {
+    let text = read_render("bars-zen-kaku-gothic-new-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert!(
+        lines[0].starts_with("\u{30B3}\u{30D4}\u{30FC}\u{306F}\u{4E00}\u{679A}"),
+        "{text}"
+    );
+    assert!(lines[1].starts_with("\u{30E1}\u{30FC}\u{30EB}"), "{text}");
+    assert!(lines[2].starts_with("\u{30AB}\u{30FC}\u{30C9}"), "{text}");
+    assert!(
+        lines[2].contains("\u{4E00}\u{4EBA}\u{4E00}\u{679A}"),
+        "{text}"
+    );
+    assert!(!text.contains('\u{FF0D}'), "{text}");
+}

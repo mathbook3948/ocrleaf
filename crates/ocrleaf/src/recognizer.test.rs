@@ -1079,3 +1079,41 @@ fn a_katakana_middle_dot_is_no_rare_class_on_a_line_of_cells() {
     assert_eq!(distances('\u{FF21}', false), distances('\u{FF21}', true));
     assert_eq!(distances('\u{00B7}', false), distances('\u{00B7}', true));
 }
+
+#[test]
+fn the_han_one_and_the_long_vowel_mark_rank_a_step_apart() {
+    let recognizer = Recognizer::new().unwrap();
+    let templates = recognizer.templates();
+    let ranked_of = |chars: &[(char, u32)]| {
+        let mut shortlist = [Candidate::default(); SHORTLIST];
+        for (slot, &(c, distance)) in shortlist.iter_mut().zip(chars) {
+            *slot = Candidate {
+                class: templates.class_of(c).unwrap() as u32,
+                distance,
+            };
+        }
+        let recognition = Recognition {
+            shortlist,
+            len: chars.len(),
+            ink: InkBox::default(),
+            style: Style::Merged,
+        };
+        let ranked = recognizer.matcher.rank(&recognition, None);
+        ranked.items[..ranked.len]
+            .iter()
+            .map(|item| (templates.char_of(item.class as usize), item.distance))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ranked_of(&[('\u{4E00}', 1000), ('\u{4E8C}', 1500), ('\u{30FC}', 2000)]),
+        [('\u{4E00}', 1000), ('\u{30FC}', 1001), ('\u{4E8C}', 1500)]
+    );
+    assert_eq!(
+        ranked_of(&[('\u{30FC}', 1000), ('\u{4E00}', 2000)]),
+        [('\u{30FC}', 1000), ('\u{4E00}', 1001)]
+    );
+    assert_eq!(
+        ranked_of(&[('\u{4E8C}', 1500), ('\u{30FC}', 2000)]),
+        [('\u{4E8C}', 1500), ('\u{30FC}', 2000)]
+    );
+}

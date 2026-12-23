@@ -17,6 +17,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- The long vowel mark of a katakana word, such as in `コピー` or `メール`, is no longer read as the Han character `一` in a gothic face, where the two are the same stroke, since the two now rank together and the characters beside them decide.
 - Korean syllables one stroke apart are told apart more often, such as 성 and 정 in 중립성 or 실 and 질 in 하실 수, since every syllable now meets its six nearest look-alikes and not only two.
 - Han characters one stroke apart, such as 問 and 間, 晨 and 展, or 內 and 内, are told apart by a direction of their own, as Hangul syllables are. A weight of the pair data takes four bits and not a byte, and the embedded pair data grows from 1.8 MB to 4.5 MB.
 - A blurred letter or a piece of a Hangul syllable is less often read as a jamo standing alone, such as `ㅇps` for `ops` or `Mㅇnday`, since a jamo that touches a character of a word now carries the prior of a rare character. A jamo that stands by itself, such as the label `ㄱ.` of a choice, reads as before.

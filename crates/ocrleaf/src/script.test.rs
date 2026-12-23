@@ -153,3 +153,10 @@ fn a_han_character_on_a_page_of_another_script_does_not_place_its_marks() {
     }
     assert!(sets_marks_in_the_middle([0, 9, 7, 0], [0, 1, 1]));
 }
+
+#[test]
+fn a_katakana_middle_dot_is_no_evidence_of_a_script() {
+    let mut tally = Tally::default();
+    tally.add("\u{C2DC}\u{30FB}\u{AD70}\u{30FB}\u{AD6C}", 1);
+    assert_eq!(tally.prior(12), [12, 0, 0, 0]);
+}

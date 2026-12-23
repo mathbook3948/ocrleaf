@@ -238,7 +238,6 @@ fn linker_with<'a>(
         unseen_weight: 0,
         relief: 0,
         apart: [(0, 0); crate::recognizer::APART_RUNS],
-        cell_mark: None,
         rare: 0,
         above: None,
     }
@@ -640,7 +639,6 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         unseen_weight: 0,
         relief: 0,
         apart: [(0, 0); crate::recognizer::APART_RUNS],
-        cell_mark: None,
         rare: 0,
         above: None,
     }
@@ -2224,35 +2222,16 @@ fn the_syllable_cell_is_as_wide_as_the_line_sets_its_syllables() {
     assert_eq!(cell_of(&[]), HEIGHT);
 }
 
-const CELL_MARK_KINDS: [Kind; 3] = [Kind::Ideographic, Kind::Hangul, Kind::Ideographic];
-
-fn cell_mark_cost(classes: &[u32]) -> i64 {
-    let items: Vec<Scored> = classes
-        .iter()
-        .enumerate()
-        .map(|(at, &class)| {
-            let x0 = at as i32 * 40;
-            scored(at as u32, at as u32 + 1, x0, x0 + 30, &[(class, 60)])
-        })
-        .collect();
-    let linker = Linker {
-        kinds: &CELL_MARK_KINDS,
-        cell_mark: Some(2),
-        rare: 40,
-        ..linker(None, None)
-    };
-    let (reading, cost) = beam_with_cost(&weights(), &linker, &items, items.len());
-    assert_eq!(reading.chars.len(), classes.len());
-    cost
-}
-
 #[test]
-fn a_katakana_middle_dot_is_rare_except_after_a_character_that_stands_in_a_cell() {
-    let prior = weights().distance(40);
-    let one = weights().distance(60);
-    assert_eq!(cell_mark_cost(&[0, 2, 0]), 3 * one);
-    assert_eq!(cell_mark_cost(&[0, 2, 1]), 3 * one);
-    assert_eq!(cell_mark_cost(&[1, 2, 1]), 3 * one + prior);
-    assert_eq!(cell_mark_cost(&[2, 0]), 2 * one + prior);
-    assert_eq!(cell_mark_cost(&[0, 2, 2]), 3 * one);
+fn a_line_is_of_cells_when_a_cell_character_costs_least_by_its_script() {
+    let of_cells = |script| {
+        let mut spacing = Spacing::new(None, 0, HEIGHT);
+        spacing.script = script;
+        spacing.is_of_cells()
+    };
+    assert!(of_cells([64, 0, 48, 0]));
+    assert!(!of_cells([0, 64, 48, 0]));
+    assert!(!of_cells([64, 48, 0, 0]));
+    assert!(!of_cells([64, 48, 48, 0]));
+    assert!(!of_cells([0, 0, 0, 0]));
 }

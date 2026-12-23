@@ -57,6 +57,9 @@ impl Kind {
 }
 
 /// The kind of a character, from its Unicode block.
+/// The katakana middle dot, which is a mark of the cells and no evidence of a script.
+pub(crate) const CELL_MARK: char = '\u{30FB}';
+
 pub(crate) fn kind_of(c: char) -> Kind {
     match c as u32 {
         0xAC00..=0xD7A3 => Kind::Hangul,
@@ -107,7 +110,7 @@ impl Tally {
     pub(crate) fn add(&mut self, text: &str, weight: u32) {
         for c in text.chars() {
             let kind = kind_of(c);
-            if kind.tells_script() {
+            if kind.tells_script() && c != CELL_MARK {
                 let slot = &mut self.counts[kind.index()];
                 *slot = slot.saturating_add(u64::from(weight));
             }

@@ -257,8 +257,6 @@ pub(crate) struct Linker<'a> {
     /// The runs of classes that are rare only inside a word, each as its first class and the one
     /// past its last.
     pub(crate) apart: [(u32, u32); APART_RUNS],
-    /// The class that is rare except after a character that stands in a cell.
-    pub(crate) cell_mark: Option<u32>,
     /// The distance such a class pays beside a character of a word.
     pub(crate) rare: u32,
     /// The class the line above ended with, when the line may go on with its last word.
@@ -564,7 +562,6 @@ pub(crate) fn beam_with_cost(
                 for candidate in &item.ranked.items[..item.ranked.len.min(CANDIDATES)] {
                     let own = weights.distance(candidate.distance);
                     let apart = linker.stands_apart(candidate.class);
-                    let cell_mark = linker.cell_mark == Some(candidate.class);
                     let prior = weights.distance(linker.rare) * i64::from(apart);
                     if own - prior > weights.reject()
                         || splits_a_letter(linker.kinds, candidate.class, &item.edge)
@@ -590,10 +587,8 @@ pub(crate) fn beam_with_cost(
                     let before_a_word =
                         hypothesis.alone && !spaced && linker.is_of_a_word(candidate.class);
                     let alone = apart && !after_a_word;
-                    let astray =
-                        cell_mark && !kind_at(linker.kinds, hypothesis.last).is_ideographic();
                     let rare = weights.distance(linker.rare)
-                        * (i64::from(before_a_word) - i64::from(alone) + i64::from(astray));
+                        * (i64::from(before_a_word) - i64::from(alone));
                     steps.push(Step {
                         previous: hypothesis.trace,
                         edge: index as u32,

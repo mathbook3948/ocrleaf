@@ -159,6 +159,13 @@ impl WordGaps {
 }
 
 impl Spacing {
+    /// Whether the script of the line is that of the characters that stand in cells: such a
+    /// character costs less, by the script costs of the line, than a syllable and than a letter.
+    pub(crate) fn is_of_cells(&self) -> bool {
+        let [hangul, cells, letters, _] = self.script;
+        cells < hangul && cells < letters
+    }
+
     /// Takes the digit pitch of the page, given in thousandths of a line height, when the line
     /// shows none of its own and its digits step by about that pitch.
     pub(crate) fn take_page_pitch(&mut self, page_pitch: i32) {

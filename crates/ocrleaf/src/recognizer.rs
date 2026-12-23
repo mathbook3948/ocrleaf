@@ -11,6 +11,7 @@ use crate::features::RASTER_SIDE;
 use crate::features::Scratch;
 use crate::features::extract;
 use crate::pair_file::Pairs;
+use crate::script::CELL_MARK;
 use crate::script::kind_of;
 use crate::template_file::ClassShape;
 use crate::template_file::MAX_DIM_FULL;
@@ -49,14 +50,14 @@ const SMALL_MARK_OFFSET_RELIEF: u32 = 8;
 /// How many runs of classes are rare only inside a word.
 pub(crate) const APART_RUNS: usize = 2;
 const APART: [(char, char); APART_RUNS] = [('\u{3131}', '\u{318E}'), ('\u{2200}', '\u{22FF}')];
-const CELL_MARK: char = '\u{30FB}';
-const RARE_RANGES: [(char, char); 6] = [
+const RARE_RANGES: [(char, char); 7] = [
     APART[0],
     APART[1],
     ('\u{FF10}', '\u{FF19}'),
     ('\u{FF21}', '\u{FF3A}'),
     ('\u{FF41}', '\u{FF5A}'),
     ('\u{FF0E}', '\u{FF0E}'),
+    (CELL_MARK, CELL_MARK),
 ];
 
 /// One class and its squared distance to the glyph, in the units of the centroids.
@@ -103,6 +104,9 @@ pub(crate) struct LineContext {
     pub(crate) baseline: i32,
     /// Whether the page sets its full-width marks in the middle of their cells.
     pub(crate) middle: bool,
+    /// Whether the script of the line is that of the characters that stand in cells, where the
+    /// katakana middle dot is no rare class.
+    pub(crate) cells: bool,
 }
 
 /// Whether a class is a full-width mark: a small glyph that stands in a cell of its own, such as
@@ -947,12 +951,10 @@ impl<'a> Matcher<'a> {
         })
     }
 
-    /// The class of the katakana middle dot, which is rare except after a character that stands
-    /// in a cell, or `None` when the templates do not hold it.
-    pub(crate) fn cell_mark(&self) -> Option<u32> {
-        let class = self.templates.lower_bound(CELL_MARK);
-        (class < self.templates.classes && self.templates.char_of(class) == CELL_MARK)
-            .then_some(class as u32)
+    fn is_at_home(&self, class: usize, context: Option<&LineContext>) -> bool {
+        context.is_some_and(|context| context.cells)
+            && class < self.templates.classes
+            && self.templates.char_of(class) == CELL_MARK
     }
 
     /// The distance a rare class stands behind its look-alikes.
@@ -994,7 +996,7 @@ impl<'a> Matcher<'a> {
             .apart()
             .iter()
             .any(|&(first, after)| (first..after).contains(&class));
-        let prior = if apart {
+        let prior = if apart || self.is_at_home(index, context) {
             0
         } else {
             self.prior_under(&CONFIDENCE_PENALTY, index)
@@ -1025,7 +1027,11 @@ impl<'a> Matcher<'a> {
         let mut shape_best = None;
         for candidate in &recognition.shortlist[..recognition.len] {
             let class = candidate.class as usize;
-            let prior = self.prior_under(&Penalty::of(&self.params), class);
+            let prior = if self.is_at_home(class, context) {
+                0
+            } else {
+                self.prior_under(&Penalty::of(&self.params), class)
+            };
             let extra = prior
                 + context.map_or(0, |context| {
                     self.penalty(class, recognition.style, recognition.ink, context)
@@ -1091,6 +1097,7 @@ impl<'a> Matcher<'a> {
                     em,
                     baseline,
                     middle,
+                    cells: false,
                 };
                 let mut total = 0u64;
                 for recognition in &glyphs {

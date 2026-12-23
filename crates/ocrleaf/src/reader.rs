@@ -618,7 +618,6 @@ impl<'a> Engine<'a> {
             unseen_weight: self.params.unseen,
             relief: 0,
             apart: self.recognizer.apart(),
-            cell_mark: self.recognizer.cell_mark(),
             rare: self.recognizer.rare_prior(),
             above: None,
         };
@@ -694,7 +693,6 @@ impl<'a> Engine<'a> {
             unseen_weight: self.params.unseen,
             relief: 0,
             apart: self.recognizer.apart(),
-            cell_mark: self.recognizer.cell_mark(),
             rare: self.recognizer.rare_prior(),
             above: options.above,
         }
@@ -789,7 +787,10 @@ impl<'a> Engine<'a> {
             ..self.linker(spacing, options)
         };
         let middle = sets_marks_in_the_middle(options.script_prior, options.systems_seen);
-        let contexts = decode::contexts_of(&self.recognizer, scored, &path, middle);
+        let mut contexts = decode::contexts_of(&self.recognizer, scored, &path, middle);
+        for context in &mut contexts {
+            context.cells = spacing.is_of_cells();
+        }
         let mut tried: Vec<Option<LineContext>> = contexts.iter().copied().map(Some).collect();
         if tried.is_empty() {
             tried.push(None);

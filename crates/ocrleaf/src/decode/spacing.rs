@@ -26,7 +26,7 @@ const MIN_SCRIPT_CHARS: usize = 3;
 const DIGIT_WORD_PERCENT: i32 = 70;
 const DIGIT_BREAK_PERCENT: i32 = 120;
 const DIGIT_PITCH_PERCENTILE: usize = 25;
-const MARK_HEIGHT_PERCENT: i32 = 50;
+pub(super) const MARK_HEIGHT_PERCENT: i32 = 50;
 
 fn log_scale(gap: i32) -> u64 {
     let value = (gap.max(0) + 1) as u32;

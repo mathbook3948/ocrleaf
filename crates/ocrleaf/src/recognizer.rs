@@ -49,14 +49,14 @@ const SMALL_MARK_OFFSET_RELIEF: u32 = 8;
 /// How many runs of classes are rare only inside a word.
 pub(crate) const APART_RUNS: usize = 2;
 const APART: [(char, char); APART_RUNS] = [('\u{3131}', '\u{318E}'), ('\u{2200}', '\u{22FF}')];
-const RARE_RANGES: [(char, char); 7] = [
+const CELL_MARK: char = '\u{30FB}';
+const RARE_RANGES: [(char, char); 6] = [
     APART[0],
     APART[1],
     ('\u{FF10}', '\u{FF19}'),
     ('\u{FF21}', '\u{FF3A}'),
     ('\u{FF41}', '\u{FF5A}'),
     ('\u{FF0E}', '\u{FF0E}'),
-    ('\u{30FB}', '\u{30FB}'),
 ];
 
 /// One class and its squared distance to the glyph, in the units of the centroids.
@@ -945,6 +945,14 @@ impl<'a> Matcher<'a> {
                 self.templates.lower_bound(after) as u32,
             )
         })
+    }
+
+    /// The class of the katakana middle dot, which is rare except after a character that stands
+    /// in a cell, or `None` when the templates do not hold it.
+    pub(crate) fn cell_mark(&self) -> Option<u32> {
+        let class = self.templates.lower_bound(CELL_MARK);
+        (class < self.templates.classes && self.templates.char_of(class) == CELL_MARK)
+            .then_some(class as u32)
     }
 
     /// The distance a rare class stands behind its look-alikes.

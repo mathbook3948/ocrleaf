@@ -485,3 +485,16 @@ fn a_run_of_letters_whose_end_stands_on_the_grid_is_in_one_form_whole() {
         assert!(wide == 0 || narrow == 0, "{found} at {dpi} dpi");
     }
 }
+
+#[test]
+fn a_middle_dot_between_katakana_words_is_the_katakana_middle_dot() {
+    let text = read_render("dots-mplus-1p-300", 300);
+    assert!(text.contains("\u{30FB}\u{5370}\u{5237}"), "{text}");
+    assert!(text.contains("\u{30FB}\u{73FE}\u{91D1}"), "{text}");
+    assert!(
+        text.contains("\u{30FB}\u{96FB}\u{8A71}\u{30FB}\u{7A93}\u{53E3}"),
+        "{text}"
+    );
+    assert!(!text.contains('\u{318D}'), "{text}");
+    assert!(!text.contains(" \u{30FB}"), "{text}");
+}

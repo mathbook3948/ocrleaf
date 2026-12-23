@@ -618,6 +618,7 @@ impl<'a> Engine<'a> {
             unseen_weight: self.params.unseen,
             relief: 0,
             apart: self.recognizer.apart(),
+            cell_mark: self.recognizer.cell_mark(),
             rare: self.recognizer.rare_prior(),
             above: None,
         };
@@ -693,6 +694,7 @@ impl<'a> Engine<'a> {
             unseen_weight: self.params.unseen,
             relief: 0,
             apart: self.recognizer.apart(),
+            cell_mark: self.recognizer.cell_mark(),
             rare: self.recognizer.rare_prior(),
             above: options.above,
         }

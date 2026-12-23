@@ -443,10 +443,14 @@ pub(super) fn text_height(found: &[Placed], height: i32) -> i32 {
     let oversize = |glyph: &&Placed| {
         glyph.ink_height() * 100 > usual * OVERSIZE_PERCENT && glyph.y0 < top && glyph.y1 > bottom
     };
-    let kept = found.iter().filter(|glyph| !oversize(glyph));
-    let (top, bottom) = kept.fold((i32::MAX, i32::MIN), |(top, bottom), glyph| {
-        (top.min(glyph.y0), bottom.max(glyph.y1))
-    });
+    let kept: Vec<&Placed> = found.iter().filter(|glyph| !oversize(glyph)).collect();
+    let lean = lean_of(&kept);
+    let (top, bottom) = kept
+        .iter()
+        .fold((i32::MAX, i32::MIN), |(top, bottom), glyph| {
+            let drift = lean.drift(glyph);
+            (top.min(glyph.y0 - drift), bottom.max(glyph.y1 - drift))
+        });
     if top >= bottom {
         return height;
     }
@@ -456,6 +460,41 @@ pub(super) fn text_height(found: &[Placed], height: i32) -> i32 {
 fn gap_bounds(height: i32) -> (i32, i32) {
     let floor = (height * MIN_WORD_GAP_PERCENT / 100).max(2);
     (floor, (height * MAX_WORD_GAP_PERCENT / 100).max(floor))
+}
+
+struct Lean {
+    rise: i64,
+    run: i64,
+    middle: i64,
+}
+
+impl Lean {
+    fn drift(&self, glyph: &Placed) -> i32 {
+        if self.run == 0 {
+            return 0;
+        }
+        let along = i64::from(glyph.x0 + glyph.x1) - self.middle;
+        (2 * self.rise * along + self.run).div_euclid(2 * self.run) as i32
+    }
+}
+
+fn lean_of(glyphs: &[&Placed]) -> Lean {
+    let count = glyphs.len() as i64;
+    let across = |glyph: &Placed| i64::from(glyph.x0 + glyph.x1);
+    let down = |glyph: &Placed| i64::from(glyph.y0 + glyph.y1);
+    let middle = glyphs.iter().map(|glyph| across(glyph)).sum::<i64>() / count.max(1);
+    let level = glyphs.iter().map(|glyph| down(glyph)).sum::<i64>() / count.max(1);
+    let (mut rise, mut run) = (0i64, 0i64);
+    for glyph in glyphs {
+        let along = across(glyph) - middle;
+        rise += along * (down(glyph) - level);
+        run += along * along;
+    }
+    Lean {
+        rise,
+        run: 2 * run,
+        middle,
+    }
 }
 
 pub(super) fn letter_gap(gaps: &[i32], pitch: i32, height: i32, floor: i32) -> i32 {

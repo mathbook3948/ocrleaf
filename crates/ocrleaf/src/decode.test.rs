@@ -1824,6 +1824,25 @@ fn a_mark_that_reaches_past_the_text_above_and_below_is_left_out_of_the_band() {
     assert_eq!(text_height(&found, 63), 41);
 }
 
+#[test]
+fn the_band_of_a_leaning_line_is_measured_along_its_lean() {
+    let leaning = |tall: i32| -> Vec<Placed> {
+        (0..12)
+            .map(|at| Placed {
+                x0: 30 * at,
+                x1: 30 * at + 20,
+                ..placed_at(10 + at, 10 + at + tall)
+            })
+            .collect()
+    };
+    assert_eq!(text_height(&leaning(30), 60), 30);
+    let mut mixed = leaning(30);
+    mixed[5].y0 -= 8;
+    mixed[6].y1 += 8;
+    let height = text_height(&mixed, 60);
+    assert!((44..=47).contains(&height), "{height}");
+}
+
 fn letters_a_column_apart(wide_class: u32) -> Vec<usize> {
     let mut joined = scored(0, 2, 0, 22, &[(wide_class, GOOD)]);
     joined.edge.gap_squared = 4;

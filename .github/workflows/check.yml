@@ -149,6 +149,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - run: cargo publish --dry-run --package ocrleaf --locked
       - run: |
+          rm -f target/package/*.crate
           cargo package --package ocrleaf --locked --no-verify
           test "$(stat -c %s target/package/ocrleaf-[0-9]*.crate)" -lt "$CRATE_LIMIT"
           tar -xzf target/package/ocrleaf-[0-9]*.crate -C "$RUNNER_TEMP"

@@ -44,13 +44,13 @@ fn a_pair_told_apart_by_a_quiet_axis_beats_the_nearest_mean_on_unseen_fonts() {
 }
 
 #[test]
-fn a_kept_pair_weighs_the_quiet_axis_and_peaks_at_the_byte_limit() {
+fn a_kept_pair_weighs_the_quiet_axis_and_peaks_at_the_stored_limit() {
     let (first, second) = classes(3);
     let pair = quantized(&first, &second, (5, 9), 2, (&[0.0, 40.0], &[20.0, 0.0])).unwrap();
     assert_eq!((pair.first, pair.second), (5, 9));
     assert_eq!(
         pair.weights.iter().map(|w| w.unsigned_abs()).max(),
-        Some(127)
+        Some(WEIGHT_PEAK.unsigned_abs())
     );
     assert!(pair.weights[1].unsigned_abs() > pair.weights[0].unsigned_abs());
     let score = |values: &[f64]| -> f64 {
@@ -70,13 +70,15 @@ fn a_kept_pair_weighs_the_quiet_axis_and_peaks_at_the_byte_limit() {
 }
 
 #[test]
-fn hangul_kana_and_cjk_symbols_are_in_scope_and_latin_is_not() {
+fn hangul_kana_han_and_cjk_symbols_are_in_scope_and_latin_is_not() {
     assert!(in_scope('통'));
     assert!(in_scope('く'));
     assert!(in_scope('\u{3008}'));
     assert!(in_scope('ー'));
+    assert!(in_scope('語'));
     assert!(!in_scope('l'));
-    assert!(!in_scope('語'));
+    assert!(!in_scope('1'));
+    assert!(!in_scope('\u{25CB}'));
 }
 
 #[test]
@@ -99,4 +101,11 @@ fn a_kana_and_its_voiced_or_small_form_are_not_a_pair() {
     assert!(!kana_variants('て', 'づ'));
     assert!(!kana_variants('か', 'カ'));
     assert!(!kana_variants('゛', '゜'));
+}
+
+#[test]
+fn a_han_character_takes_fewer_neighbours_than_a_syllable() {
+    assert_eq!(neighbours_of('語'), Some(2));
+    assert_eq!(neighbours_of('통'), Some(6));
+    assert_eq!(neighbours_of('l'), None);
 }

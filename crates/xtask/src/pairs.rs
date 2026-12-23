@@ -11,6 +11,7 @@ use ocrleaf::build::Pair;
 use ocrleaf::build::Probe;
 use ocrleaf::build::Scratch;
 use ocrleaf::build::Templates;
+use ocrleaf::build::WEIGHT_PEAK;
 use ocrleaf::build::extract;
 use ocrleaf::build::serialize_pairs;
 
@@ -25,12 +26,12 @@ use crate::templates::run_units;
 
 pub const OUTPUT: &str = "crates/ocrleaf/data/pairs.bin";
 const THREADS: usize = 4;
-const NEIGHBOURS: usize = 4;
 const SHRINK: f64 = 0.3;
-const WEIGHT_PEAK: f64 = 127.0;
 
 const HANGUL: (char, char) = ('\u{AC00}', '\u{D7A3}');
 const CJK_SYMBOLS_AND_KANA: (char, char) = ('\u{3000}', '\u{30FF}');
+const HAN: (char, char) = ('\u{4E00}', '\u{9FFF}');
+const SCOPES: [((char, char), usize); 3] = [(HANGUL, 6), (CJK_SYMBOLS_AND_KANA, 6), (HAN, 2)];
 const KATAKANA_OFFSET: u32 = 0x60;
 const HIRAGANA_WITH_KATAKANA: (char, char) = ('\u{3041}', '\u{3096}');
 const VOICED_HIRAGANA: [(char, char); 27] = [
@@ -84,10 +85,15 @@ const VOICED_KATAKANA_ONLY: [(char, char); 5] = [
     ('ヾ', 'ヽ'),
 ];
 
-fn in_scope(c: char) -> bool {
-    [HANGUL, CJK_SYMBOLS_AND_KANA]
+fn neighbours_of(c: char) -> Option<usize> {
+    SCOPES
         .iter()
-        .any(|&(first, last)| (first..=last).contains(&c))
+        .find(|&&((first, last), _)| (first..=last).contains(&c))
+        .map(|&(_, neighbours)| neighbours)
+}
+
+fn in_scope(c: char) -> bool {
+    neighbours_of(c).is_some()
 }
 
 fn plain_hiragana(c: char) -> char {
@@ -333,7 +339,7 @@ fn quantized(
     if peak == 0.0 {
         return None;
     }
-    let per_step = WEIGHT_PEAK / peak;
+    let per_step = f64::from(WEIGHT_PEAK) / peak;
     let weights: Vec<i8> = weights
         .iter()
         .map(|weight| (weight * per_step).round() as i8)
@@ -393,7 +399,7 @@ fn neighbour_pairs(templates: &Templates, scope: &[usize]) -> Vec<(u32, u32)> {
             })
             .collect();
         found.sort_unstable();
-        found.truncate(NEIGHBOURS);
+        found.truncate(neighbours_of(templates.char_of(scope[at])).unwrap_or(0));
         found
             .into_iter()
             .map(|(_, other)| scope[other])

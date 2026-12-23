@@ -125,6 +125,7 @@ pub mod build {
     pub use crate::floors::missed_floors;
     pub use crate::floors::script_of;
     pub use crate::pair_file::Pair;
+    pub use crate::pair_file::WEIGHT_PEAK;
     pub use crate::pair_file::serialize as serialize_pairs;
     pub use crate::probe::Harvester;
     pub use crate::probe::Hits;

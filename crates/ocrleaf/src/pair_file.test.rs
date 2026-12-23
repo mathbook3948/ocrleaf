@@ -64,6 +64,37 @@ fn a_stored_pair_chooses_by_the_side_of_its_threshold_and_sets_the_gap_by_the_ma
 }
 
 #[test]
+fn every_weight_of_four_bits_is_read_back_with_its_sign() {
+    let template_file = template_bytes("abcd", 0);
+    let templates = Templates::parse(&template_file).unwrap();
+    for weights in [[7, -7, 1], [-1, 0, -7], [-4, 5, 7]] {
+        let bytes = serialize(&[pair(0, 2, 0, weights)], &templates);
+        assert_eq!(bytes.len(), HEADER_LEN + ENTRY_HEAD + 2);
+        let pairs = Pairs::parse(&bytes, &templates).unwrap();
+        for (at, weight) in weights.into_iter().enumerate() {
+            let mut projected = [0i16; DIM];
+            projected[at] = 1;
+            let wanted = if weight > 0 {
+                verdict(0, 2, 3 * u32::from(weight.unsigned_abs()))
+            } else {
+                verdict(2, 0, 3 * u32::from(weight.unsigned_abs()))
+            };
+            assert_eq!(pairs.judge(0, 2, &projected), wanted, "{weights:?} {at}");
+        }
+    }
+}
+
+#[test]
+fn a_weight_past_the_peak_is_held_to_it() {
+    let template_file = template_bytes("abcd", 0);
+    let templates = Templates::parse(&template_file).unwrap();
+    let bytes = serialize(&[pair(0, 2, 0, [100, -100, 0])], &templates);
+    let pairs = Pairs::parse(&bytes, &templates).unwrap();
+    assert_eq!(pairs.judge(0, 2, &[1, 0, 0]), verdict(0, 2, 21));
+    assert_eq!(pairs.judge(0, 2, &[0, 1, 0]), verdict(2, 0, 21));
+}
+
+#[test]
 fn classes_that_form_no_stored_pair_are_left_alone() {
     let template_file = template_bytes("abcd", 0);
     let templates = Templates::parse(&template_file).unwrap();

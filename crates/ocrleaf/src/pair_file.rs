@@ -6,10 +6,15 @@ use crate::template_file::read_u32;
 use crate::work;
 
 /// The bytes that open a pair file.
-pub const MAGIC: [u8; 8] = *b"OCRLPAR\x01";
+pub const MAGIC: [u8; 8] = *b"OCRLPAR\x02";
 /// The length of the fixed header.
 pub const HEADER_LEN: usize = 24;
 const ENTRY_HEAD: usize = 16;
+const WEIGHT_BITS: usize = 4;
+const WEIGHTS_PER_BYTE: usize = 8 / WEIGHT_BITS;
+#[cfg(any(test, feature = "build"))]
+/// The largest size of a stored weight, which four bits hold with its sign.
+pub const WEIGHT_PEAK: i8 = 7;
 const SCALE_SHIFT: u32 = 16;
 
 /// The look-alike pairs of a template file, each with the direction of the projected feature
@@ -33,7 +38,7 @@ pub struct Pair {
     /// How far apart one step of the score sets the distances of the two classes, in units of
     /// the recognizer distance times 65536.
     pub scale: u32,
-    /// One weight for each projected dimension.
+    /// One weight for each projected dimension, no larger than `WEIGHT_PEAK` either way.
     pub weights: Vec<i8>,
 }
 
@@ -74,7 +79,7 @@ impl<'a> Pairs<'a> {
             return Err(TemplateError::Layout);
         }
         let entries = &bytes[HEADER_LEN..];
-        if count.checked_mul(ENTRY_HEAD + dim) != Some(entries.len()) {
+        if count.checked_mul(entry_len(dim)) != Some(entries.len()) {
             return Err(TemplateError::Layout);
         }
         let pairs = Self { dim, entries };
@@ -91,14 +96,15 @@ impl<'a> Pairs<'a> {
     }
 
     fn len(&self) -> usize {
-        self.entries
-            .len()
-            .checked_div(ENTRY_HEAD + self.dim)
-            .unwrap_or(0)
+        if self.dim == 0 {
+            0
+        } else {
+            self.entries.len() / entry_len(self.dim)
+        }
     }
 
     fn entry(&self, index: usize) -> &'a [u8] {
-        let width = ENTRY_HEAD + self.dim;
+        let width = entry_len(self.dim);
         &self.entries[index * width..(index + 1) * width]
     }
 
@@ -129,10 +135,12 @@ impl<'a> Pairs<'a> {
         work::add(self.dim as u64);
         let threshold = i64::from(read_u32(entry, 8) as i32);
         let scale = i64::from(read_u32(entry, 12));
-        let score: i64 = entry[ENTRY_HEAD..]
+        let stored = &entry[ENTRY_HEAD..];
+        let score: i64 = projected
             .iter()
-            .zip(projected)
-            .map(|(&weight, &value)| i64::from(weight as i8) * i64::from(value))
+            .take(self.dim)
+            .enumerate()
+            .map(|(at, &value)| i64::from(weight_at(stored, at)) * i64::from(value))
             .sum();
         let margin = score - threshold;
         let (winner, loser) = if margin > 0 {
@@ -149,6 +157,16 @@ impl<'a> Pairs<'a> {
     }
 }
 
+fn entry_len(dim: usize) -> usize {
+    ENTRY_HEAD + dim.div_ceil(WEIGHTS_PER_BYTE)
+}
+
+fn weight_at(stored: &[u8], at: usize) -> i8 {
+    let shift = WEIGHT_BITS * (at % WEIGHTS_PER_BYTE);
+    let low = (stored[at / WEIGHTS_PER_BYTE] >> shift) << (8 - WEIGHT_BITS);
+    (low as i8) >> (8 - WEIGHT_BITS)
+}
+
 /// A hash of the projection of a template file, so that a pair file is refused next to templates
 /// whose projected space its directions do not belong to.
 pub fn projection_hash(templates: &Templates) -> u32 {
@@ -161,10 +179,11 @@ pub fn projection_hash(templates: &Templates) -> u32 {
 
 #[cfg(any(test, feature = "build"))]
 /// Writes a pair file for the given templates. The pairs must come sorted by their classes, and
-/// each must hold one weight for each projected dimension of the templates.
+/// each must hold one weight for each projected dimension of the templates. A weight is stored
+/// in four bits, and one past `WEIGHT_PEAK` is held to it.
 pub fn serialize(pairs: &[Pair], templates: &Templates) -> Vec<u8> {
     let dim = templates.dim_full;
-    let mut bytes = Vec::with_capacity(HEADER_LEN + pairs.len() * (ENTRY_HEAD + dim));
+    let mut bytes = Vec::with_capacity(HEADER_LEN + pairs.len() * entry_len(dim));
     bytes.extend_from_slice(&MAGIC);
     let fields = [
         pairs.len() as u32,
@@ -180,7 +199,12 @@ pub fn serialize(pairs: &[Pair], templates: &Templates) -> Vec<u8> {
         bytes.extend_from_slice(&pair.second.to_le_bytes());
         bytes.extend_from_slice(&pair.threshold.to_le_bytes());
         bytes.extend_from_slice(&pair.scale.to_le_bytes());
-        bytes.extend(pair.weights.iter().map(|&weight| weight as u8));
+        bytes.extend(pair.weights.chunks(WEIGHTS_PER_BYTE).map(|chunk| {
+            chunk.iter().enumerate().fold(0u8, |byte, (at, &weight)| {
+                let held = weight.clamp(-WEIGHT_PEAK, WEIGHT_PEAK) as u8;
+                byte | ((held & 0x0F) << (WEIGHT_BITS * at))
+            })
+        }));
     }
     bytes
 }

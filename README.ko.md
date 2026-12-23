@@ -29,7 +29,7 @@ Table 1: Explanation of the CSV output files from BCAWT. (Abbreviations)
 
 | CSV file name | Description |
 | --- | --- |
-| ATCG | contains ; gene id, GC, GCl, GC2, GC3, GC12, AT, AT3 A3, T3, C3, G3, GRAVY, AROMO and, Gene Length |
+| ATCG | contains ; gene id, GC, GCI, GC2, GC3, GC12, AT, AT3 A3, T3, C3, G3, GRAVY, AROMO and, Gene Length |
 | CA RSCU | contains ; each RSCU result for each codon in each genes |
 | CA RSCUcodons | contains ; correspondence analysis first 4 axis for each codon |
 | CA_RSCUgenes | contains ; correspondence analysis first 4 axis for each gene |

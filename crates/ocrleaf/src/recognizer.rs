@@ -1042,19 +1042,37 @@ impl<'a> Matcher<'a> {
         };
         let set_in_cells = context.is_some_and(|context| context.set_in_cells);
         let same_stroke = if set_in_cells { BARS } else { STEMS };
-        let is_bar = |candidate: &Candidate| {
+        let is_of_the_stroke = |candidate: &Candidate| {
             same_stroke.contains(&self.templates.char_of(candidate.class as usize))
         };
+        let leads = |wanted: bool| {
+            recognition.shortlist[..recognition.len]
+                .iter()
+                .filter(|candidate| is_of_the_stroke(candidate) == wanted)
+                .map(judged)
+                .min()
+        };
+        let capital_leads = recognition.shortlist[..recognition.len]
+            .iter()
+            .filter(|candidate| is_of_the_stroke(candidate))
+            .min_by_key(|candidate| judged(candidate))
+            .is_some_and(|nearer| self.templates.char_of(nearer.class as usize) == STEMS[0]);
+        let told_apart = !set_in_cells
+            && (capital_leads
+                || leads(false)
+                    .zip(leads(true))
+                    .is_some_and(|(other, stem)| other < stem));
+        let is_tied = |candidate: &Candidate| !told_apart && is_of_the_stroke(candidate);
         let bar = recognition.shortlist[..recognition.len]
             .iter()
-            .filter(|candidate| is_bar(candidate))
+            .filter(|candidate| is_tied(candidate))
             .map(judged)
             .min();
         for candidate in &recognition.shortlist[..recognition.len] {
             let scored = Candidate {
                 class: candidate.class,
                 distance: match bar {
-                    Some(least) if is_bar(candidate) => {
+                    Some(least) if is_tied(candidate) => {
                         least.saturating_add(u32::from(judged(candidate) > least))
                     }
                     _ => judged(candidate),

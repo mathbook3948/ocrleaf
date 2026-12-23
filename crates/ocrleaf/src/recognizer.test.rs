@@ -1134,7 +1134,7 @@ fn the_han_one_and_the_long_vowel_mark_rank_a_step_apart_on_a_line_of_cells() {
 }
 
 #[test]
-fn a_capital_i_and_a_small_l_rank_a_step_apart_off_a_line_of_cells() {
+fn a_capital_i_ranks_a_step_behind_a_small_l_that_leads_off_a_line_of_cells() {
     let recognizer = Recognizer::new().unwrap();
     let templates = recognizer.templates();
     let ranked_of = |chars: &[(char, u32)], cells: bool| {
@@ -1177,4 +1177,8 @@ fn a_capital_i_and_a_small_l_rank_a_step_apart_off_a_line_of_cells() {
     assert_eq!(tied, [apart[0], apart[1], apart[0] + 1]);
     let alone = [('t', 1500), ('I', 2000)];
     assert_eq!(ranked_of(&alone, false), ranked_of(&alone, true));
+    let capital = [('I', 1000), ('t', 1500), ('l', 900_000)];
+    assert_eq!(ranked_of(&capital, false), ranked_of(&capital, true));
+    let behind = [('t', 0), ('l', 100_000), ('I', 900_000)];
+    assert_eq!(ranked_of(&behind, false), ranked_of(&behind, true));
 }

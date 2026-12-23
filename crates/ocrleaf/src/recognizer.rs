@@ -46,7 +46,9 @@ const EM_SCALE: i64 = 16;
 const CALIBRATION_KEPT: usize = 2;
 const SMALL_MARK_MILLI: i16 = 400;
 const SMALL_MARK_OFFSET_RELIEF: u32 = 8;
-const APART: [(char, char); 2] = [('\u{3131}', '\u{318E}'), ('\u{2190}', '\u{22FF}')];
+/// How many runs of classes are rare only inside a word.
+pub(crate) const APART_RUNS: usize = 2;
+const APART: [(char, char); APART_RUNS] = [('\u{3131}', '\u{318E}'), ('\u{2200}', '\u{22FF}')];
 const RARE_RANGES: [(char, char); 7] = [
     APART[0],
     APART[1],
@@ -935,7 +937,7 @@ impl<'a> Matcher<'a> {
 
     /// The runs of classes that are rare only inside a word, each as its first class and the one
     /// past its last.
-    pub(crate) fn apart(&self) -> [(u32, u32); APART.len()] {
+    pub(crate) fn apart(&self) -> [(u32, u32); APART_RUNS] {
         APART.map(|(first, last)| {
             let after = char::from_u32(last as u32 + 1).unwrap_or(last);
             (

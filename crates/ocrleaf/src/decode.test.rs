@@ -237,7 +237,7 @@ fn linker_with<'a>(
         script_weight: 0,
         unseen_weight: 0,
         relief: 0,
-        apart: [(0, 0); 2],
+        apart: [(0, 0); crate::recognizer::APART_RUNS],
         rare: 0,
         above: None,
     }
@@ -638,7 +638,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         script_weight: 0,
         unseen_weight: 0,
         relief: 0,
-        apart: [(0, 0); 2],
+        apart: [(0, 0); crate::recognizer::APART_RUNS],
         rare: 0,
         above: None,
     }

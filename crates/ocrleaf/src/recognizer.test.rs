@@ -997,11 +997,11 @@ fn a_jamo_is_a_rare_class_whose_confidence_leaves_the_prior_out() {
 }
 
 #[test]
-fn an_arrow_or_an_operator_is_a_rare_class_whose_confidence_leaves_the_prior_out() {
+fn a_mathematical_operator_is_a_rare_class_whose_confidence_leaves_the_prior_out() {
     let recognizer = Recognizer::new().unwrap();
     let templates = recognizer.templates();
     let (first, after) = recognizer.matcher.apart()[1];
-    for symbol in ['\u{2192}', '\u{221E}', '\u{2264}', '\u{2194}'] {
+    for symbol in ['\u{221E}', '\u{2264}', '\u{2260}'] {
         let class = templates.class_of(symbol).unwrap();
         assert!((first..after).contains(&(class as u32)), "{symbol}");
         let prior = recognizer
@@ -1024,8 +1024,13 @@ fn an_arrow_or_an_operator_is_a_rare_class_whose_confidence_leaves_the_prior_out
             .confidence_distance(&recognition, class as u32, None);
         assert_eq!(judged, Some(1000), "{symbol}");
     }
-    for other in ['+', '=', 'x', '\u{3131}'] {
-        let class = templates.class_of(other).unwrap() as u32;
-        assert!(!(first..after).contains(&class), "{other}");
+    for other in ['+', '=', 'x', '\u{3131}', '\u{2192}', '\u{2194}'] {
+        let class = templates.class_of(other).unwrap();
+        assert!(!(first..after).contains(&(class as u32)), "{other}");
     }
+    let arrow = templates.class_of('\u{2192}').unwrap();
+    let prior = recognizer
+        .matcher
+        .prior_under(&Penalty::of(&recognizer.params), arrow);
+    assert_eq!(prior, 0);
 }

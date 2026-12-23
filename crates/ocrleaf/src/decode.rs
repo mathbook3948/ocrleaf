@@ -8,6 +8,7 @@ use crate::decode::spacing::breaks_pitch;
 use crate::decode::spacing::is_digit_kind;
 use crate::decode::spacing::step_between;
 use crate::lattice::Edge;
+use crate::recognizer::APART_RUNS;
 use crate::recognizer::LineContext;
 use crate::recognizer::Ranked;
 use crate::recognizer::Recognition;
@@ -254,7 +255,7 @@ pub(crate) struct Linker<'a> {
     pub(crate) relief: i64,
     /// The runs of classes that are rare only inside a word, each as its first class and the one
     /// past its last.
-    pub(crate) apart: [(u32, u32); 2],
+    pub(crate) apart: [(u32, u32); APART_RUNS],
     /// The distance such a class pays beside a character of a word.
     pub(crate) rare: u32,
     /// The class the line above ended with, when the line may go on with its last word.

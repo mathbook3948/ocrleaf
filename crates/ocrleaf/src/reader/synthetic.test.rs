@@ -409,6 +409,13 @@ fn an_operator_that_stands_between_spaces_is_read() {
 }
 
 #[test]
+fn an_arrow_and_an_operator_between_their_operands_are_read() {
+    let text = read_render("operands-gowun-batang-300", 300);
+    assert!(text.contains("A→B, x≤10, y≥2, x≠y"), "{text}");
+    assert!(text.contains("and A→B holds"), "{text}");
+}
+
+#[test]
 fn rendered_lines_of_short_words_keep_their_spaces_at_150_dpi() {
     assert_rendered_lines_spaced(150);
 }

@@ -46,6 +46,30 @@ fn skips_quoted_sources_only() {
 }
 
 #[test]
+fn names_the_truth_of_a_corpus_page_only() {
+    assert!(is_page_truth("eval/pages/ko-official.tsv"));
+    assert!(is_page_truth("eval/pages/ko-official.chars.tsv"));
+    assert!(!is_page_truth("eval/fonts.tsv"));
+    assert!(!is_page_truth("eval/renders/SOURCE.md"));
+    assert!(!is_page_truth("crates/xtask/src/page_specs.rs"));
+}
+
+#[test]
+fn the_truth_of_a_corpus_page_keeps_the_two_middle_dots_alone() {
+    assert!(forbidden_chars_in_page_truth("a\u{00B7}b\u{318D}c\n").is_empty());
+    for (forbidden, name) in FORBIDDEN {
+        let found = forbidden_chars_in_page_truth(&format!("a\n{forbidden}\n"));
+        let kept = ["middle dot", "hangul middle dot"].contains(&name);
+        let expected = if kept {
+            Vec::new()
+        } else {
+            vec![ForbiddenChar { line: 2, name }]
+        };
+        assert_eq!(found, expected);
+    }
+}
+
+#[test]
 fn finds_the_lines_inside_text_blocks() {
     let text = "prose\n```text\nread\nlines\n```\nprose\n```rust\ncode\n```\n";
     assert_eq!(text_block_lines(text), vec![3, 4]);

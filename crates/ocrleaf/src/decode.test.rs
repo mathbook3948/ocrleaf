@@ -2151,3 +2151,73 @@ fn a_jamo_is_turned_away_as_noise_by_its_distance_without_the_prior() {
     assert_eq!(read(1, reject + rare - 1), 1);
     assert_eq!(read(1, reject + rare + 1), 0);
 }
+
+fn piece(at: u32, x0: i32, x1: i32, tall: i32) -> Scored {
+    let mut item = scored(at, at + 1, x0, x1, &[]);
+    item.edge.y1 = tall;
+    item
+}
+
+fn read_with_an_end_piece(class: u32, width: i32, cell: i32, tall: i32) -> Vec<u32> {
+    let kinds = [Kind::Hangul, Kind::AsciiLetter];
+    let items = vec![
+        piece(0, 0, width - 4, HEIGHT),
+        piece(1, width - 2, width, tall),
+        scored(0, 2, 0, width, &[(class, 60)]),
+    ];
+    let mut linker = Linker {
+        kinds: &kinds,
+        ..linker(None, Some(8))
+    };
+    linker.spacing.cell = cell;
+    let reading = beam(&weights(), &linker, &items, 2);
+    reading.chars.iter().map(|&(class, _)| class).collect()
+}
+
+#[test]
+fn a_syllable_is_not_read_from_an_edge_that_holds_a_mark_past_its_cell() {
+    let mark = HEIGHT / 2 - 1;
+    assert_eq!(read_with_an_end_piece(0, HEIGHT, HEIGHT, mark), vec![0]);
+    assert!(read_with_an_end_piece(0, HEIGHT + 1, HEIGHT, mark).is_empty());
+    assert_eq!(read_with_an_end_piece(1, HEIGHT + 1, HEIGHT, mark), vec![1]);
+    assert_eq!(read_with_an_end_piece(0, HEIGHT + 1, 0, mark), vec![0]);
+}
+
+#[test]
+fn a_wide_syllable_that_ends_in_a_tall_piece_is_read_past_its_cell() {
+    let stroke = HEIGHT / 2;
+    assert_eq!(
+        read_with_an_end_piece(0, HEIGHT + 1, HEIGHT, stroke),
+        vec![0]
+    );
+    assert_eq!(
+        read_with_an_end_piece(0, HEIGHT * 2, HEIGHT, HEIGHT),
+        vec![0]
+    );
+}
+
+fn cell_of(widths: &[i32]) -> i32 {
+    let kinds = [Kind::Hangul, Kind::AsciiLetter];
+    let mut at = 0;
+    let items: Vec<Scored> = widths
+        .iter()
+        .enumerate()
+        .map(|(index, &width)| {
+            let item = scored(index as u32, index as u32 + 1, at, at + width, &[(0, 60)]);
+            at += width + 2;
+            item
+        })
+        .collect();
+    let path: Vec<usize> = (0..items.len()).collect();
+    spacing::syllable_cell(&items, &path, &kinds, HEIGHT, &|_| (1, 1))
+}
+
+#[test]
+fn the_syllable_cell_is_as_wide_as_the_line_sets_its_syllables() {
+    let stretched = HEIGHT * 2;
+    assert_eq!(cell_of(&[HEIGHT, HEIGHT, HEIGHT]), HEIGHT);
+    assert_eq!(cell_of(&[HEIGHT / 2, HEIGHT / 2, HEIGHT / 2]), HEIGHT);
+    assert_eq!(cell_of(&[stretched, stretched, stretched]), stretched);
+    assert_eq!(cell_of(&[HEIGHT, stretched, HEIGHT]), HEIGHT);
+    assert_eq!(cell_of(&[]), HEIGHT);
+}

@@ -761,6 +761,36 @@ const ZH_HANS_ROSTER: &[Block] = &[
     }),
 ];
 
+const KO_OFFICIAL: &[Block] = &[
+    Block::Title("시\u{00B7}군\u{00B7}구 공공도서관 운영 지침 개정 안내"),
+    Block::Paragraph("1. 관련: 문화체육과-2231(2026. 3. 9.) 공공도서관 운영 실태 점검 결과 알림."),
+    Block::Paragraph(
+        "2. 위 점검 결과에 따라 시\u{318D}군\u{318D}구 공공도서관과 읍\u{318D}면\u{318D}동 작은도서관의 운영 지침을 아래와 같이 고치니, 각 기관은 소속 직원과 이용자에게 널리 알려 주시기 바랍니다.",
+    ),
+    Block::Paragraph(
+        "가. 대상 기관: 시\u{00B7}군\u{00B7}구립 도서관 41곳, 읍\u{00B7}면\u{00B7}동 작은도서관 126곳, 학교\u{00B7}기업 부설 문고 가운데 협약을 맺은 곳.",
+    ),
+    Block::Paragraph(
+        "나. 주요 내용: 개관 시간, 대출\u{00B7}반납 절차, 자료 구입\u{00B7}폐기 기준, 열람실 좌석 배정 방식.",
+    ),
+    Block::Paragraph(
+        "다. 시행 시기: 2026. 7. 1.부터 시행하되, 준비가 덜 된 기관은 9. 30.까지 미룰 수 있습니다.",
+    ),
+    Block::Paragraph(
+        "3. 개관 시간은 평일 09:00 ~ 21:00, 토\u{00B7}일요일 09:00 ~ 18:00으로 하고, 설\u{00B7}추석 연휴와 기관장이 정한 날에는 쉽니다. 이용자가 하루 평균 50명 ≤ 인원 < 200명인 곳은 야간 개관을 주 3일로 줄일 수 있습니다.",
+    ),
+    Block::Paragraph(
+        "4. 대출 절차는 회원 확인 → 자료 확인 → 대출 처리 → 반납 예정일 안내 순서로 하며, 다음 보기 가운데 하나에 해당하면 대출을 제한합니다.",
+    ),
+    Block::Paragraph("ㄱ. 연체 자료가 3권 이상이거나 연체 일수가 30일을 넘은 경우"),
+    Block::Paragraph("ㄴ. 훼손\u{00B7}분실한 자료를 변상하지 않은 경우"),
+    Block::Paragraph("ㄷ. 다른 사람의 회원증을 빌려 쓴 경우"),
+    Block::Paragraph(
+        "5. 위 ㄱ, ㄴ에 해당하는 이용자는 사유가 없어진 날부터, ㄷ에 해당하는 이용자는 1개월 뒤부터 다시 대출할 수 있습니다. 궁금한 점은 문화체육과 도서관지원팀(내선 3127)으로 물어 주십시오.",
+    ),
+    Block::Paragraph("붙임 1. 개정 운영 지침 1부. 2. 신\u{00B7}구 조문 대비표 1부. 끝."),
+];
+
 pub const SPECS: &[PageSpec] = &[
     PageSpec {
         name: "ko-mixed",
@@ -873,6 +903,14 @@ pub const SPECS: &[PageSpec] = &[
         body_pt: 11.0,
         header: &[],
         columns: &[KO_LETTER],
+    },
+    PageSpec {
+        name: "ko-official",
+        font: "nanum-gothic",
+        title_font: "nanum-gothic",
+        body_pt: 11.0,
+        header: &[],
+        columns: &[KO_OFFICIAL],
     },
     PageSpec {
         name: "ko-terms",

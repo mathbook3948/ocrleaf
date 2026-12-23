@@ -278,6 +278,19 @@ impl Linker<'_> {
             && !matches!(kind_at(self.kinds, class), Kind::Neutral | Kind::WideMark)
     }
 
+    fn holds_a_mark_past_its_cell(&self, class: u32, edge: &Edge, pieces: &[i32]) -> bool {
+        let small = |node: u32| {
+            pieces
+                .get(node as usize)
+                .is_some_and(|&tall| tall > 0 && tall * 2 < self.spacing.height)
+        };
+        self.spacing.cell > 0
+            && edge.width() > self.spacing.cell
+            && edge.to > edge.from + 1
+            && kind_at(self.kinds, class) == Kind::Hangul
+            && (small(edge.from) || small(edge.to - 1))
+    }
+
     pub(crate) fn script_cost(&self, class: u32) -> i64 {
         let kind = kind_at(self.kinds, class);
         let unseen = self.bigrams.is_some_and(|bigrams| bigrams.is_unseen(class)) as i64
@@ -465,7 +478,10 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
 /// candidates, whose cost is the distance with the context penalty and the geometry of the
 /// edge plus what the language model says about the pair, or it is noise at a fixed cost.
 /// An ASCII letter or digit is never read from an edge that holds an empty column, since such
-/// a character is one piece across its width in every font. A character gets the relief of the
+/// a character is one piece across its width in every font. A Hangul syllable is never read from
+/// an edge wider than the syllable cell of the line, which [`spacing::syllable_cell`] measures,
+/// when the piece at either end of the edge is less than half as tall as the text of the line,
+/// since such an edge holds a syllable and a mark beside it. A character gets the relief of the
 /// linker back, though never more than the distance of the nearest candidate of its edge, and so
 /// does each piece left as noise: a stroke that sits on some class at no distance earns
 /// nothing, and a line of nothing but noise, whose typical distance is large, does not turn
@@ -488,6 +504,15 @@ pub(crate) fn beam_with_cost(
     let mut outgoing: Vec<Vec<usize>> = vec![Vec::new(); nodes + 1];
     for (index, item) in scored.iter().enumerate() {
         outgoing[item.edge.from as usize].push(index);
+    }
+    let mut pieces: Vec<i32> = vec![0; nodes];
+    for item in scored
+        .iter()
+        .filter(|item| item.edge.to == item.edge.from + 1)
+    {
+        if let Some(piece) = pieces.get_mut(item.edge.from as usize) {
+            *piece = item.edge.y1 - item.edge.y0;
+        }
     }
     let mut steps: Vec<Step> = Vec::new();
     let mut at_node: Vec<Vec<Hypothesis>> = vec![Vec::new(); nodes + 1];
@@ -539,6 +564,7 @@ pub(crate) fn beam_with_cost(
                     let prior = weights.distance(linker.rare) * i64::from(apart);
                     if own - prior > weights.reject()
                         || splits_a_letter(linker.kinds, candidate.class, &item.edge)
+                        || linker.holds_a_mark_past_its_cell(candidate.class, &item.edge, &pieces)
                     {
                         continue;
                     }

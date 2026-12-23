@@ -9,7 +9,7 @@ use crate::png_file::read_png;
 use crate::truth::Truth;
 
 /// The clean pages under `eval/pages`, which `cargo run -p xtask -- pages` generates.
-pub const PAGES: [&str; 25] = [
+pub const PAGES: [&str; 26] = [
     "en-report",
     "ja-notice",
     "ko-minutes",
@@ -35,6 +35,7 @@ pub const PAGES: [&str; 25] = [
     "en-two-columns",
     "en-fine-print",
     "zh-hans-roster",
+    "ko-official",
 ];
 
 /// The pages of held-out round 3 that nobody looked at before the measurement, which no constant,

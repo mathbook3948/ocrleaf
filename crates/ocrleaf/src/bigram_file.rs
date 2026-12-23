@@ -1,7 +1,7 @@
 use crate::template_file::read_u32;
 
 /// The bytes that open a bigram file.
-pub const MAGIC: [u8; 8] = *b"OCRLBGM\x05";
+pub const MAGIC: [u8; 8] = *b"OCRLBGM\x06";
 /// The length of the fixed header.
 pub const HEADER_LEN: usize = 68;
 #[cfg(any(feature = "build", test))]
@@ -126,11 +126,14 @@ pub fn chars_hash(chars: &str) -> u32 {
 }
 
 /// The cell and the fingerprint that the pair of tokens `first`, `second` hashes to.
-pub fn slot(first: u32, second: u32, bits: u32) -> (usize, u8) {
+pub fn slot(first: u32, second: u32, bits: u32) -> (usize, u16) {
     let mixed = u64::from(first).wrapping_mul(0x9E37_79B9_7F4A_7C15)
         ^ u64::from(second).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
     let hash = mixed.wrapping_mul(0x1656_67B1_9E37_79F9);
-    ((hash >> (64 - bits)) as usize, ((hash >> 16) & 15) as u8)
+    (
+        (hash >> (64 - bits)) as usize,
+        ((hash >> 16) & 0xFFF) as u16,
+    )
 }
 
 impl<'a> Bigrams<'a> {
@@ -188,7 +191,7 @@ impl<'a> Bigrams<'a> {
             .checked_add(classes + 1)
             .ok_or(BigramError::Layout)?;
         let cell_end = backoff_end
-            .checked_add(1usize << bits)
+            .checked_add(2usize << bits)
             .ok_or(BigramError::Layout)?;
         if cell_end != bytes.len() {
             return Err(BigramError::Layout);
@@ -216,7 +219,7 @@ impl<'a> Bigrams<'a> {
         let space = self.space();
         let (first, second) = (first.min(space), second.min(space));
         let (cell, fingerprint) = slot(first, second, self.bits);
-        let stored = self.cells[cell];
+        let stored = u16::from_le_bytes([self.cells[2 * cell], self.cells[2 * cell + 1]]);
         if stored != 0 && stored >> 4 == fingerprint && stored & 15 != 0 {
             return u32::from(stored & 15) * self.step;
         }
@@ -278,11 +281,11 @@ pub struct BigramData {
 #[cfg(any(feature = "build", test))]
 pub fn serialize(data: &BigramData) -> Vec<u8> {
     let classes = data.chars.chars().count();
-    let mut cells = vec![0u8; 1usize << data.bits];
+    let mut cells = vec![0u16; 1usize << data.bits];
     for &(first, second, value) in &data.entries {
         let (cell, fingerprint) = slot(first, second, data.bits);
         if cells[cell] == 0 {
-            cells[cell] = fingerprint << 4 | value.clamp(1, 15);
+            cells[cell] = fingerprint << 4 | u16::from(value.clamp(1, 15));
         }
     }
     let mut out = Vec::new();
@@ -298,7 +301,9 @@ pub fn serialize(data: &BigramData) -> Vec<u8> {
     }
     out.extend_from_slice(&data.unigrams);
     out.extend_from_slice(&data.backoffs);
-    out.extend_from_slice(&cells);
+    for cell in cells {
+        out.extend_from_slice(&cell.to_le_bytes());
+    }
     out
 }
 

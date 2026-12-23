@@ -45,6 +45,8 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - Every page starts with a fresh edge budget, so what a page reads never depends on the pages read before it.
 - The memory and work of a line are bounded by its window and the page budget, not by the width of the page, and a line the budget cannot cover is read by shape alone, so every line with ink yields text and no page is cut short.
 - The language model is a hashed table of bigram costs over the classes and a space token, with absolute discounting and a backoff to the unigram, so a pair the corpus never showed is not ruled out.
+- A cell of that table holds twelve bits of the hash of its pair beside the cost, since with four bits more than one pair in a hundred that the corpus never showed met a cell of another pair with its mark and took that pair's cost, such as a digit before the hyphen U+2010 at the cost of a common pair.
+- The table keeps its number of cells and so doubles in bytes, since the same bytes with half the cells left more pairs without a cell and read the held-out pages worse.
 - The first character of a line is scored after a space, or after the last character of the line that ended just above it when that character is a syllable or an ideographic character and that pair costs less, so a word broken between two lines is read as one word without the line being bound to go on.
 - The corpus is public statutes and court texts in Korean, Chinese, and Japanese and public domain books in English, each language weighted to the same mass so no language drowns the others.
 - Traditional Chinese has no corpus of its own, so Chinese lines are also counted with their characters converted to traditional forms.

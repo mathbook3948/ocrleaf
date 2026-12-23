@@ -22,6 +22,7 @@ use crate::decode::spacing::WordGaps;
 use crate::decode::spacing::fallback_gap;
 use crate::decode::spacing::settle_grid;
 use crate::decode::spacing::spacing_of;
+use crate::decode::spacing::syllable_cell;
 use crate::decode::spacing::system_costs;
 use crate::error::StageError;
 #[cfg(test)]
@@ -772,6 +773,11 @@ impl<'a> Engine<'a> {
         );
         spacing.system = system_costs(options.systems_seen);
         spacing.take_page_pitch(options.page_pitch);
+        let templates = self.recognizer.templates();
+        spacing.cell = syllable_cell(scored, &path, &self.kinds, spacing.height, &|class| {
+            let shape = templates.shape(class as usize);
+            (i32::from(shape.width), i32::from(shape.height))
+        });
         let linker = Linker {
             relief: if options.language_model {
                 decode::relief_of(&weights, scored, &path)

@@ -8,6 +8,8 @@ const QUOTED_SOURCES: [&str; 1] = [".github/assets/constitution.html"];
 
 const PAGE_TRUTHS: (&str, &str) = ("eval/pages/", ".tsv");
 
+const PAGE_TRUTH_MARKS: [char; 2] = ['\u{00B7}', '\u{318D}'];
+
 const READMES: [&str; 3] = ["README.md", "README.ko.md", "crates/ocrleaf/README.md"];
 
 const FORBIDDEN: [(char, &str); 13] = [
@@ -49,6 +51,16 @@ pub fn forbidden_chars_in(text: &str) -> Vec<ForbiddenChar> {
         .collect()
 }
 
+/// The forbidden characters of the truth of a corpus page, which keeps the two middle dots
+/// that a Korean page sets between words and that the reader is measured on.
+pub fn forbidden_chars_in_page_truth(text: &str) -> Vec<ForbiddenChar> {
+    let kept: String = text
+        .chars()
+        .filter(|candidate| !PAGE_TRUTH_MARKS.contains(candidate))
+        .collect();
+    forbidden_chars_in(&kept)
+}
+
 pub fn is_vendored(path: &str) -> bool {
     VENDORED_PREFIXES
         .iter()
@@ -60,8 +72,7 @@ pub fn is_quoted_source(path: &str) -> bool {
     QUOTED_SOURCES.contains(&path)
 }
 
-/// The truth of a corpus page keeps the characters the page sets, which the reader is measured
-/// on and which `xtask pages` writes.
+/// Whether a file is the truth of a corpus page, which `xtask pages` writes.
 pub fn is_page_truth(path: &str) -> bool {
     path.starts_with(PAGE_TRUTHS.0) && path.ends_with(PAGE_TRUTHS.1)
 }
@@ -104,9 +115,10 @@ pub fn run(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
 
     let mut violations = Vec::new();
     let project_files = String::from_utf8(listing.stdout)?;
-    for path in project_files.split('\0').filter(|path| {
-        !path.is_empty() && !is_vendored(path) && !is_quoted_source(path) && !is_page_truth(path)
-    }) {
+    for path in project_files
+        .split('\0')
+        .filter(|path| !path.is_empty() && !is_vendored(path) && !is_quoted_source(path))
+    {
         let Ok(bytes) = std::fs::read(workspace_root.join(path)) else {
             continue;
         };
@@ -118,8 +130,13 @@ pub fn run(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
         } else {
             Vec::new()
         };
-        violations.extend(
+        let found = if is_page_truth(path) {
+            forbidden_chars_in_page_truth(&text)
+        } else {
             forbidden_chars_in(&text)
+        };
+        violations.extend(
+            found
                 .into_iter()
                 .filter(|found| !output_lines.contains(&found.line))
                 .map(|found| format!("{path}:{}: {}", found.line, found.name)),

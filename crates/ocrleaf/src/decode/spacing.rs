@@ -91,6 +91,8 @@ pub(crate) struct Spacing {
     /// The height of the text of the line, which stands for its em where a share of an em is
     /// turned into pixels.
     pub(crate) height: i32,
+    /// The widest ink a syllable of the line can show, or zero when the line was not measured.
+    pub(crate) cell: i32,
     /// The mean gap between two letters of one word, or zero when the gaps of the line did not
     /// fall into two groups.
     pub(crate) letter_gap: i32,
@@ -176,6 +178,7 @@ impl Spacing {
             word_gap,
             pitch,
             height,
+            cell: 0,
             letter_gap: 0,
             wide_gap: height * WIDE_GAP_PERCENT / 100,
             cells: false,
@@ -384,6 +387,37 @@ fn syllable_pitch(found: &[Placed]) -> i32 {
     }
     pitches.sort_unstable();
     pitches[pitches.len() * PITCH_PERCENTILE / 100].max(0)
+}
+
+/// The widest ink a syllable can show on a line whose text is `height` tall, which is a square
+/// cell made as wide as the line sets its syllables. The width that a line gives its syllables
+/// is the middle one of the proportions of the syllables of its first reading, each against the
+/// proportions `shape_of` gives for its class, so a line set in a wide face or stretched
+/// sideways keeps its widest syllables. A line never counts as narrower than its classes, since
+/// a syllable that took a mark into its edge only widens the measure.
+pub(crate) fn syllable_cell(
+    scored: &[Scored],
+    path: &[usize],
+    kinds: &[Kind],
+    height: i32,
+    shape_of: &dyn Fn(u32) -> (i32, i32),
+) -> i32 {
+    let mut stretches: Vec<i64> = path
+        .iter()
+        .filter_map(|&index| {
+            let class = scored[index].recognition.as_ref()?.shortlist[0].class;
+            let edge = scored[index].edge;
+            let (wide, tall) = shape_of(class);
+            let ink = i64::from(edge.y1 - edge.y0) * i64::from(wide);
+            (kind_at(kinds, class) == Kind::Hangul && ink > 0)
+                .then(|| i64::from(edge.width()) * i64::from(tall) * 1000 / ink)
+        })
+        .collect();
+    stretches.sort_unstable();
+    let stretch = stretches
+        .get(stretches.len() / 2)
+        .map_or(1000, |&middle| middle.max(1000));
+    i32::try_from(i64::from(height) * stretch / 1000).unwrap_or(i32::MAX)
 }
 
 pub(super) fn text_height(found: &[Placed], height: i32) -> i32 {

@@ -29,7 +29,7 @@ Table 1: Explanation of the CSV output files from BCAWT. (Abbreviations)
 
 | CSV file name | Description |
 | --- | --- |
-| ATCG | contains ; gene id, GC, GCI, GC2, GC3, GC12, AT, AT3 A3, T3, C3, G3, GRAVY, AROMO and, Gene Length |
+| ATCG | contains ; gene id, GC, GCl, GC2, GC3, GC12, AT, AT3 A3, T3, C3, G3, GRAVY, AROMO and, Gene Length |
 | CA RSCU | contains ; each RSCU result for each codon in each genes |
 | CA RSCUcodons | contains ; correspondence analysis first 4 axis for each codon |
 | CA_RSCUgenes | contains ; correspondence analysis first 4 axis for each gene |
@@ -48,7 +48,7 @@ ocrleaf는 표의 선 사이에서 표를 찾아 행과 열을 다시 짜고, `T
 <img src="https://raw.githubusercontent.com/mathbook3948/ocrleaf/main/.github/assets/scan.png" alt="살짝 기울고 거친 스캔처럼 보이는 영어 두 문단" width="720">
 
 ```text
-At a high level, the tidyverse is a language for solving data science challenges with R code. lts
+At a high level, the tidyverse is a language for solving data science challenges with R code. Its
 primary goal is to facilitate a conversation between a human and a computer about data. Less
 abstractly, the tidyverse is a collection of R packages that share a high-level design philosophy
 and low-level grammar and data structures, so that learning one package makes it easier to

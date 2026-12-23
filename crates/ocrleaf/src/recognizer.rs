@@ -51,6 +51,7 @@ const SMALL_MARK_OFFSET_RELIEF: u32 = 8;
 pub(crate) const APART_RUNS: usize = 2;
 const APART: [(char, char); APART_RUNS] = [('\u{3131}', '\u{318E}'), ('\u{2200}', '\u{22FF}')];
 const BARS: [char; 2] = ['\u{4E00}', '\u{30FC}'];
+const STEMS: [char; 2] = ['I', 'l'];
 const RARE_RANGES: [(char, char); 7] = [
     APART[0],
     APART[1],
@@ -1040,8 +1041,9 @@ impl<'a> Matcher<'a> {
             candidate.distance.saturating_add(extra)
         };
         let set_in_cells = context.is_some_and(|context| context.set_in_cells);
+        let same_stroke = if set_in_cells { BARS } else { STEMS };
         let is_bar = |candidate: &Candidate| {
-            set_in_cells && BARS.contains(&self.templates.char_of(candidate.class as usize))
+            same_stroke.contains(&self.templates.char_of(candidate.class as usize))
         };
         let bar = recognition.shortlist[..recognition.len]
             .iter()

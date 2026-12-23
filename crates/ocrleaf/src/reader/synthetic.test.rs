@@ -595,3 +595,13 @@ fn the_first_number_of_two_digits_on_a_korean_page_is_not_spaced_inside() {
         "{text}"
     );
 }
+
+#[test]
+fn the_polite_endings_of_a_korean_notice_keep_their_syllables() {
+    let text = read_render("polite-nanum-myeongjo-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert!(lines[0].ends_with("\u{C8FC}\u{C138}\u{C694}."), "{text}");
+    assert!(lines[1].ends_with("\u{D558}\u{C138}\u{C694}."), "{text}");
+    assert!(lines[2].ends_with("\u{B9C8}\u{C138}\u{C694}."), "{text}");
+}

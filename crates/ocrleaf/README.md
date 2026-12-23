@@ -33,7 +33,7 @@ Table 1: Explanation of the CSV output files from BCAWT. (Abbreviations)
 | CA RSCU | contains ; each RSCU result for each codon in each genes |
 | CA RSCUcodons | contains ; correspondence analysis first 4 axis for each codon |
 | CA_RSCUgenes | contains ; correspondence analysis first 4 axis for each gene |
-| CAl | contains ; gene id and CAl index |
+| CAI | contains ; gene id and CAl index |
 | ENc | contains ; gene id and ENc index. |
 | P2-index | contains ; gene id and P2 index |
 | optimal codons | contains; putative optimal codons detected |

@@ -17,6 +17,8 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A word broken between two lines is read as one word more often, since a line that starts afresh now pays for the end of the word above it.
+- The polite endings of Korean notices and letters, such as 주세요 and 하세요, are read with the right syllables far more often, since the language model now also counts Korean text in that register.
 - A pair of characters that the language model never saw is no longer charged the cost of an unrelated common pair by a chance match in the model's table, which let rare marks such as the hyphen `U+2010` win over the plain hyphen.
 - A number of two digits on a Korean line is less often spaced inside, such as `1 5` for `15`, since two digits on a line that shows no digit pitch are now measured without the side bearings of their classes.
 - A line of numbers between a few words, such as a phone number and opening hours, no longer loses every space when its own gaps show no word gap, since such a line now takes the word gap of its page.

@@ -219,6 +219,7 @@ pub const TRADITIONAL: u8 = 2;
 pub const JAPANESE: u8 = 4;
 
 const KANA: [(u32, u32); 3] = [(0x3041, 0x309F), (0x30A1, 0x30FA), (0x30FC, 0x30FF)];
+const LATIN_MIDDLE_DOT: u32 = 0xB7;
 
 pub fn systems_of(
     chars: &[char],
@@ -235,6 +236,9 @@ pub fn systems_of(
                 .any(|&(first, last)| (first..=last).contains(&code))
             {
                 return JAPANESE;
+            }
+            if code == LATIN_MIDDLE_DOT {
+                return SIMPLIFIED | TRADITIONAL;
             }
             let bit = |set: &BTreeSet<u32>, bit: u8| if set.contains(&code) { bit } else { 0 };
             bit(gb, SIMPLIFIED) | bit(big5, TRADITIONAL) | bit(jis, JAPANESE)

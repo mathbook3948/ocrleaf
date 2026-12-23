@@ -4,7 +4,7 @@ use std::path::Path;
 use crate::fetch;
 
 pub const SOURCES_TSV: &str = "crates/xtask/lm/sources.tsv";
-const CACHE: &str = ".cache/lm";
+pub const CACHE: &str = ".cache/lm";
 const HEADER: &str = "lang\trepo\tcommit\tpath\tsha256\tbytes";
 const RAW_ROOT: &str = "https://raw.githubusercontent.com";
 
@@ -25,6 +25,20 @@ pub struct Source {
     pub sha256: String,
 }
 
+pub fn lang_of(code: &str) -> Option<Lang> {
+    match code {
+        "ko" => Some(Lang::Korean),
+        "zh" => Some(Lang::Chinese),
+        "ja" => Some(Lang::Japanese),
+        "en" => Some(Lang::English),
+        _ => None,
+    }
+}
+
+pub fn is_hex(text: &str, length: usize) -> bool {
+    text.len() == length && text.chars().all(|c| c.is_ascii_hexdigit())
+}
+
 pub fn parse_sources(tsv: &str) -> Result<Vec<Source>, String> {
     let mut rows = tsv.lines();
     if rows.next() != Some(HEADER) {
@@ -36,17 +50,9 @@ pub fn parse_sources(tsv: &str) -> Result<Vec<Source>, String> {
         let [lang, repo, commit, path, sha256, _bytes] = fields[..] else {
             return Err(format!("{SOURCES_TSV}:{}: expected 6 columns", index + 2));
         };
-        let lang = match lang {
-            "ko" => Lang::Korean,
-            "zh" => Lang::Chinese,
-            "ja" => Lang::Japanese,
-            "en" => Lang::English,
-            _ => return Err(format!("{SOURCES_TSV}:{}: unknown language", index + 2)),
-        };
-        let hex = |text: &str, length: usize| {
-            text.len() == length && text.chars().all(|c| c.is_ascii_hexdigit())
-        };
-        if !hex(commit, 40) || !hex(sha256, 64) {
+        let lang = lang_of(lang)
+            .ok_or_else(|| format!("{SOURCES_TSV}:{}: unknown language", index + 2))?;
+        if !is_hex(commit, 40) || !is_hex(sha256, 64) {
             return Err(format!(
                 "{SOURCES_TSV}:{}: bad commit or SHA-256",
                 index + 2
@@ -144,6 +150,7 @@ fn gutenberg_body(text: &str) -> &str {
     &text[start.min(end)..end]
 }
 
+const RULE_RUN: usize = 3;
 const MARKUP: [char; 8] = ['#', '*', '|', '`', '>', '_', '[', ']'];
 
 fn strip_links(line: &str) -> String {
@@ -190,7 +197,22 @@ pub fn clean_line(lang: Lang, line: &str) -> String {
         }
         tokens.push(c);
     }
-    tokens.into_iter().collect()
+    without_drawn_rules(&tokens)
+}
+
+fn without_drawn_rules(tokens: &[char]) -> String {
+    let mut out = String::new();
+    let mut at = 0;
+    while at < tokens.len() {
+        let mark = tokens[at];
+        let run = tokens[at..].iter().take_while(|&&c| c == mark).count();
+        let drawn = run >= RULE_RUN && !mark.is_alphanumeric() && mark != '.';
+        if !drawn {
+            out.extend(&tokens[at..at + run]);
+        }
+        at += run;
+    }
+    out
 }
 
 pub fn lines_of(lang: Lang, bytes: &[u8]) -> Vec<String> {

@@ -268,6 +268,14 @@ impl Linker<'_> {
         self.systems.get(class as usize).copied().unwrap_or(0)
     }
 
+    fn systems_told_by(&self, class: u32) -> u8 {
+        if kind_at(self.kinds, class).is_ideographic() {
+            self.systems_of(class)
+        } else {
+            0
+        }
+    }
+
     fn stands_apart(&self, class: u32) -> bool {
         self.apart
             .iter()
@@ -450,8 +458,10 @@ impl Linker<'_> {
     fn start(&self, class: u32) -> i64 {
         self.bigrams.map_or(0, |bigrams| {
             let fresh = self.lm(bigrams.space(), class);
-            self.above
-                .map_or(fresh, |above| fresh.min(self.lm(above, class)))
+            self.above.map_or(fresh, |above| {
+                let ended = self.lm(above, bigrams.space());
+                (ended + fresh).min(self.lm(above, class))
+            })
         })
     }
 
@@ -710,12 +720,12 @@ pub(crate) fn append_words(
                 word.distance_sum += distance;
                 word.width_sum += (edge.x1 - edge.x0).max(0) as u32;
                 word.chars += 1;
-                word.systems.add(linker.systems_of(class));
+                word.systems.add(linker.systems_told_by(class));
                 word.last = class;
             }
             _ => {
                 let mut systems = Systems::default();
-                systems.add(linker.systems_of(class));
+                systems.add(linker.systems_told_by(class));
                 words.push(Word {
                     text: char_of(class).to_string(),
                     x0: edge.x0,

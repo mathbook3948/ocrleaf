@@ -1919,6 +1919,27 @@ fn a_candidate_pays_for_a_writing_system_that_its_page_does_not_show() {
     assert_eq!(linker.script_cost(3), 0);
 }
 
+#[test]
+fn a_mark_pays_for_its_writing_systems_and_tells_none() {
+    let mut systems = [0u8; KINDS.len()];
+    systems[IDEOGRAPH as usize] = 4;
+    systems[LATIN as usize] = 3;
+    let linker = Linker {
+        kinds: &KINDS,
+        systems: &systems,
+        spacing: Spacing {
+            system: system_costs([0, 0, 15]),
+            ..Spacing::new(None, 0, HEIGHT)
+        },
+        script_weight: 8,
+        ..linker(None, None)
+    };
+    assert_eq!(linker.systems_told_by(IDEOGRAPH), 4);
+    assert_eq!(linker.systems_told_by(LATIN), 0);
+    assert_eq!(linker.script_cost(IDEOGRAPH), 0);
+    assert_eq!(linker.script_cost(LATIN), 32);
+}
+
 fn word_digits_word(digits: [(i32, i32); 2]) -> Spacing {
     let after = digits[1].1 + 22;
     let boxes = [
@@ -2099,7 +2120,7 @@ fn a_line_with_no_syllable_takes_no_pitch_from_its_page() {
 }
 
 #[test]
-fn the_first_character_of_a_line_is_read_after_a_space_or_after_the_end_of_the_line_above() {
+fn the_first_character_of_a_line_goes_on_from_the_line_above_or_pays_for_the_end_of_its_word() {
     let bytes = bigrams(&[(4, 1, 15), (0, 1, 2), (4, 2, 1), (0, 2, 15)]);
     let model = Bigrams::parse(&bytes, "abcd").unwrap();
     let alone = linker(Some(&model), Some(8));
@@ -2110,7 +2131,8 @@ fn the_first_character_of_a_line_is_read_after_a_space_or_after_the_end_of_the_l
     assert_eq!(alone.start(1), alone.lm(4, 1));
     assert_eq!(under.start(1), under.lm(0, 1));
     assert!(under.start(1) < alone.start(1));
-    assert_eq!(under.start(2), alone.start(2));
+    assert_eq!(under.start(2), under.end(0) + alone.start(2));
+    assert!(under.start(2) < under.lm(0, 2));
     let silent = Linker {
         above: Some(0),
         ..linker(None, Some(8))

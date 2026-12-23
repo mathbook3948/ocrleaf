@@ -9,6 +9,7 @@ use ocrleaf::build::Templates;
 use ocrleaf::build::serialize_bigrams;
 
 use crate::lm_counts::Counts;
+use crate::lm_datasets;
 use crate::lm_sources;
 use crate::lm_sources::Lang;
 use crate::lm_variants;
@@ -17,7 +18,7 @@ pub const OUTPUT: &str = "crates/ocrleaf/data/bigram.bin";
 const TEMPLATES: &str = "crates/ocrleaf/data/templates.bin";
 const MASS: f64 = 1_000_000.0;
 
-type Corpora = BTreeMap<u8, (Lang, Vec<String>)>;
+type Corpora = Vec<(Lang, Vec<String>)>;
 
 fn corpora(workspace_root: &Path) -> Result<Corpora, Box<dyn Error>> {
     let tsv = std::fs::read_to_string(workspace_root.join(lm_sources::SOURCES_TSV))?;
@@ -39,15 +40,36 @@ fn corpora(workspace_root: &Path) -> Result<Corpora, Box<dyn Error>> {
             .collect();
         lines.extend(converted);
     }
-    Ok(found)
+    let mut corpora: Corpora = found.into_values().collect();
+    let tsv = std::fs::read_to_string(workspace_root.join(lm_datasets::DATASETS_TSV))?;
+    for dataset in lm_datasets::parse_datasets(&tsv)? {
+        let bytes = lm_datasets::load(workspace_root, &dataset)?;
+        corpora.push((dataset.lang, lm_datasets::lines_of(&dataset, &bytes)?));
+    }
+    Ok(corpora)
 }
 
-pub fn count(templates: &Templates, corpora: &BTreeMap<u8, (Lang, Vec<String>)>) -> Counts {
+fn weights(sizes: &[(Lang, usize)]) -> Vec<f64> {
+    sizes
+        .iter()
+        .map(|&(lang, chars)| {
+            let sharing = sizes.iter().filter(|&&(other, _)| other == lang).count();
+            MASS / sharing as f64 / chars.max(1) as f64
+        })
+        .collect()
+}
+
+pub fn count(templates: &Templates, corpora: &[(Lang, Vec<String>)]) -> Counts {
     let mut counts = Counts::new(templates.classes);
     let class_of = |c: char| templates.class_of(c).map(|class| class as u32);
-    for (lang, lines) in corpora.values() {
-        let chars: usize = lines.iter().map(|line| line.chars().count() + 1).sum();
-        let weight = MASS / chars.max(1) as f64;
+    let sizes: Vec<(Lang, usize)> = corpora
+        .iter()
+        .map(|(lang, lines)| {
+            let chars = lines.iter().map(|line| line.chars().count() + 1).sum();
+            (*lang, chars)
+        })
+        .collect();
+    for (((lang, lines), weight), (_, chars)) in corpora.iter().zip(weights(&sizes)).zip(&sizes) {
         eprintln!("lm: {lang:?} {} lines, {chars} characters", lines.len());
         for line in lines {
             counts.add_line(line, &class_of, weight);
@@ -79,3 +101,7 @@ pub fn write(workspace_root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
     eprintln!("lm: wrote {} bytes to {OUTPUT}", bytes.len());
     Ok(Vec::new())
 }
+
+#[cfg(test)]
+#[path = "lm.test.rs"]
+mod tests;

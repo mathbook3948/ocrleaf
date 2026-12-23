@@ -89,3 +89,15 @@ fn a_kana_is_marked_as_japanese_whatever_set_holds_it() {
     let none = BTreeSet::new();
     assert_eq!(systems_of(&['\u{3042}'], &none, &none, &none), [JAPANESE]);
 }
+
+#[test]
+fn the_latin_middle_dot_is_marked_as_chinese_whatever_set_holds_it() {
+    let every: BTreeSet<u32> = [0xB7, 0x4E00].into();
+    let none = BTreeSet::new();
+    for sets in [&every, &none] {
+        assert_eq!(
+            systems_of(&['\u{B7}'], sets, sets, sets),
+            [SIMPLIFIED | TRADITIONAL]
+        );
+    }
+}

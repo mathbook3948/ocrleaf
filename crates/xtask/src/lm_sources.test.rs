@@ -83,6 +83,16 @@ fn markup_goes_and_spaces_follow_each_language() {
 }
 
 #[test]
+fn a_rule_drawn_with_a_mark_is_left_out() {
+    assert_eq!(clean_line(Lang::Korean, "a-b ----- c"), "a-b  c");
+    assert_eq!(
+        clean_line(Lang::English, "so--then ====== end..."),
+        "so--then  end..."
+    );
+    assert_eq!(clean_line(Lang::English, "aaa 1000"), "aaa 1000");
+}
+
+#[test]
 fn a_link_target_is_dropped() {
     assert_eq!(strip_links("a [b](c) d"), "a [b] d");
 }

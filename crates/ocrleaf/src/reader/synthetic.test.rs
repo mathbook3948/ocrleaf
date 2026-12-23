@@ -584,3 +584,14 @@ fn a_heading_set_with_wide_letter_spacing_takes_no_spaces_from_its_page() {
         "{text}"
     );
 }
+
+#[test]
+fn the_first_number_of_two_digits_on_a_korean_page_is_not_spaced_inside() {
+    let text = read_render("date-gothic-a1-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 2, "{text}");
+    assert!(
+        lines[1].starts_with("\u{C77C}\u{C2DC}: 3\u{C6D4} 15\u{C77C}(\u{C6D4})"),
+        "{text}"
+    );
+}

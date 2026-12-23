@@ -17,6 +17,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A number of two digits on a Korean line is less often spaced inside, such as `1 5` for `15`, since two digits on a line that shows no digit pitch are now measured without the side bearings of their classes.
 - A line of numbers between a few words, such as a phone number and opening hours, no longer loses every space when its own gaps show no word gap, since such a line now takes the word gap of its page.
 - A capital `I` is less often read as a small `l` in a sans face, where the two are the same stem, such as `ltems` for `Items` or `l` for the word `I`, since the two now rank together and the characters beside them decide.
 - The long vowel mark of a katakana word, such as in `コピー` or `メール`, is no longer read as the Han character `一` in a gothic face, where the two are the same stroke, since the two now rank together and the characters beside them decide.

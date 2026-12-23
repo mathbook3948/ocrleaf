@@ -265,6 +265,16 @@ fn a_comma_in_the_middle_of_its_cell_is_read_on_a_page_of_traditional_chinese() 
 }
 
 #[test]
+fn a_blurred_letter_is_not_read_as_a_jamo_standing_alone() {
+    let mut reader = Engine::new().unwrap();
+    for (page, wanted) in [("ko-mixed", "메일 ops"), ("en-memo", "by Monday")] {
+        let case = &selected(&[page], &["scan100"])[0];
+        let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+        assert!(text.contains(wanted), "{page} {wanted}: {text}");
+    }
+}
+
+#[test]
 fn a_stroke_on_a_chinese_page_is_not_read_as_a_kana() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["zh-hans-forum"], &["scan"])[0];

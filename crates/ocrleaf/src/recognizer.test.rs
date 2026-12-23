@@ -952,3 +952,46 @@ fn a_full_width_mark_is_a_small_glyph_of_an_ideographic_kind() {
     assert!(!is_full_width_mark('\u{3002}', tall));
     assert!(!is_full_width_mark('.', small));
 }
+
+#[test]
+fn a_jamo_is_a_rare_class_whose_confidence_leaves_the_prior_out() {
+    let recognizer = Recognizer::new().unwrap();
+    let templates = recognizer.templates();
+    let (first, after) = recognizer.matcher.jamo();
+    let prior = |c: char| {
+        let class = templates.class_of(c).unwrap();
+        recognizer
+            .matcher
+            .prior_under(&Penalty::of(&recognizer.params), class)
+    };
+    let judged = |c: char| {
+        let class = templates.class_of(c).unwrap() as u32;
+        let mut shortlist = [Candidate::default(); SHORTLIST];
+        shortlist[0] = Candidate {
+            class,
+            distance: 1000,
+        };
+        let recognition = Recognition {
+            shortlist,
+            len: 1,
+            ink: InkBox::default(),
+            style: Style::Merged,
+        };
+        recognizer
+            .matcher
+            .confidence_distance(&recognition, class, None)
+            .unwrap()
+    };
+    for jamo in ['\u{3131}', '\u{3147}', '\u{3163}', '\u{3140}'] {
+        let class = templates.class_of(jamo).unwrap() as u32;
+        assert!((first..after).contains(&class), "{jamo}");
+        assert_eq!(prior(jamo), recognizer.matcher.rare_prior(), "{jamo}");
+        assert_eq!(judged(jamo), 1000, "{jamo}");
+    }
+    for other in ['\u{AC00}', 'o', '\u{3042}', '\u{4E00}'] {
+        let class = templates.class_of(other).unwrap() as u32;
+        assert!(!(first..after).contains(&class), "{other}");
+        assert_eq!(prior(other), 0, "{other}");
+    }
+    assert!(judged('\u{FF21}') > 1000);
+}

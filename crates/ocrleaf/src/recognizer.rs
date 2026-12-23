@@ -46,7 +46,9 @@ const EM_SCALE: i64 = 16;
 const CALIBRATION_KEPT: usize = 2;
 const SMALL_MARK_MILLI: i16 = 400;
 const SMALL_MARK_OFFSET_RELIEF: u32 = 8;
-const RARE_RANGES: [(char, char); 5] = [
+const JAMO: (char, char) = ('\u{3131}', '\u{318E}');
+const RARE_RANGES: [(char, char); 6] = [
+    JAMO,
     ('\u{FF10}', '\u{FF19}'),
     ('\u{FF21}', '\u{FF3A}'),
     ('\u{FF41}', '\u{FF5A}'),
@@ -930,6 +932,21 @@ impl<'a> Matcher<'a> {
         scaled.min(i128::from(LARGEST_PENALTY)) as u32
     }
 
+    /// The classes of the Hangul jamo that stand by themselves, as the first and the one past the last.
+    pub(crate) fn jamo(&self) -> (u32, u32) {
+        let after = char::from_u32(JAMO.1 as u32 + 1).unwrap_or(JAMO.1);
+        (
+            self.templates.lower_bound(JAMO.0) as u32,
+            self.templates.lower_bound(after) as u32,
+        )
+    }
+
+    /// The distance a rare class stands behind its look-alikes.
+    pub(crate) fn rare_prior(&self) -> u32 {
+        let unit = i64::from(self.templates.unit_x256);
+        (i64::from(self.params.rare_penalty) * unit * unit / (256 * 256)) as u32
+    }
+
     fn prior_under(&self, params: &Penalty, class: usize) -> u32 {
         let rare = self
             .rare
@@ -959,7 +976,13 @@ impl<'a> Matcher<'a> {
             .iter()
             .find(|candidate| candidate.class == class)?;
         let index = class as usize;
-        let extra = self.prior_under(&CONFIDENCE_PENALTY, index)
+        let (first, after) = self.jamo();
+        let prior = if (first..after).contains(&class) {
+            0
+        } else {
+            self.prior_under(&CONFIDENCE_PENALTY, index)
+        };
+        let extra = prior
             + context.map_or(0, |context| {
                 self.penalty_under(
                     &CONFIDENCE_PENALTY,

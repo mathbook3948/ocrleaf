@@ -56,10 +56,10 @@ impl Kind {
     }
 }
 
-/// The kind of a character, from its Unicode block.
 /// The katakana middle dot, which is a mark of the cells and no evidence of a script.
 pub(crate) const CELL_MARK: char = '\u{30FB}';
 
+/// The kind of a character, from its Unicode block.
 pub(crate) fn kind_of(c: char) -> Kind {
     match c as u32 {
         0xAC00..=0xD7A3 => Kind::Hangul,

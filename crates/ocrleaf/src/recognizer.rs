@@ -106,7 +106,7 @@ pub(crate) struct LineContext {
     pub(crate) middle: bool,
     /// Whether the script of the line is that of the characters that stand in cells, where the
     /// katakana middle dot is no rare class.
-    pub(crate) cells: bool,
+    pub(crate) set_in_cells: bool,
 }
 
 /// Whether a class is a full-width mark: a small glyph that stands in a cell of its own, such as
@@ -952,7 +952,7 @@ impl<'a> Matcher<'a> {
     }
 
     fn is_at_home(&self, class: usize, context: Option<&LineContext>) -> bool {
-        context.is_some_and(|context| context.cells)
+        context.is_some_and(|context| context.set_in_cells)
             && class < self.templates.classes
             && self.templates.char_of(class) == CELL_MARK
     }
@@ -1097,7 +1097,7 @@ impl<'a> Matcher<'a> {
                     em,
                     baseline,
                     middle,
-                    cells: false,
+                    set_in_cells: false,
                 };
                 let mut total = 0u64;
                 for recognition in &glyphs {

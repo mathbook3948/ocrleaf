@@ -789,7 +789,7 @@ impl<'a> Engine<'a> {
         let middle = sets_marks_in_the_middle(options.script_prior, options.systems_seen);
         let mut contexts = decode::contexts_of(&self.recognizer, scored, &path, middle);
         for context in &mut contexts {
-            context.cells = spacing.is_of_cells();
+            context.set_in_cells = spacing.is_set_in_cells();
         }
         let mut tried: Vec<Option<LineContext>> = contexts.iter().copied().map(Some).collect();
         if tried.is_empty() {

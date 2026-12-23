@@ -161,7 +161,7 @@ impl WordGaps {
 impl Spacing {
     /// Whether the script of the line is that of the characters that stand in cells: such a
     /// character costs less, by the script costs of the line, than a syllable and than a letter.
-    pub(crate) fn is_of_cells(&self) -> bool {
+    pub(crate) fn is_set_in_cells(&self) -> bool {
         let [hangul, cells, letters, _] = self.script;
         cells < hangul && cells < letters
     }

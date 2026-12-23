@@ -19,6 +19,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 - Korean syllables one stroke apart are told apart more often, such as 성 and 정 in 중립성 or 실 and 질 in 하실 수, since every syllable now meets its six nearest look-alikes and not only two.
 - Han characters one stroke apart, such as 問 and 間, 晨 and 展, or 內 and 内, are told apart by a direction of their own, as Hangul syllables are. A weight of the pair data takes four bits and not a byte, and the embedded pair data grows from 1.8 MB to 4.5 MB.
+- A comma or a full stop that a page of traditional Chinese sets in the middle of its cell is no longer read as a dot or dropped, such as `、` read as `丶`, since such a page now measures a full-width mark against the fonts that set it there. The template file stores those shapes and has a new version.
 - A stroke on a Chinese page is less often read as a kana, such as `ー` for `一`, and a Japanese page tells its Han characters from their Chinese look-alikes sooner, since a kana now counts as a character that only Japanese writes.
 - A voiced kana on a scan, such as ご in ごみ or ど in かどうか, keeps its voicing mark more often, since a kana and its voiced form now get a direction of their own as other look-alikes do.
 - A space is no longer read after a full-width comma or full stop, or before an opening bracket, in Chinese and Japanese text. The gap between two full-width characters is now measured between their cells, and the template file stores the side bearings of every class whole.

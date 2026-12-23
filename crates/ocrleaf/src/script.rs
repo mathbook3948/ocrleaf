@@ -132,6 +132,16 @@ pub(crate) fn tells_system(systems: u8) -> bool {
     systems != 0 && systems != (1 << SYSTEMS) - 1
 }
 
+/// Whether a page that has shown `seen` characters of each writing system sets its full-width
+/// marks in the middle of their cells, as a page of traditional Chinese does: it has shown more
+/// characters of traditional Chinese than of simplified Chinese and no fewer than of Japanese,
+/// since nearly every traditional character is a Japanese one too and only a kana or a
+/// character that Japanese alone writes tells the two apart.
+pub(crate) fn sets_marks_in_the_middle(seen: [u32; SYSTEMS]) -> bool {
+    let [simplified, traditional, japanese] = seen;
+    traditional > simplified && traditional >= japanese
+}
+
 /// How many Han characters and kana of each writing system a text shows, counting only those
 /// that not every system writes, which tells a look-alike of another system from the character
 /// the page means.

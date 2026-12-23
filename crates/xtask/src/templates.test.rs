@@ -121,3 +121,72 @@ fn one_thread_and_four_threads_build_the_same_bytes() {
     assert!(Templates::parse(&single).unwrap().classes > 100);
     assert_eq!(single, bytes(4));
 }
+
+#[test]
+fn a_middle_shape_is_kept_for_a_full_width_mark_that_the_centered_fonts_draw_elsewhere() {
+    let mark = ClassShape {
+        height: 280,
+        offset: 104,
+        width: 283,
+    };
+    let han = ClassShape {
+        height: 900,
+        offset: 380,
+        width: 900,
+    };
+    let raised = ClassShape {
+        offset: 359,
+        ..mark
+    };
+    let chars = ['a', '\u{3001}', '\u{3002}', '\u{4E00}'];
+    let kept = ['\u{3001}', '\u{3002}', '\u{4E00}'];
+    let shapes = [mark, mark, han];
+    let centered = [Some(raised), Some(raised), Some(mark), Some(raised)];
+    assert_eq!(middles(&kept, &shapes, &chars, &centered), [(0, raised)]);
+    assert!(middles(&kept, &shapes, &chars, &[None; 4]).is_empty());
+}
+
+#[test]
+#[ignore = "draws every template font from the cache, run by hand in release mode"]
+fn the_committed_middle_shapes_are_those_of_the_fonts_of_traditional_chinese() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    assert!(
+        cached_fonts_exist(&root),
+        "run mise run templates once to fill the font cache"
+    );
+    let all = instances(&root, &[]).unwrap();
+    let centered: Vec<&str> = all
+        .iter()
+        .filter(|instance| sets_marks_in_the_middle(&instance.font, &SIZES))
+        .map(|instance| instance.name.as_str())
+        .collect();
+    assert_eq!(
+        centered,
+        [
+            "noto-serif-tc-400",
+            "noto-serif-tc-700",
+            "lxgw-wenkai-tc",
+            "huninn",
+            "iansui"
+        ]
+    );
+    let bytes = fs::read(root.join(OUTPUT)).unwrap();
+    let held = Templates::parse(&bytes).unwrap();
+    let chars: Vec<char> = held.chars().chars().collect();
+    let shapes: Vec<ClassShape> = (0..held.classes).map(|class| held.shape(class)).collect();
+    let refs: Vec<&Instance> = all.iter().collect();
+    let built = middles(
+        &chars,
+        &shapes,
+        &chars,
+        &middle_shapes(&chars, &refs, &SIZES),
+    );
+    assert!(!built.is_empty());
+    for class in 0..held.classes {
+        let wanted = built
+            .iter()
+            .find(|&&(at, _)| at as usize == class)
+            .map(|&(_, shape)| shape);
+        assert_eq!(held.middle(class), wanted);
+    }
+}

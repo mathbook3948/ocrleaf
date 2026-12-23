@@ -25,6 +25,7 @@ fn sample() -> TemplateData {
         reaches: vec![[0, 9], [12, 0], [0, 0], [3, 4]],
         bearings: vec![[40, -10], [0, 0], [-700, 640], [5, 6]],
         systems: vec![0, 0, 5],
+        middles: Vec::new(),
     }
 }
 
@@ -357,4 +358,50 @@ fn a_class_marked_with_a_writing_system_that_does_not_exist_is_refused() {
     assert!(Templates::parse(&bytes).is_ok());
     bytes[last] = 8;
     assert_eq!(Templates::parse(&bytes).err(), Some(TemplateError::Range));
+}
+
+#[test]
+fn a_middle_shape_is_read_back_for_its_class_alone() {
+    let middle = ClassShape {
+        height: 300,
+        offset: 370,
+        width: 290,
+    };
+    let data = TemplateData {
+        middles: vec![(0, middle), (3, ClassShape::default())],
+        ..sample()
+    };
+    let bytes = serialize(&data);
+    let parsed = Templates::parse(&bytes).unwrap();
+    assert_eq!(parsed.middle(0), Some(middle));
+    assert_eq!(parsed.middle(1), None);
+    assert_eq!(parsed.middle(2), None);
+    assert_eq!(parsed.middle(3), Some(ClassShape::default()));
+    let plain = serialize(&sample());
+    assert_eq!(Templates::parse(&plain).unwrap().middle(0), None);
+    assert_eq!(bytes.len(), plain.len() + 2 * MIDDLE_LEN);
+}
+
+#[test]
+fn middle_shapes_out_of_order_or_past_the_classes_are_refused() {
+    let with = |classes: &[u32]| {
+        serialize(&TemplateData {
+            middles: classes
+                .iter()
+                .map(|&class| (class, ClassShape::default()))
+                .collect(),
+            ..sample()
+        })
+    };
+    assert!(Templates::parse(&with(&[1, 2])).is_ok());
+    for refused in [&[2, 1][..], &[1, 1], &[4]] {
+        assert_eq!(
+            Templates::parse(&with(refused)).unwrap_err(),
+            TemplateError::Range
+        );
+    }
+    assert_eq!(
+        Templates::parse(&with(&[0, 1, 2, 3, 3])).unwrap_err(),
+        TemplateError::Dimensions
+    );
 }

@@ -133,6 +133,7 @@ pub mod build {
     pub use crate::probe::Probe;
     pub use crate::probe::ProbeLine;
     pub use crate::probe::ProbePage;
+    pub use crate::recognizer::is_full_width_mark;
     pub use crate::template_file::ClassShape;
     pub use crate::template_file::Params;
     pub use crate::template_file::TemplateData;

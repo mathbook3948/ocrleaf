@@ -12,6 +12,7 @@ use crate::features::Scratch;
 use crate::features::extract;
 use crate::pair_file::Pairs;
 use crate::script::kind_of;
+use crate::template_file::ClassShape;
 use crate::template_file::MAX_DIM_FULL;
 use crate::template_file::Params;
 use crate::template_file::STYLE_SLOTS;
@@ -95,6 +96,15 @@ impl Penalty {
 pub(crate) struct LineContext {
     pub(crate) em: i32,
     pub(crate) baseline: i32,
+    /// Whether the page sets its full-width marks in the middle of their cells.
+    pub(crate) middle: bool,
+}
+
+/// Whether a class is a full-width mark: a small glyph that stands in a cell of its own, such as
+/// an ideographic comma or full stop, which a font may set in a corner of the cell or in its
+/// middle.
+pub fn is_full_width_mark(c: char, shape: ClassShape) -> bool {
+    shape.height < SMALL_MARK_MILLI && shape.width < SMALL_MARK_MILLI && kind_of(c).is_ideographic()
 }
 
 /// What matching one glyph found: the shortlist ranked by shape alone, and where the ink was.
@@ -610,10 +620,10 @@ impl<'a> Recognizer<'a> {
         let sizes = (0..templates.rows)
             .map(|row| {
                 let shape = templates.shape(row);
-                if shape.height >= SMALL_MARK_MILLI || shape.width >= SMALL_MARK_MILLI {
-                    Size::Plain
-                } else if kind_of(templates.char_of(templates.class_of_row(row))).is_ideographic() {
+                if is_full_width_mark(templates.char_of(templates.class_of_row(row)), shape) {
                     Size::IdeographicMark
+                } else if shape.height >= SMALL_MARK_MILLI || shape.width >= SMALL_MARK_MILLI {
+                    Size::Plain
                 } else {
                     Size::Mark
                 }
@@ -890,7 +900,11 @@ impl<'a> Matcher<'a> {
         ink: InkBox,
         context: &LineContext,
     ) -> u32 {
-        let shape = self.templates.shape(self.row_of(class, style));
+        let mark = self.sizes[class] == Size::IdeographicMark;
+        let middle = (mark && context.middle).then(|| self.templates.middle(class));
+        let shape = middle
+            .flatten()
+            .unwrap_or_else(|| self.templates.shape(self.row_of(class, style)));
         let em = i64::from(context.em).max(1);
         let to_milli = |pixels16: i64| pixels16 * 1000 / em;
         let height = to_milli(i64::from(ink.y1 - ink.y0) * EM_SCALE);
@@ -902,7 +916,7 @@ impl<'a> Matcher<'a> {
             let difference = i128::from(observed - i64::from(expected));
             i128::from(weight) * difference * difference
         };
-        let offset_weight = if self.sizes[class] == Size::IdeographicMark {
+        let offset_weight = if mark {
             params.offset_weight / SMALL_MARK_OFFSET_RELIEF
         } else {
             params.offset_weight
@@ -995,14 +1009,14 @@ impl<'a> Matcher<'a> {
     /// observed baselines is scored by how well the best few shape candidates of every glyph
     /// agree with it, and the best pair wins. Returns `None` for a line without ink.
     pub(crate) fn calibrate(&self, line: &[Recognition]) -> Option<LineContext> {
-        self.calibrations(line).into_iter().next()
+        self.calibrations(line, false).into_iter().next()
     }
 
     /// The best contexts of a line in the manner of [`Recognizer::calibrate`], best first: two
     /// with baselines of their own, and the best with another em where those two share theirs,
     /// since the pieces of glyphs cut apart in the first reading of a line, and digits drawn
     /// small, can fit a baseline or an em that its true glyphs do not.
-    pub(crate) fn calibrations(&self, line: &[Recognition]) -> Vec<LineContext> {
+    pub(crate) fn calibrations(&self, line: &[Recognition], middle: bool) -> Vec<LineContext> {
         let glyphs: Vec<&Recognition> = line.iter().filter(|r| r.len > 0).collect();
         if glyphs.is_empty() {
             return Vec::new();
@@ -1033,7 +1047,11 @@ impl<'a> Matcher<'a> {
                 + i64::from(self.params.em_step_percent) * step as i64;
             let em = (typical * EM_SCALE * percent / 100) as i32;
             for &baseline in &baselines {
-                let context = LineContext { em, baseline };
+                let context = LineContext {
+                    em,
+                    baseline,
+                    middle,
+                };
                 let mut total = 0u64;
                 for recognition in &glyphs {
                     let nearest = recognition.shortlist

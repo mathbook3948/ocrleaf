@@ -134,3 +134,13 @@ fn a_long_page_holds_its_writing_system_no_harder_than_its_mass() {
     assert_eq!(page.prior(1000, 16), [16, 0, 4]);
     assert_eq!(page.prior(1000, 40), [40, 0, 10]);
 }
+
+#[test]
+fn a_page_sets_its_marks_in_the_middle_when_it_has_shown_traditional_chinese() {
+    assert!(sets_marks_in_the_middle([0, 16, 16]));
+    assert!(sets_marks_in_the_middle([2, 16, 9]));
+    assert!(!sets_marks_in_the_middle([0, 0, 0]));
+    assert!(!sets_marks_in_the_middle([16, 16, 16]));
+    assert!(!sets_marks_in_the_middle([0, 16, 17]));
+    assert!(!sets_marks_in_the_middle([16, 3, 0]));
+}

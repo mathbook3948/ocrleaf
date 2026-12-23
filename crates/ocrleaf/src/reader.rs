@@ -43,6 +43,7 @@ use crate::recognizer::Style;
 use crate::script;
 use crate::script::KINDS;
 use crate::script::Kind;
+use crate::script::sets_marks_in_the_middle;
 use crate::shapes::FloatBox;
 use crate::template_file::BEARING_LEN;
 use crate::template_file::Bearings;
@@ -775,7 +776,8 @@ impl<'a> Engine<'a> {
             },
             ..self.linker(spacing, options)
         };
-        let contexts = decode::contexts_of(&self.recognizer, scored, &path);
+        let middle = sets_marks_in_the_middle(options.systems_seen);
+        let contexts = decode::contexts_of(&self.recognizer, scored, &path, middle);
         let mut tried: Vec<Option<LineContext>> = contexts.iter().copied().map(Some).collect();
         if tried.is_empty() {
             tried.push(None);

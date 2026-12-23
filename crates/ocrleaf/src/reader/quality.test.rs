@@ -255,6 +255,16 @@ fn a_voiced_kana_keeps_its_voicing_mark_on_a_scan() {
 }
 
 #[test]
+fn a_comma_in_the_middle_of_its_cell_is_read_on_a_page_of_traditional_chinese() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["zh-hant-terms"], &["clean"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    for wanted in ["程式的檔案、未經授權", "因系統維護、設備更新"] {
+        assert!(text.contains(wanted), "{wanted}: {text}");
+    }
+}
+
+#[test]
 fn a_stroke_on_a_chinese_page_is_not_read_as_a_kana() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["zh-hans-forum"], &["scan"])[0];

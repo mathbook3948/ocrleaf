@@ -18,6 +18,7 @@ use ocrleaf::build::Scratch;
 use ocrleaf::build::TemplateData;
 use ocrleaf::build::Templates;
 use ocrleaf::build::extract;
+use ocrleaf::build::is_full_width_mark;
 use ocrleaf::build::serialize;
 
 use crate::charset;
@@ -483,7 +484,87 @@ fn model(
         reaches: Vec::new(),
         bearings: Vec::new(),
         systems: Vec::new(),
+        middles: Vec::new(),
     }
+}
+
+const FULL_STOP: char = '\u{3002}';
+const FULL_CELL: char = '\u{53E3}';
+
+fn drawn_shape(font: &FontVec, c: char, sizes: &[f32]) -> Option<([f64; 3], f64)> {
+    if !render::has_glyph(font, c) {
+        return None;
+    }
+    let mut total = [0f64; 3];
+    let mut renders = 0f64;
+    for &em in sizes {
+        if let Some(rendered) = render::render(font, c, em, &Variant::PLAIN) {
+            total[0] += f64::from(rendered.shape.height);
+            total[1] += f64::from(rendered.shape.offset);
+            total[2] += f64::from(rendered.shape.width);
+            renders += 1.0;
+        }
+    }
+    (renders > 0.0).then_some((total, renders))
+}
+
+fn sets_marks_in_the_middle(font: &FontVec, sizes: &[f32]) -> bool {
+    let offset = |c: char| drawn_shape(font, c, sizes).map(|(total, renders)| total[1] / renders);
+    match (offset(FULL_STOP), offset(FULL_CELL)) {
+        (Some(stop), Some(cell)) => stop > cell / 2.0,
+        _ => false,
+    }
+}
+
+fn middle_shapes(
+    chars: &[char],
+    instances: &[&Instance],
+    sizes: &[f32],
+) -> Vec<Option<ClassShape>> {
+    let centered: Vec<&FontVec> = instances
+        .iter()
+        .map(|instance| &instance.font)
+        .filter(|font| sets_marks_in_the_middle(font, sizes))
+        .collect();
+    chars
+        .iter()
+        .map(|&c| {
+            let mut total = [0f64; 3];
+            let mut renders = 0f64;
+            for (drawn, count) in centered
+                .iter()
+                .filter_map(|font| drawn_shape(font, c, sizes))
+            {
+                for (sum, value) in total.iter_mut().zip(drawn) {
+                    *sum += value;
+                }
+                renders += count;
+            }
+            let milli = |value: f64| (value / renders * 1000.0).round() as i16;
+            (renders > 0.0).then(|| ClassShape {
+                height: milli(total[0]),
+                offset: milli(total[1]),
+                width: milli(total[2]),
+            })
+        })
+        .collect()
+}
+
+fn middles(
+    kept: &[char],
+    shapes: &[ClassShape],
+    chars: &[char],
+    centered: &[Option<ClassShape>],
+) -> Vec<(u32, ClassShape)> {
+    kept.iter()
+        .zip(shapes)
+        .enumerate()
+        .filter(|&(_, (&c, &shape))| is_full_width_mark(c, shape))
+        .filter_map(|(class, (c, &shape))| {
+            let middle = chars.binary_search(c).ok().and_then(|at| centered[at])?;
+            (middle != shape).then_some((class as u32, middle))
+        })
+        .collect()
 }
 
 fn bearings_of(chars: &[char], instances: &[&Instance]) -> Vec<Vec<[f64; 2]>> {
@@ -532,6 +613,7 @@ fn restyled(committed: &[u8], chars: &[char], totals: &Totals) -> Result<Templat
         reaches: Vec::new(),
         bearings: Vec::new(),
         systems: Vec::new(),
+        middles: Vec::new(),
     };
     for class in 0..held.classes {
         data.centroids.extend(signed(held.coarse(class)));
@@ -618,6 +700,7 @@ pub fn build(
     let held_refs: Vec<&Instance> = held_out.iter().collect();
     let drawn: Vec<&Instance> = trained_refs.iter().chain(&held_refs).copied().collect();
     let bearings = bearings_of(&chars, &drawn);
+    let centered = middle_shapes(&chars, &drawn, &options.render_sizes);
     let training = accumulate(&chars, &trained_refs, options)?;
     let holding = accumulate(&chars, &held_refs, options)?;
     eprintln!(
@@ -665,6 +748,7 @@ pub fn build(
     data.reaches = reaches::reaches(&data.chars, &found);
     data.bearings = reaches::means(&found);
     data.systems = charset::systems(workspace_root, &data.chars)?;
+    data.middles = middles(&data.chars, &data.shapes, &chars, &centered);
     Ok(Some(data))
 }
 

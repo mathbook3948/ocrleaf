@@ -648,6 +648,7 @@ fn a_glyph_set_taller_than_its_templates_stays_a_candidate_of_the_decoder() {
     let context = LineContext {
         em: 44 * EM_SCALE as i32,
         baseline: 676 * EM_SCALE as i32,
+        middle: false,
     };
     let ranked = recognizer.rank(&recognition, Some(&context));
     let read: Vec<char> = ranked.items[..CANDIDATES]
@@ -688,6 +689,7 @@ fn the_confidence_distance_is_the_ranked_distance_under_the_committed_weights() 
     let context = LineContext {
         em: 44 * EM_SCALE as i32,
         baseline: 676 * EM_SCALE as i32,
+        middle: false,
     };
     let ranked = recognizer.rank(&recognition, Some(&context));
     for item in &ranked.items[..ranked.len] {
@@ -705,6 +707,7 @@ fn the_confidence_distance_does_not_move_with_the_template_weights() {
     let context = LineContext {
         em: 44 * EM_SCALE as i32,
         baseline: 676 * EM_SCALE as i32,
+        middle: false,
     };
     let class = recognition.shortlist[0].class;
     let judged = recognizer.confidence_distance(&recognition, class, Some(&context));
@@ -776,7 +779,7 @@ fn the_contexts_of_a_line_never_all_share_an_em() {
                     )
                 })
                 .collect();
-            let contexts = recognizer.calibrations(&present);
+            let contexts = recognizer.calibrations(&present, false);
             start = end;
             if contexts.len() < 2 {
                 continue;
@@ -860,6 +863,7 @@ fn a_glyph_pays_more_the_further_its_box_is_from_the_shape_of_its_class() {
     let context = LineContext {
         em: 40 * EM_SCALE as i32,
         baseline: 100 * EM_SCALE as i32,
+        middle: false,
     };
     let paid: Vec<u32> = (1..=12)
         .map(|tenths| {
@@ -884,7 +888,11 @@ fn a_glyph_pays_more_the_further_its_box_is_from_the_shape_of_its_class() {
 fn the_penalty_of_a_box_of_any_size_stays_at_its_bound() {
     let recognizer = Recognizer::new().unwrap();
     let class = recognizer.templates().class_of('o').unwrap();
-    let context = LineContext { em: 1, baseline: 0 };
+    let context = LineContext {
+        em: 1,
+        baseline: 0,
+        middle: false,
+    };
     let ink = InkBox {
         x0: i32::MIN / 2,
         y0: i32::MIN / 2,
@@ -895,4 +903,52 @@ fn the_penalty_of_a_box_of_any_size_stays_at_its_bound() {
         recognizer.penalty(class, Style::Merged, ink, &context),
         LARGEST_PENALTY
     );
+}
+
+#[test]
+fn a_mark_in_the_middle_of_its_cell_fits_a_page_that_sets_its_marks_there() {
+    let recognizer = Recognizer::new().unwrap();
+    let templates = recognizer.templates();
+    let comma = templates.class_of('\u{3001}').unwrap();
+    let middle = templates.middle(comma).unwrap();
+    assert!(middle.offset > templates.shape(comma).offset);
+    let (em, baseline) = (100, 1000);
+    let center = baseline - i32::from(middle.offset) / 10;
+    let half = i32::from(middle.height) / 20;
+    let ink = InkBox {
+        x0: 0,
+        y0: center - half,
+        x1: i32::from(middle.width) / 10,
+        y1: center + half,
+    };
+    let context = |middle: bool| LineContext {
+        em: em * EM_SCALE as i32,
+        baseline: baseline * EM_SCALE as i32,
+        middle,
+    };
+    let penalty = |class: usize, middle: bool| {
+        recognizer
+            .matcher
+            .penalty(class, Style::Merged, ink, &context(middle))
+    };
+    assert!(penalty(comma, true) * 20 < penalty(comma, false));
+    let one = templates.class_of('\u{4E00}').unwrap();
+    assert_eq!(templates.middle(one), None);
+    assert_eq!(penalty(one, true), penalty(one, false));
+}
+
+#[test]
+fn a_full_width_mark_is_a_small_glyph_of_an_ideographic_kind() {
+    let small = ClassShape {
+        height: 300,
+        offset: 100,
+        width: 300,
+    };
+    let tall = ClassShape {
+        height: 900,
+        ..small
+    };
+    assert!(is_full_width_mark('\u{3002}', small));
+    assert!(!is_full_width_mark('\u{3002}', tall));
+    assert!(!is_full_width_mark('.', small));
 }

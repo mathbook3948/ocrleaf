@@ -19,3 +19,5 @@ Each render is the four lines that the reader tests of these renders expect, dra
 `stems-noto-serif-300.png` is two English lines that set the capital `I` beside runs of the small `l` in a serif face, drawn the same way from `NotoSerif[wdth,wght].ttf`, which `crates/xtask/templates/fonts.tsv` pins as `noto-serif`, at 46 pixels, with the lines starting 150 pixels from the left and 120 pixels from the top, 90 pixels apart, and the page cropped to 1800 by 340 pixels.
 
 `gaps-nanum-gothic-300.png` is a Korean line of a phone number and opening hours between two English lines, so that the page shows a word gap and no pitch of syllables, drawn the same way from `NanumGothic-Regular.ttf`, which `eval/fonts.tsv` pins as `nanum-gothic`, at 46 pixels, with the lines starting 150 pixels from the left and 120 pixels from the top, 90 pixels apart, and the page cropped to 1800 by 430 pixels.
+
+`tracking-nanum-gothic-300.png` is a Korean heading of five syllables, each drawn 8 pixels past the advance of the one before it, between the same two English lines, drawn the same way from the same font at 46 pixels and cropped to 1800 by 430 pixels.

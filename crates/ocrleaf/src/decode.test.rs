@@ -1673,14 +1673,42 @@ fn a_line_of_gaps_in_one_group(classes: &[u32], page_gap: i32) -> Spacing {
 
 #[test]
 fn a_line_whose_gaps_do_not_fall_into_two_groups_takes_the_word_gap_of_its_page() {
-    let letters = [ASCII_LETTER; 7];
-    assert_eq!(a_line_of_gaps_in_one_group(&letters, 0).word_gap, None);
-    let beside = a_line_of_gaps_in_one_group(&letters, PAGE_GAP);
+    let mut mixed = [ASCII_LETTER; 7];
+    mixed[3] = ASCII_DIGIT;
+    mixed[4] = ASCII_DIGIT;
+    assert_eq!(a_line_of_gaps_in_one_group(&mixed, 0).word_gap, None);
+    let beside = a_line_of_gaps_in_one_group(&mixed, PAGE_GAP);
     let shown = PAGE_GAP * HEIGHT / 1000;
     assert!(
         beside.word_gap.is_some_and(|gap| gap > 0 && gap <= shown),
         "{beside:?}"
     );
+}
+
+#[test]
+fn a_line_mostly_of_characters_set_in_cells_does_not_take_the_word_gap_of_its_page() {
+    let mut mixed = [IDEOGRAPH; 7];
+    mixed[4] = ASCII_LETTER;
+    mixed[5] = ASCII_DIGIT;
+    mixed[6] = ASCII_DIGIT;
+    let alone = a_line_of_gaps_in_one_group(&mixed, 0);
+    let beside = a_line_of_gaps_in_one_group(&mixed, PAGE_GAP);
+    assert_eq!(beside.word_gap, alone.word_gap);
+    mixed[0] = ASCII_LETTER;
+    mixed[1] = ASCII_LETTER;
+    let alone = a_line_of_gaps_in_one_group(&mixed, 0);
+    let beside = a_line_of_gaps_in_one_group(&mixed, PAGE_GAP);
+    assert_ne!(beside.word_gap, alone.word_gap);
+}
+
+#[test]
+fn a_line_without_two_digits_side_by_side_does_not_take_the_word_gap_of_its_page() {
+    let mut letters = [ASCII_LETTER; 7];
+    let alone = a_line_of_gaps_in_one_group(&letters, PAGE_GAP);
+    assert_eq!(alone.word_gap, None);
+    letters[3] = ASCII_DIGIT;
+    let beside = a_line_of_gaps_in_one_group(&letters, PAGE_GAP);
+    assert_eq!(beside.word_gap, None);
 }
 
 #[test]

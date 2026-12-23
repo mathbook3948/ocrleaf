@@ -607,7 +607,14 @@ pub(crate) fn spacing_of(
     let among_digits = digits == 0 && evidence.len() >= 2 && found.iter().all(Placed::is_digit);
     let judged_by_page = among_digits && page_gap > 0;
     let page_threshold = (page_gap * height * DIGIT_WORD_PERCENT / 100_000).max(floor);
-    let beside_no_digit = evidence.iter().any(|&(_, first, second)| !first && !second);
+    let of_cells = found
+        .iter()
+        .filter(|glyph| glyph.kind == Kind::Ideographic)
+        .count();
+    let in_cells = 2 * of_cells > found.len();
+    let blurred_by_digits = !in_cells
+        && steps.count > 0
+        && evidence.iter().any(|&(_, first, second)| !first && !second);
     let mut letters = 0;
     let word_gap = if judged_by_page {
         Some(page_threshold)
@@ -624,7 +631,7 @@ pub(crate) fn spacing_of(
             }
             _ => all_wide
                 .then_some(wide)
-                .or((page_gap > 0 && beside_no_digit).then_some(page_threshold)),
+                .or((page_gap > 0 && blurred_by_digits).then_some(page_threshold)),
         }
     };
     let mut spacing = Spacing::new(word_gap, pitch, height);

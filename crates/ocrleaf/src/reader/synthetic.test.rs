@@ -573,3 +573,14 @@ fn a_line_of_numbers_between_few_syllables_keeps_the_word_spaces_its_page_shows(
         "{text}"
     );
 }
+
+#[test]
+fn a_heading_set_with_wide_letter_spacing_takes_no_spaces_from_its_page() {
+    let text = read_render("tracking-nanum-gothic-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert_eq!(
+        lines[1], "\u{C815}\u{AE30}\u{D68C}\u{C758}\u{B85D}",
+        "{text}"
+    );
+}

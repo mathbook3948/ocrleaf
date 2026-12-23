@@ -1132,3 +1132,51 @@ fn the_han_one_and_the_long_vowel_mark_rank_a_step_apart_on_a_line_of_cells() {
     let alone = [('\u{4E8C}', 1500), ('\u{30FC}', 2000)];
     assert_eq!(ranked_of(&alone, true), ranked_of(&alone, false));
 }
+
+#[test]
+fn the_farther_of_the_two_bars_stays_right_behind_the_nearer_one() {
+    let recognizer = Recognizer::new().unwrap();
+    let templates = recognizer.templates();
+    let chars = [
+        ('\u{2015}', 1000),
+        ('\u{FF0D}', 1100),
+        ('\u{4E00}', 1200),
+        ('\u{2014}', 1300),
+        ('\u{4E8C}', 1400),
+        ('\u{30FC}', 900_000),
+    ];
+    let mut shortlist = [Candidate::default(); SHORTLIST];
+    for (slot, &(c, distance)) in shortlist.iter_mut().zip(&chars) {
+        *slot = Candidate {
+            class: templates.class_of(c).unwrap() as u32,
+            distance,
+        };
+    }
+    let recognition = Recognition {
+        shortlist,
+        len: chars.len(),
+        ink: InkBox::default(),
+        style: Style::Merged,
+    };
+    let ranked_on = |cells: bool| {
+        let context = LineContext {
+            em: 640,
+            baseline: 640,
+            middle: false,
+            set_in_cells: cells,
+        };
+        let ranked = recognizer.matcher.rank(&recognition, Some(&context));
+        ranked.items[..ranked.len]
+            .iter()
+            .map(|item| templates.char_of(item.class as usize))
+            .collect::<Vec<_>>()
+    };
+    let place = |order: &[char], c: char| order.iter().position(|&x| x == c).unwrap();
+    let apart = ranked_on(false);
+    let nearer = place(&apart, '\u{4E00}');
+    assert!(nearer + 1 < CANDIDATES, "{apart:?}");
+    assert!(place(&apart, '\u{30FC}') >= CANDIDATES, "{apart:?}");
+    let tied = ranked_on(true);
+    assert_eq!(place(&tied, '\u{4E00}'), nearer, "{tied:?}");
+    assert_eq!(place(&tied, '\u{30FC}'), nearer + 1, "{tied:?}");
+}

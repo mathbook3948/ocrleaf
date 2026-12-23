@@ -1066,6 +1066,17 @@ impl<'a> Matcher<'a> {
         if let Some(best) = shape_best {
             keep_within(&mut ranked, best, CANDIDATES - 1);
         }
+        let behind = bar.and_then(|least| {
+            let at = |distance: u32| {
+                ranked.items[..ranked.len]
+                    .iter()
+                    .position(|item| is_bar(item) && item.distance == distance)
+            };
+            Some((at(least)?, ranked.items[at(least.saturating_add(1))?]))
+        });
+        if let Some((nearer, farther)) = behind.filter(|&(nearer, _)| nearer + 1 < CANDIDATES) {
+            keep_within(&mut ranked, farther, nearer + 1);
+        }
         ranked
     }
 

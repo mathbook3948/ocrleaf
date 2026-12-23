@@ -536,3 +536,15 @@ fn a_han_one_of_a_chinese_gothic_page_is_no_long_vowel_mark() {
     assert_eq!(text.matches('\u{4E00}').count(), 6, "{text}");
     assert!(!text.contains(['\u{30FC}', '\u{FF0D}']), "{text}");
 }
+
+#[test]
+fn a_long_vowel_mark_is_no_full_width_hyphen_where_a_dash_is_nearer_by_shape() {
+    let text = read_render("dots-mplus-1p-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 4, "{text}");
+    assert!(
+        lines[1].contains("\u{30B3}\u{30D4}\u{30FC}\u{306F}\u{4E00}\u{679A}"),
+        "{text}"
+    );
+    assert!(lines[3].starts_with("\u{30E1}\u{30FC}\u{30EB}"), "{text}");
+}

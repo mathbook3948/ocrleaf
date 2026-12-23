@@ -46,7 +46,8 @@ const EM_SCALE: i64 = 16;
 const CALIBRATION_KEPT: usize = 2;
 const SMALL_MARK_MILLI: i16 = 400;
 const SMALL_MARK_OFFSET_RELIEF: u32 = 8;
-const RARE_RANGES: [(char, char); 5] = [
+const RARE_RANGES: [(char, char); 6] = [
+    ('\u{3131}', '\u{318E}'),
     ('\u{FF10}', '\u{FF19}'),
     ('\u{FF21}', '\u{FF3A}'),
     ('\u{FF41}', '\u{FF5A}'),

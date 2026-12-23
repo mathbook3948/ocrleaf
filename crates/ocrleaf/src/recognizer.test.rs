@@ -952,3 +952,22 @@ fn a_full_width_mark_is_a_small_glyph_of_an_ideographic_kind() {
     assert!(!is_full_width_mark('\u{3002}', tall));
     assert!(!is_full_width_mark('.', small));
 }
+
+#[test]
+fn a_jamo_standing_alone_carries_the_prior_of_a_rare_class() {
+    let recognizer = Recognizer::new().unwrap();
+    let templates = recognizer.templates();
+    let prior = |c: char| {
+        let class = templates.class_of(c).unwrap();
+        recognizer
+            .matcher
+            .prior_under(&Penalty::of(&recognizer.params), class)
+    };
+    for jamo in ['\u{3131}', '\u{3147}', '\u{3163}', '\u{3140}'] {
+        assert!(prior(jamo) > 0, "{jamo}");
+        assert_eq!(prior(jamo), prior('\u{FF21}'));
+    }
+    for common in ['\u{AC00}', 'o', '\u{3042}', '\u{4E00}'] {
+        assert_eq!(prior(common), 0, "{common}");
+    }
+}

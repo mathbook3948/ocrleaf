@@ -40,6 +40,39 @@ fn a_pair_that_is_not_stored_backs_off_to_the_unigram() {
 }
 
 #[test]
+fn a_pair_that_meets_the_cell_of_another_pair_rarely_takes_its_cost() {
+    let chars: String = ('a'..='z').chain('A'..='Z').collect();
+    let classes = chars.chars().count() as u32;
+    let entries: Vec<(u32, u32, u8)> = (0..classes)
+        .flat_map(|first| [(first, first, 15), (first, (first + 1) % classes, 15)])
+        .collect();
+    let data = BigramData {
+        chars: chars.clone(),
+        bits: MIN_TABLE_BITS,
+        step: 12,
+        params: DecodeParams::default(),
+        unigrams: vec![1; classes as usize + 1],
+        backoffs: vec![1; classes as usize + 1],
+        entries: entries.clone(),
+    };
+    let bytes = serialize(&data);
+    let parsed = Bigrams::parse(&bytes, &chars).unwrap();
+    let mut never_stored = 0;
+    let mut taken_for_stored = 0;
+    for first in 0..classes {
+        for second in 0..classes {
+            if entries.contains(&(first, second, 15)) {
+                continue;
+            }
+            never_stored += 1;
+            taken_for_stored += u32::from(parsed.cost(first, second) == 15 * 12);
+        }
+    }
+    assert!(never_stored > 2000, "{never_stored}");
+    assert!(taken_for_stored * 500 < never_stored, "{taken_for_stored}");
+}
+
+#[test]
 fn writing_twice_gives_the_same_bytes() {
     assert_eq!(serialize(&sample()), serialize(&sample()));
 }

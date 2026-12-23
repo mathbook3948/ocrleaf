@@ -549,6 +549,20 @@ fn a_capital_i_of_a_sans_face_is_not_a_small_l_where_the_words_tell() {
 }
 
 #[test]
+fn a_small_l_of_a_serif_face_is_not_a_capital_i_beside_one() {
+    let text = read_render("stems-noto-serif-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "Illinois is still ill, I told Bill.",
+            "I will list all eleven lilies."
+        ],
+        "{text}"
+    );
+}
+
+#[test]
 fn a_line_of_numbers_between_few_syllables_keeps_the_word_spaces_its_page_shows() {
     let text = read_render("gaps-nanum-gothic-300", 300);
     let lines: Vec<&str> = text.lines().collect();

@@ -16,4 +16,6 @@ Each render is the four lines that the reader tests of these renders expect, dra
 
 `stems-roboto-300.png` is three English lines that set the capital `I` at the head of words and by itself beside words with the small `l`, drawn the same way from `Roboto[wdth,wght].ttf`, which `crates/xtask/templates/fonts.tsv` pins as `roboto`, at 46 pixels, with the lines starting 150 pixels from the left and 120 pixels from the top, 90 pixels apart, and the page cropped to 1800 by 430 pixels.
 
+`stems-noto-serif-300.png` is two English lines that set the capital `I` beside runs of the small `l` in a serif face, drawn the same way from `NotoSerif[wdth,wght].ttf`, which `crates/xtask/templates/fonts.tsv` pins as `noto-serif`, at 46 pixels, with the lines starting 150 pixels from the left and 120 pixels from the top, 90 pixels apart, and the page cropped to 1800 by 340 pixels.
+
 `gaps-nanum-gothic-300.png` is a Korean line of a phone number and opening hours between two English lines, so that the page shows a word gap and no pitch of syllables, drawn the same way from `NanumGothic-Regular.ttf`, which `eval/fonts.tsv` pins as `nanum-gothic`, at 46 pixels, with the lines starting 150 pixels from the left and 120 pixels from the top, 90 pixels apart, and the page cropped to 1800 by 430 pixels.

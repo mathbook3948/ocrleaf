@@ -71,3 +71,21 @@ fn a_character_is_marked_with_every_set_that_holds_it() {
         ]
     );
 }
+
+#[test]
+fn a_kana_is_marked_as_japanese_whatever_set_holds_it() {
+    let every: BTreeSet<u32> = [0x3042, 0x30A2, 0x30FB, 0x30FC, 0x4E00].into();
+    let chars = ['\u{3042}', '\u{30A2}', '\u{30FB}', '\u{30FC}', '\u{4E00}'];
+    assert_eq!(
+        systems_of(&chars, &every, &every, &every),
+        [
+            JAPANESE,
+            JAPANESE,
+            SIMPLIFIED | TRADITIONAL | JAPANESE,
+            JAPANESE,
+            SIMPLIFIED | TRADITIONAL | JAPANESE
+        ]
+    );
+    let none = BTreeSet::new();
+    assert_eq!(systems_of(&['\u{3042}'], &none, &none, &none), [JAPANESE]);
+}

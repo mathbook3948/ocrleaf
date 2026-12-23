@@ -255,6 +255,26 @@ fn a_voiced_kana_keeps_its_voicing_mark_on_a_scan() {
 }
 
 #[test]
+fn a_stroke_on_a_chinese_page_is_not_read_as_a_kana() {
+    let mut reader = Engine::new().unwrap();
+    let case = &selected(&["zh-hans-forum"], &["scan"])[0];
+    let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+    assert!(text.contains("活动中心一楼"), "{text}");
+}
+
+#[test]
+fn a_kana_of_the_embedded_templates_is_a_character_of_japanese_alone() {
+    let reader = Engine::new().unwrap();
+    let templates = reader.recognizer.templates();
+    let systems_of = |c: char| templates.systems()[templates.class_of(c).unwrap()];
+    for kana in ['あ', 'ご', 'ア', 'ー'] {
+        assert_eq!(systems_of(kana), 4, "{kana}");
+    }
+    assert_eq!(systems_of('\u{30FB}'), 0);
+    assert_eq!(systems_of('一'), 7);
+}
+
+#[test]
 fn a_word_broken_between_two_lines_is_read_with_the_line_above() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["ko-report"], &["clean"])[0];

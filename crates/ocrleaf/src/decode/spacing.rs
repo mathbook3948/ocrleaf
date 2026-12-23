@@ -607,6 +607,7 @@ pub(crate) fn spacing_of(
     let among_digits = digits == 0 && evidence.len() >= 2 && found.iter().all(Placed::is_digit);
     let judged_by_page = among_digits && page_gap > 0;
     let page_threshold = (page_gap * height * DIGIT_WORD_PERCENT / 100_000).max(floor);
+    let beside_no_digit = evidence.iter().any(|&(_, first, second)| !first && !second);
     let mut letters = 0;
     let word_gap = if judged_by_page {
         Some(page_threshold)
@@ -621,7 +622,9 @@ pub(crate) fn spacing_of(
                 letters = low;
                 Some(threshold.max(floor))
             }
-            _ => all_wide.then_some(wide),
+            _ => all_wide
+                .then_some(wide)
+                .or((page_gap > 0 && beside_no_digit).then_some(page_threshold)),
         }
     };
     let mut spacing = Spacing::new(word_gap, pitch, height);

@@ -547,3 +547,15 @@ fn a_capital_i_of_a_sans_face_is_not_a_small_l_where_the_words_tell() {
     assert!(lines[1].contains("Italy sell"), "{text}");
     assert!(lines[2].starts_with("In all, I will"), "{text}");
 }
+
+#[test]
+fn a_line_of_numbers_between_few_syllables_keeps_the_word_spaces_its_page_shows() {
+    let text = read_render("gaps-nanum-gothic-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert_eq!(
+        lines[1],
+        "\u{C804}\u{D654} 02-555-0102(\u{B0B4}\u{C120} 67), \u{D3C9}\u{C77C} 09:00~17:30 \u{C6B4}\u{C601}",
+        "{text}"
+    );
+}

@@ -1643,6 +1643,53 @@ fn digits_alone_wait_for_a_page_that_has_shown_no_word_gap() {
     assert!(spacing.undecided);
 }
 
+const EVEN_GAPS: [i32; 6] = [5, 7, 9, 11, 13, 15];
+
+fn a_line_of_gaps_in_one_group(classes: &[u32], page_gap: i32) -> Spacing {
+    let mut left = 0;
+    let boxes: Vec<(i32, i32)> = std::iter::once(0)
+        .chain(EVEN_GAPS)
+        .map(|gap| {
+            left += gap;
+            let ink = (left, left + 14);
+            left += 14;
+            ink
+        })
+        .collect();
+    let (items, path) = path_of_classes(classes, &boxes);
+    spacing_of(
+        &items,
+        &path,
+        HEIGHT,
+        &KINDS,
+        Bearings::default(),
+        [0; crate::script::KINDS],
+        PageSpacing {
+            word_gap: page_gap,
+            ..PageSpacing::default()
+        },
+    )
+}
+
+#[test]
+fn a_line_whose_gaps_do_not_fall_into_two_groups_takes_the_word_gap_of_its_page() {
+    let letters = [ASCII_LETTER; 7];
+    assert_eq!(a_line_of_gaps_in_one_group(&letters, 0).word_gap, None);
+    let beside = a_line_of_gaps_in_one_group(&letters, PAGE_GAP);
+    let shown = PAGE_GAP * HEIGHT / 1000;
+    assert!(
+        beside.word_gap.is_some_and(|gap| gap > 0 && gap <= shown),
+        "{beside:?}"
+    );
+}
+
+#[test]
+fn a_line_whose_every_gap_touches_a_digit_does_not_take_the_word_gap_of_its_page() {
+    let mut mixed = [ASCII_DIGIT; 7];
+    mixed[3] = ASCII_LETTER;
+    assert_eq!(a_line_of_gaps_in_one_group(&mixed, PAGE_GAP).word_gap, None);
+}
+
 #[test]
 fn a_line_with_letters_reports_its_word_gaps_for_the_page() {
     let (linker, _) = word_then_digits(&[25, 25], 13);

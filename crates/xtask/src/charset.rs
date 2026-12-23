@@ -218,6 +218,8 @@ pub const TRADITIONAL: u8 = 2;
 /// The bit of a Han character of Japanese.
 pub const JAPANESE: u8 = 4;
 
+const KANA: [(u32, u32); 3] = [(0x3041, 0x309F), (0x30A1, 0x30FA), (0x30FC, 0x30FF)];
+
 pub fn systems_of(
     chars: &[char],
     gb: &BTreeSet<u32>,
@@ -227,8 +229,14 @@ pub fn systems_of(
     chars
         .iter()
         .map(|&c| {
-            let bit =
-                |set: &BTreeSet<u32>, bit: u8| if set.contains(&(c as u32)) { bit } else { 0 };
+            let code = c as u32;
+            if KANA
+                .iter()
+                .any(|&(first, last)| (first..=last).contains(&code))
+            {
+                return JAPANESE;
+            }
+            let bit = |set: &BTreeSet<u32>, bit: u8| if set.contains(&code) { bit } else { 0 };
             bit(gb, SIMPLIFIED) | bit(big5, TRADITIONAL) | bit(jis, JAPANESE)
         })
         .collect()

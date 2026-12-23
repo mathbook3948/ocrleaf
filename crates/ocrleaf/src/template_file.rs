@@ -441,8 +441,8 @@ impl<'a> Templates<'a> {
 
     /// The writing systems of every class, one byte each: bit 0 for a Han character of
     /// simplified Chinese, bit 1 for one of traditional Chinese, and bit 2 for one of Japanese,
-    /// as the character sets GB 2312, Big5, and JIS X 0208 hold it. A class that is no Han
-    /// character of these sets has none.
+    /// as the character sets GB 2312, Big5, and JIS X 0208 hold it. A kana has the bit of
+    /// Japanese alone, and a class that is neither has none.
     pub fn systems(&self) -> &'a [u8] {
         self.systems
     }

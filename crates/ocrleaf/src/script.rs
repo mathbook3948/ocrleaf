@@ -127,14 +127,14 @@ impl Tally {
 }
 
 /// Whether the writing systems of a class tell those of its page: a Han character that not
-/// every system writes.
+/// every system writes, or a kana.
 pub(crate) fn tells_system(systems: u8) -> bool {
     systems != 0 && systems != (1 << SYSTEMS) - 1
 }
 
-/// How many Han characters of each writing system a text shows, counting only those that not
-/// every system writes, which tells a look-alike of another system from the character the page
-/// means.
+/// How many Han characters and kana of each writing system a text shows, counting only those
+/// that not every system writes, which tells a look-alike of another system from the character
+/// the page means.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Systems {
     seen: [u64; SYSTEMS],

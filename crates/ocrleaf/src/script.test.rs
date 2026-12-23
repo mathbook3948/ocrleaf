@@ -137,10 +137,19 @@ fn a_long_page_holds_its_writing_system_no_harder_than_its_mass() {
 
 #[test]
 fn a_page_sets_its_marks_in_the_middle_when_it_has_shown_traditional_chinese() {
-    assert!(sets_marks_in_the_middle([0, 16, 16]));
-    assert!(sets_marks_in_the_middle([2, 16, 9]));
-    assert!(!sets_marks_in_the_middle([0, 0, 0]));
-    assert!(!sets_marks_in_the_middle([16, 16, 16]));
-    assert!(!sets_marks_in_the_middle([0, 16, 17]));
-    assert!(!sets_marks_in_the_middle([16, 3, 0]));
+    let han = [0, 12, 4, 0];
+    assert!(sets_marks_in_the_middle(han, [0, 16, 16]));
+    assert!(sets_marks_in_the_middle(han, [2, 16, 9]));
+    assert!(!sets_marks_in_the_middle(han, [0, 0, 0]));
+    assert!(!sets_marks_in_the_middle(han, [16, 16, 16]));
+    assert!(!sets_marks_in_the_middle(han, [0, 16, 17]));
+    assert!(!sets_marks_in_the_middle(han, [16, 3, 0]));
+}
+
+#[test]
+fn a_han_character_on_a_page_of_another_script_does_not_place_its_marks() {
+    for shown in [[0, 1, 15, 0], [15, 1, 0, 0], [0, 8, 8, 0], [0, 0, 0, 0]] {
+        assert!(!sets_marks_in_the_middle(shown, [0, 1, 1]), "{shown:?}");
+    }
+    assert!(sets_marks_in_the_middle([0, 9, 7, 0], [0, 1, 1]));
 }

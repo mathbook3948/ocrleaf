@@ -521,11 +521,15 @@ fn middle_shapes(
     instances: &[&Instance],
     sizes: &[f32],
 ) -> Vec<Option<ClassShape>> {
-    let centered: Vec<&FontVec> = instances
+    let (centered, names): (Vec<&FontVec>, Vec<&str>) = instances
         .iter()
-        .map(|instance| &instance.font)
-        .filter(|font| sets_marks_in_the_middle(font, sizes))
-        .collect();
+        .filter(|instance| sets_marks_in_the_middle(&instance.font, sizes))
+        .map(|instance| (&instance.font, instance.name.as_str()))
+        .unzip();
+    eprintln!(
+        "templates: full-width marks stand in the middle in {}",
+        names.join(", ")
+    );
     chars
         .iter()
         .map(|&c| {

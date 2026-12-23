@@ -34,7 +34,8 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - The package job fails a packed crate at the size limit of the registry, so a rebuild of the data cannot pass it unseen.
 - The nearest class is judged against every class of its shortlist that it shares a pair with, and one that wins its pair takes the lead, so a look-alike that a third class edges out of second place still meets its pair.
 - A class that loses its pair is set no nearer than the verdict puts it and is never drawn nearer than its own distance, so a verdict cannot hand the language model a strong rival that the templates did not see.
-- A kana and its voiced, semi-voiced, or small form are never a pair, since they share one drawing that the template distance and the size penalty already weigh, and a direction fitted on clean renders would trust a voicing mark that a scan blurs.
+- A kana and its small form are never a pair, since they share one drawing and are told by size, which a direction in the shape space does not hold.
+- A kana and its voiced or semi-voiced form may be a pair, since the voicing mark is a difference of shape and scans read better with those pairs than without.
 - The pairs are a second embedded file built from the committed templates, so a template rebuild needs a pair rebuild and a change of the weights does not.
 - The character set is every Hangul syllable, the hanzi of GB 2312, Big5, and JIS X 0208, kana, ASCII, and common punctuation and symbols, built from pinned mapping tables.
 - Template fonts never share a design family with an evaluation font, which a test checks.

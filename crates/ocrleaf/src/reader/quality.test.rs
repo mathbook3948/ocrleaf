@@ -242,6 +242,19 @@ fn a_han_character_is_told_from_a_look_alike_one_stroke_away() {
 }
 
 #[test]
+fn a_voiced_kana_keeps_its_voicing_mark_on_a_scan() {
+    let mut reader = Engine::new().unwrap();
+    for (page, profile, wanted) in [
+        ("ja-plan", "scan", "軍手とごみ袋"),
+        ("ja-notice", "scan200", "かどうかの確認"),
+    ] {
+        let case = &selected(&[page], &[profile])[0];
+        let (_, text) = read_case(&mut reader, case, ReadOptions::default());
+        assert!(text.contains(wanted), "{page} {wanted}: {text}");
+    }
+}
+
+#[test]
 fn a_word_broken_between_two_lines_is_read_with_the_line_above() {
     let mut reader = Engine::new().unwrap();
     let case = &selected(&["ko-report"], &["clean"])[0];

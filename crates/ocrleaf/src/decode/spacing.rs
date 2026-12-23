@@ -111,6 +111,8 @@ pub(crate) struct Spacing {
     /// The step between the digits of the line, whether or not the line shows it to be the pitch
     /// of a number, or zero for a line with no two digits side by side.
     pub(crate) digit_step: i32,
+    /// The width of the widest digit of the line.
+    pub(crate) digit_width: i32,
     /// The digit pitch the line shows, for the page to judge a line with too few digits by.
     pub(crate) pitches: WordGaps,
     /// The pitch of the syllables that the line shows, for the page to measure a line with too
@@ -192,6 +194,7 @@ impl Spacing {
             digit_gap: 0,
             digit_pitch: 0,
             digit_step: 0,
+            digit_width: 0,
             pitches: WordGaps::default(),
             syllables: WordGaps::default(),
             script: [0; KINDS],
@@ -716,6 +719,12 @@ pub(crate) fn spacing_of(
         };
     }
     spacing.digit_step = steps.pitch;
+    spacing.digit_width = found
+        .iter()
+        .filter(|glyph| glyph.is_digit())
+        .map(|glyph| glyph.x1 - glyph.x0)
+        .max()
+        .unwrap_or(0);
     if spacing.digit_pitch > 0 {
         spacing.pitches = WordGaps {
             sum: i64::from(spacing.digit_pitch) * 1000 / i64::from(height.max(1)),

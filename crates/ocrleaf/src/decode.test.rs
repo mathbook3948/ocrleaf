@@ -750,6 +750,16 @@ fn a_character_on_a_pitched_line_gives_up_the_mean_bearing_of_its_class() {
         ..kinded(stepping)
     };
     assert_eq!(stepping.gap(tail(DIGIT, 0, 10, false), DIGIT, 30, 40), 20);
+    let mut narrow_one = Spacing::new(Some(7), 34, 40);
+    narrow_one.digit_width = 16;
+    let narrow_one = Linker {
+        bearings: Bearings::over(&bearings),
+        ..kinded(narrow_one)
+    };
+    assert_eq!(narrow_one.gap(tail(DIGIT, 0, 6, false), DIGIT, 20, 36), 1);
+    assert_eq!(narrow_one.gap(tail(DIGIT, 0, 6, false), DIGIT, 34, 50), 15);
+    assert_eq!(narrow_one.gap(tail(DIGIT, 0, 16, false), DIGIT, 30, 46), 8);
+    assert_eq!(narrow_one.gap(tail(DIGIT, 0, 6, false), LETTER, 16, 30), 5);
     assert_eq!(pitched.gap(tail(LETTER, 0, 14, true), LETTER, 20, 34), 4);
     assert_eq!(pitched.gap(tail(LETTER, 0, 14, false), LETTER, 16, 30), 0);
     let unpitched = Linker {

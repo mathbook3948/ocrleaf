@@ -407,8 +407,12 @@ impl Linker<'_> {
         if digits && (gap < self.spacing.digit_gap || on_pitch) {
             0
         } else if digits && self.spacing.digit_pitch == 0 && self.spacing.pitch > 0 {
-            let room = measure.bearing(before.class, 1) + measure.bearing(class, 0);
-            (gap - room).max(0)
+            let widest = self.spacing.digit_width;
+            let after = measure
+                .bearing(before.class, 1)
+                .max(widest - (before.x1 - before.x0));
+            let ahead = measure.bearing(class, 0).max(widest - (x1 - x0));
+            (gap - after - ahead).max(0)
         } else if digits {
             gap
         } else {

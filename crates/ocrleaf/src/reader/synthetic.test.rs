@@ -605,3 +605,14 @@ fn the_polite_endings_of_a_korean_notice_keep_their_syllables() {
     assert!(lines[1].ends_with("\u{D558}\u{C138}\u{C694}."), "{text}");
     assert!(lines[2].ends_with("\u{B9C8}\u{C138}\u{C694}."), "{text}");
 }
+
+#[test]
+fn a_page_of_one_line_that_leans_keeps_its_spaces() {
+    let text = read_render("lean-nanum-myeongjo-300", 300);
+    assert_eq!(text.lines().count(), 1, "{text}");
+    assert_eq!(text.matches(' ').count(), 5, "{text}");
+    assert!(
+        text.contains("example.org \u{B610}\u{B294} \u{C804}\u{D654}\u{B85C}"),
+        "{text}"
+    );
+}

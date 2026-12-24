@@ -17,6 +17,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A number of two digits on a Korean line is no longer spaced after a narrow 1 in a font whose digits stand in wide cells.
 - A line that leans by a fraction of a degree keeps its spaces, where a page of a single line could lose every one of them.
 - A word broken between two lines is read as one word more often, since a line that starts afresh now pays for the end of the word above it.
 - The polite endings of Korean notices and letters, such as 주세요 and 하세요, are read with the right syllables far more often, since the language model now also counts Korean text in that register.

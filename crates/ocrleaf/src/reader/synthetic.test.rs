@@ -616,3 +616,14 @@ fn a_page_of_one_line_that_leans_keeps_its_spaces() {
         "{text}"
     );
 }
+
+#[test]
+fn a_narrow_one_in_a_wide_digit_cell_is_not_spaced_from_the_digit_after_it() {
+    let text = read_render("date-nanum-gothic-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 2, "{text}");
+    assert!(
+        lines[1].starts_with("\u{C77C}\u{C2DC}: 3\u{C6D4} 15\u{C77C}(\u{C6D4})"),
+        "{text}"
+    );
+}

@@ -111,6 +111,9 @@ pub(crate) struct Spacing {
     /// The step between the digits of the line, whether or not the line shows it to be the pitch
     /// of a number, or zero for a line with no two digits side by side.
     pub(crate) digit_step: i32,
+    /// The width of the widest digit of the line, or of the second widest on a line of three
+    /// digits or more, where one glyph misread as a digit must not set it.
+    pub(crate) digit_width: i32,
     /// The digit pitch the line shows, for the page to judge a line with too few digits by.
     pub(crate) pitches: WordGaps,
     /// The pitch of the syllables that the line shows, for the page to measure a line with too
@@ -192,6 +195,7 @@ impl Spacing {
             digit_gap: 0,
             digit_pitch: 0,
             digit_step: 0,
+            digit_width: 0,
             pitches: WordGaps::default(),
             syllables: WordGaps::default(),
             script: [0; KINDS],
@@ -427,6 +431,17 @@ pub(crate) fn syllable_cell(
     i32::try_from(i64::from(height) * stretch / 1000).unwrap_or(i32::MAX)
 }
 
+pub(super) fn digit_width(found: &[Placed]) -> i32 {
+    let mut widths: Vec<i32> = found
+        .iter()
+        .filter(|glyph| glyph.is_digit())
+        .map(|glyph| glyph.x1 - glyph.x0)
+        .collect();
+    widths.sort_unstable_by(|a, b| b.cmp(a));
+    let witnessed = usize::from(widths.len() > 2);
+    widths.get(witnessed).copied().unwrap_or(0)
+}
+
 pub(super) fn text_height(found: &[Placed], height: i32) -> i32 {
     if found.len() < MIN_GLYPHS_FOR_BAND {
         return height;
@@ -444,7 +459,12 @@ pub(super) fn text_height(found: &[Placed], height: i32) -> i32 {
         glyph.ink_height() * 100 > usual * OVERSIZE_PERCENT && glyph.y0 < top && glyph.y1 > bottom
     };
     let kept: Vec<&Placed> = found.iter().filter(|glyph| !oversize(glyph)).collect();
-    let lean = lean_of(&kept);
+    let bodies: Vec<&Placed> = kept
+        .iter()
+        .copied()
+        .filter(|glyph| glyph.ink_height() * 100 >= usual * MARK_HEIGHT_PERCENT)
+        .collect();
+    let lean = lean_of(&bodies);
     let (top, bottom) = kept
         .iter()
         .fold((i32::MAX, i32::MIN), |(top, bottom), glyph| {
@@ -716,6 +736,7 @@ pub(crate) fn spacing_of(
         };
     }
     spacing.digit_step = steps.pitch;
+    spacing.digit_width = digit_width(&found);
     if spacing.digit_pitch > 0 {
         spacing.pitches = WordGaps {
             sum: i64::from(spacing.digit_pitch) * 1000 / i64::from(height.max(1)),

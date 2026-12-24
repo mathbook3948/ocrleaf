@@ -6,6 +6,7 @@ use crate::decode::spacing::Placed;
 use crate::decode::spacing::Spacing;
 use crate::decode::spacing::Tail;
 use crate::decode::spacing::WordGaps;
+use crate::decode::spacing::digit_width;
 use crate::decode::spacing::fallback_gap;
 use crate::decode::spacing::letter_gap;
 use crate::decode::spacing::placed;
@@ -750,6 +751,16 @@ fn a_character_on_a_pitched_line_gives_up_the_mean_bearing_of_its_class() {
         ..kinded(stepping)
     };
     assert_eq!(stepping.gap(tail(DIGIT, 0, 10, false), DIGIT, 30, 40), 20);
+    let mut narrow_one = Spacing::new(Some(7), 34, 40);
+    narrow_one.digit_width = 16;
+    let narrow_one = Linker {
+        bearings: Bearings::over(&bearings),
+        ..kinded(narrow_one)
+    };
+    assert_eq!(narrow_one.gap(tail(DIGIT, 0, 6, false), DIGIT, 20, 36), 6);
+    assert_eq!(narrow_one.gap(tail(DIGIT, 0, 6, false), DIGIT, 34, 50), 20);
+    assert_eq!(narrow_one.gap(tail(DIGIT, 0, 16, false), DIGIT, 30, 46), 8);
+    assert_eq!(narrow_one.gap(tail(DIGIT, 0, 6, false), LETTER, 16, 30), 5);
     assert_eq!(pitched.gap(tail(LETTER, 0, 14, true), LETTER, 20, 34), 4);
     assert_eq!(pitched.gap(tail(LETTER, 0, 14, false), LETTER, 16, 30), 0);
     let unpitched = Linker {
@@ -1810,6 +1821,21 @@ fn placed_at(y0: i32, y1: i32) -> Placed {
 }
 
 #[test]
+fn one_wide_glyph_taken_for_a_digit_does_not_set_the_digit_width_of_a_line() {
+    let digit = |wide: i32| Placed {
+        kind: Kind::AsciiDigit,
+        x1: wide,
+        ..placed_at(10, 40)
+    };
+    assert_eq!(digit_width(&[digit(6), digit(16)]), 16);
+    assert_eq!(
+        digit_width(&[digit(6), digit(16), digit(15), digit(34)]),
+        16
+    );
+    assert_eq!(digit_width(&[placed_at(10, 40)]), 0);
+}
+
+#[test]
 fn ascenders_and_descenders_beside_x_height_letters_keep_the_band_of_the_line() {
     let mut found: Vec<Placed> = (0..10).map(|_| placed_at(14, 34)).collect();
     found.push(placed_at(14, 44));
@@ -1841,6 +1867,22 @@ fn the_band_of_a_leaning_line_is_measured_along_its_lean() {
     mixed[6].y1 += 8;
     let height = text_height(&mixed, 60);
     assert!((44..=47).contains(&height), "{height}");
+}
+
+#[test]
+fn the_low_marks_at_the_end_of_an_upright_line_give_it_no_lean() {
+    let mut line: Vec<Placed> = (0..12)
+        .map(|at| Placed {
+            x0: 30 * at,
+            x1: 30 * at + 20,
+            ..placed_at(10, 40)
+        })
+        .collect();
+    for mark in &mut line[9..] {
+        mark.y0 = 36;
+        mark.y1 = 46;
+    }
+    assert_eq!(text_height(&line, 60), 36);
 }
 
 fn letters_a_column_apart(wide_class: u32) -> Vec<usize> {

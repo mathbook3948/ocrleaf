@@ -9,7 +9,7 @@ use crate::png_file::read_png;
 use crate::truth::Truth;
 
 /// The clean pages under `eval/pages`, which `cargo run -p xtask -- pages` generates.
-pub const PAGES: [&str; 26] = [
+pub const PAGES: [&str; 28] = [
     "en-report",
     "ja-notice",
     "ko-minutes",
@@ -36,17 +36,27 @@ pub const PAGES: [&str; 26] = [
     "en-fine-print",
     "zh-hans-roster",
     "ko-official",
+    "ja-guide",
+    "ja-novel",
 ];
 
 /// The pages of held-out round 3 that nobody looked at before the measurement, which no constant,
 /// weight, or fix was chosen by looking at. Every other page is a tuning page, including the
 /// pages of rounds 1 and 2 and `ja-timetable` and `en-fine-print` of round 3, which were looked
-/// at to diagnose a fix.
-pub const HELD_OUT: [&str; 4] = [
+/// at to diagnose a fix. Two Japanese pages joined later, and no reading of them by a change
+/// under test was looked at. `ja-novel` is the opening of a public domain novel in a font that
+/// no template was fitted on, chosen before any change was measured on it, though after a first
+/// font that the engine of that day binarized short of the floor for clean pages, so the
+/// held-out pages are pages that engine already passed. `ja-guide` is text written for the page
+/// after a change of the Japanese model had been measured elsewhere, so it judges only changes
+/// made after it joined.
+pub const HELD_OUT: [&str; 6] = [
     "zh-hant-guide",
     "ko-en-form",
     "en-two-columns",
     "zh-hans-roster",
+    "ja-guide",
+    "ja-novel",
 ];
 
 /// A named sequence of degradations applied to a clean page.

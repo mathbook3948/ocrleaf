@@ -38,3 +38,4 @@ ocrleaf is written fresh from published methods and from the behavior of real pa
 ## Open
 
 None
+- The held-out page `ja-novel` holds the first three paragraphs of the novel Botchan by Natsume Soseki, who died in 1916, so the text is in the public domain, taken from the Aozora Bunko transcription with its reading marks removed.

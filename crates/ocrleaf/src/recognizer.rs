@@ -960,6 +960,19 @@ impl<'a> Matcher<'a> {
             && self.templates.char_of(class) == CELL_MARK
     }
 
+    /// The classes of the hyphen and of the en dash, which one stroke draws at two lengths, or
+    /// `u32::MAX` for one the templates lack.
+    pub(crate) fn dashes(&self) -> [u32; 2] {
+        DASHES.map(|dash| {
+            let class = self.templates.lower_bound(dash);
+            if class < self.templates.classes && self.templates.char_of(class) == dash {
+                class as u32
+            } else {
+                u32::MAX
+            }
+        })
+    }
+
     /// The distance a rare class stands behind its look-alikes.
     pub(crate) fn rare_prior(&self) -> u32 {
         let unit = i64::from(self.templates.unit_x256);

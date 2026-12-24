@@ -8,6 +8,7 @@ use crate::decode::spacing::Tail;
 use crate::decode::spacing::WordGaps;
 use crate::decode::spacing::digit_width;
 use crate::decode::spacing::fallback_gap;
+use crate::decode::spacing::holds_a_serial;
 use crate::decode::spacing::letter_gap;
 use crate::decode::spacing::placed;
 use crate::decode::spacing::settle_grid;
@@ -240,6 +241,7 @@ fn linker_with<'a>(
         relief: 0,
         apart: [(0, 0); crate::recognizer::APART_RUNS],
         rare: 0,
+        dashes: [u32::MAX; 2],
         above: None,
     }
 }
@@ -641,6 +643,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         relief: 0,
         apart: [(0, 0); crate::recognizer::APART_RUNS],
         rare: 0,
+        dashes: [u32::MAX; 2],
         above: None,
     }
 }
@@ -2267,6 +2270,7 @@ fn jamo_cost(candidates: &[(u32, i32)], word_gap: i32) -> i64 {
         kinds: &JAMO_KINDS,
         apart: [(1, 2), (0, 0)],
         rare: 40,
+        dashes: [u32::MAX; 2],
         ..linker(None, Some(word_gap))
     };
     let (reading, cost) = beam_with_cost(&weights(), &linker, &items, items.len());
@@ -2400,4 +2404,79 @@ fn a_line_is_set_in_cells_when_a_cell_character_costs_least_by_its_script() {
     assert!(!of_cells([64, 48, 0, 0]));
     assert!(!of_cells([64, 48, 48, 0]));
     assert!(!of_cells([0, 0, 0, 0]));
+}
+
+fn dash_read_between(before: u32, after: u32, serial: bool) -> u32 {
+    let kinds = [
+        Kind::AsciiDigit,
+        Kind::AsciiLetter,
+        Kind::Latin,
+        Kind::Hangul,
+    ];
+    let items = vec![
+        scored(0, 1, 0, 16, &[(before, GOOD)]),
+        scored(1, 2, 18, 30, &[(2, GOOD), (3, GOOD + 1)]),
+        scored(2, 3, 32, 48, &[(after, GOOD)]),
+    ];
+    let mut linker = Linker {
+        kinds: &kinds,
+        script_weight: 16,
+        dashes: [2, 3],
+        ..linker(None, Some(8))
+    };
+    linker.spacing.script = [0, 0, 64, 0];
+    linker.spacing.serial = serial;
+    let reading = beam(&weights(), &linker, &items, 3);
+    reading
+        .chars
+        .iter()
+        .map(|&(class, _)| class)
+        .nth(1)
+        .unwrap_or(u32::MAX)
+}
+
+#[test]
+fn a_dash_between_two_digits_is_the_nearer_one_by_shape_but_in_a_serial() {
+    let (digit, letter, nearer, farther) = (0, 1, 2, 3);
+    assert_eq!(dash_read_between(letter, letter, false), farther);
+    assert_eq!(dash_read_between(letter, digit, false), farther);
+    assert_eq!(dash_read_between(digit, letter, false), farther);
+    assert_eq!(dash_read_between(digit, digit, false), nearer);
+    assert_eq!(dash_read_between(digit, digit, true), farther);
+}
+
+#[test]
+fn a_number_in_three_parts_with_dashes_between_them_is_a_serial() {
+    let glyph = |kind, wide: i32, y0: i32, y1: i32| Placed {
+        class: 0,
+        kind,
+        grid: false,
+        x0: 0,
+        x1: wide,
+        y0,
+        y1,
+    };
+    let digit = || glyph(Kind::AsciiDigit, 16, 0, 30);
+    let dash = || glyph(Kind::Neutral, 12, 14, 18);
+    let period = || glyph(Kind::Neutral, 4, 26, 30);
+    let letter = || glyph(Kind::AsciiLetter, 16, 0, 30);
+    let phone = [digit(), digit(), dash(), digit(), dash(), digit()];
+    assert!(holds_a_serial(&phone));
+    assert!(!holds_a_serial(&[digit(), dash(), digit()]));
+    let two_ranges = [digit(), dash(), digit(), letter(), digit(), dash(), digit()];
+    assert!(!holds_a_serial(&two_ranges));
+    let bracket = || glyph(Kind::WideMark, 10, 0, 30);
+    let halved = [
+        digit(),
+        dash(),
+        digit(),
+        dash(),
+        bracket(),
+        bracket(),
+        digit(),
+    ];
+    assert!(holds_a_serial(&halved));
+    let version = [digit(), period(), digit(), period(), digit()];
+    assert!(!holds_a_serial(&version));
+    assert!(!holds_a_serial(&[]));
 }

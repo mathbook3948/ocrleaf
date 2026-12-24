@@ -10,6 +10,7 @@ use crate::decode::spacing::is_digit_kind;
 use crate::decode::spacing::step_between;
 use crate::lattice::Edge;
 use crate::recognizer::APART_RUNS;
+use crate::recognizer::Candidate;
 use crate::recognizer::LineContext;
 use crate::recognizer::Ranked;
 use crate::recognizer::Recognition;
@@ -222,6 +223,7 @@ struct Hypothesis {
     last_x1: i32,
     last_pitched: bool,
     alone: bool,
+    ranged: bool,
     trace: u32,
 }
 
@@ -259,6 +261,8 @@ pub(crate) struct Linker<'a> {
     pub(crate) apart: [(u32, u32); APART_RUNS],
     /// The distance such a class pays beside a character of a word.
     pub(crate) rare: u32,
+    /// The classes of the hyphen and of the en dash.
+    pub(crate) dashes: [u32; 2],
     /// The class the line above ended with, when the line may go on with its last word.
     pub(crate) above: Option<u32>,
 }
@@ -274,6 +278,22 @@ impl Linker<'_> {
         } else {
             0
         }
+    }
+
+    fn is_the_farther_dash_after_a_digit(
+        &self,
+        last: u32,
+        candidate: &Candidate,
+        ranked: &[Candidate],
+    ) -> bool {
+        !self.spacing.serial
+            && self.dashes.contains(&candidate.class)
+            && is_digit_kind(kind_at(self.kinds, last))
+            && ranked.iter().any(|other| {
+                other.class != candidate.class
+                    && self.dashes.contains(&other.class)
+                    && other.distance < candidate.distance
+            })
     }
 
     fn stands_apart(&self, class: u32) -> bool {
@@ -476,8 +496,16 @@ impl Linker<'_> {
 }
 
 fn prune(list: &mut Vec<Hypothesis>, keyed: bool) {
-    list.sort_by_key(|h| (if keyed { h.last } else { 0 }, h.alone, h.cost, h.trace));
-    list.dedup_by_key(|h| (if keyed { h.last } else { 0 }, h.alone));
+    list.sort_by_key(|h| {
+        (
+            if keyed { h.last } else { 0 },
+            h.alone,
+            h.ranged,
+            h.cost,
+            h.trace,
+        )
+    });
+    list.dedup_by_key(|h| (if keyed { h.last } else { 0 }, h.alone, h.ranged));
     list.sort_by_key(|h| (h.cost, h.last, h.trace));
     list.truncate(BEAM);
 }
@@ -499,7 +527,10 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
 /// a character is one piece across its width in every font. A Hangul syllable is never read from
 /// an edge wider than the syllable cell of the line, which [`spacing::syllable_cell`] measures,
 /// when the piece at either end of the edge is less than half as tall as the text of the line,
-/// since such an edge holds a syllable and a mark beside it. A character gets the relief of the
+/// since such an edge holds a syllable and a mark beside it. Of the hyphen and the en dash, the
+/// one that the shape ranks farther is never read between two digits, where a range and a
+/// number look alike, unless the line holds a number in three parts or more, which is no range.
+/// A character gets the relief of the
 /// linker back, though never more than the distance of the nearest candidate of its edge, and so
 /// does each piece left as noise: a stroke that sits on some class at no distance earns
 /// nothing, and a line of nothing but noise, whose typical distance is large, does not turn
@@ -541,6 +572,7 @@ pub(crate) fn beam_with_cost(
         last_x1: i32::MIN,
         last_pitched: false,
         alone: false,
+        ranged: false,
         trace: NO_TRACE,
     });
     for node in 0..=nodes {
@@ -573,6 +605,7 @@ pub(crate) fn beam_with_cost(
                     last_x1: hypothesis.last_x1,
                     last_pitched: hypothesis.last_pitched,
                     alone: hypothesis.alone,
+                    ranged: hypothesis.ranged,
                     trace: steps.len() as u32 - 1,
                 });
                 let back = linker.back(weights, item);
@@ -583,6 +616,8 @@ pub(crate) fn beam_with_cost(
                     if own - prior > weights.reject()
                         || splits_a_letter(linker.kinds, candidate.class, &item.edge)
                         || linker.holds_a_mark_past_its_cell(candidate.class, &item.edge, &pieces)
+                        || hypothesis.ranged
+                            && is_digit_kind(kind_at(linker.kinds, candidate.class))
                     {
                         continue;
                     }
@@ -629,6 +664,11 @@ pub(crate) fn beam_with_cost(
                             item.edge.x1,
                         ),
                         alone,
+                        ranged: linker.is_the_farther_dash_after_a_digit(
+                            hypothesis.last,
+                            candidate,
+                            &item.ranked.items[..item.ranked.len.min(CANDIDATES)],
+                        ),
                         trace: steps.len() as u32 - 1,
                     });
                 }

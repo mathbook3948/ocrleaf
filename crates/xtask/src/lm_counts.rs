@@ -6,6 +6,7 @@ use ocrleaf::build::DecodeParams;
 pub const TABLE_BITS: u32 = 21;
 pub const STEP: u32 = 12;
 const DISCOUNT: f64 = 0.75;
+const MAX_STEPS: f64 = 15.0;
 const MIN_COUNT: u64 = 2;
 const MAX_LOAD_PERCENT: usize = 55;
 const UNIGRAM_SMOOTHING: f64 = 0.5;
@@ -31,15 +32,22 @@ impl Counts {
         }
     }
 
-    pub fn add_line(&mut self, line: &str, class_of: &dyn Fn(char) -> Option<u32>, weight: f64) {
+    pub fn add_line(
+        &mut self,
+        line: &str,
+        class_of: &dyn Fn(char) -> Option<u32>,
+        at_home: &dyn Fn(char) -> bool,
+        weight: f64,
+    ) {
         let space = self.classes as u32;
         let mut previous = Some(space);
         for c in line.chars().chain(std::iter::once(' ')) {
             let token = if c == ' ' { Some(space) } else { class_of(c) };
+            let sighted = u64::from(c == ' ' || at_home(c));
             match (previous, token) {
                 (Some(first), Some(second)) => {
                     self.unigrams[second as usize] += weight;
-                    self.sightings[second as usize] += 1;
+                    self.sightings[second as usize] += sighted;
                     let entry = self.pairs.entry((first, second)).or_insert((0.0, 0));
                     entry.0 += weight;
                     entry.1 += 1;
@@ -47,7 +55,7 @@ impl Counts {
                 (None, Some(_)) => {
                     if let Some(second) = token {
                         self.unigrams[second as usize] += weight;
-                        self.sightings[second as usize] += 1;
+                        self.sightings[second as usize] += sighted;
                     }
                 }
                 _ => {}
@@ -88,24 +96,30 @@ impl Counts {
         ranked.sort_by(|a, b| b.1.0.total_cmp(&a.1.0).then(a.0.cmp(b.0)));
         ranked.truncate((1usize << TABLE_BITS) * MAX_LOAD_PERCENT / 100);
         let mut kept = vec![0.0f64; self.unigrams.len()];
-        let entries = ranked
-            .into_iter()
-            .map(|(&(first, second), &(weight, raw))| {
-                let discounted = weight - DISCOUNT * weight / raw as f64;
-                let probability = discounted / left[first as usize];
+        let mut entries = Vec::new();
+        let mut beyond = Vec::new();
+        for (&(first, second), &(weight, raw)) in ranked {
+            let discounted = weight - DISCOUNT * weight / raw as f64;
+            let probability = discounted / left[first as usize];
+            let sixteenths = -probability.log2() * 16.0;
+            let steps = (sixteenths / f64::from(STEP)).round().max(1.0);
+            if steps > MAX_STEPS {
+                beyond.push((first, second, probability, sixteenths));
+            } else {
                 kept[first as usize] += probability;
-                let bits = -probability.log2();
-                let steps = (bits * 16.0 / f64::from(STEP)).round().clamp(1.0, 15.0) as u8;
-                (first, second, steps)
-            })
-            .collect();
-        let backoffs = kept
-            .iter()
-            .map(|&seen| {
-                let rest = (1.0 - seen).max(1.0 / 256.0);
-                (-rest.log2() * 16.0).round().clamp(0.0, 255.0) as u8
-            })
-            .collect();
+                entries.push((first, second, steps as u8));
+            }
+        }
+        let told = backoffs_of(&kept);
+        for (first, second, probability, sixteenths) in beyond {
+            let fallen = f64::from(told[first as usize]) + f64::from(unigrams[second as usize]);
+            let capped = MAX_STEPS * f64::from(STEP);
+            if (capped - sixteenths).abs() <= (fallen - sixteenths).abs() {
+                kept[first as usize] += probability;
+                entries.push((first, second, MAX_STEPS as u8));
+            }
+        }
+        let backoffs = backoffs_of(&kept);
         BigramData {
             chars,
             bits: TABLE_BITS,
@@ -116,6 +130,15 @@ impl Counts {
             entries,
         }
     }
+}
+
+fn backoffs_of(kept: &[f64]) -> Vec<u8> {
+    kept.iter()
+        .map(|&seen| {
+            let rest = (1.0 - seen).max(1.0 / 256.0);
+            (-rest.log2() * 16.0).round().clamp(0.0, 255.0) as u8
+        })
+        .collect()
 }
 
 #[cfg(test)]

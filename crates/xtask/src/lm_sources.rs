@@ -25,6 +25,15 @@ pub struct Source {
     pub sha256: String,
 }
 
+pub fn is_at_home(lang: Lang, c: char) -> bool {
+    match c as u32 {
+        0x1100..=0x11FF | 0x3130..=0x318F | 0xAC00..=0xD7A3 => lang == Lang::Korean,
+        0x3041..=0x309F | 0x30A1..=0x30FA | 0x30FC..=0x30FF => lang == Lang::Japanese,
+        0xC0..=0x24F => lang == Lang::English || !c.is_alphabetic(),
+        _ => true,
+    }
+}
+
 pub fn lang_of(code: &str) -> Option<Lang> {
     match code {
         "ko" => Some(Lang::Korean),

@@ -17,6 +17,8 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A rare pair of characters is less often preferred over a common one that looks alike, since the language model's table no longer holds a pair at a cost far under its own.
+- A letter of another script is less often read into a word, since a few quotations in text of another language no longer make a character known to the language model.
 - A number of two digits on a Korean line is no longer spaced after a narrow 1 in a font whose digits stand in wide cells.
 - A line that leans by a fraction of a degree keeps its spaces, where a page of a single line could lose every one of them.
 - A word broken between two lines is read as one word more often, since a line that starts afresh now pays for the end of the word above it.

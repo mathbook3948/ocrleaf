@@ -102,3 +102,16 @@ fn paths_are_percent_encoded_by_byte() {
     assert_eq!(encode_path("a/\u{c0}[1].md"), "a/%C3%80%5B1%5D.md");
     assert_eq!(encode_path("a/%E3%80%8A.md"), "a/%E3%80%8A.md");
 }
+
+#[test]
+fn a_letter_is_at_home_only_in_a_language_that_writes_it() {
+    assert!(is_at_home(Lang::English, '\u{f1}'));
+    assert!(!is_at_home(Lang::Japanese, '\u{f1}'));
+    assert!(is_at_home(Lang::Japanese, '\u{d7}'));
+    assert!(is_at_home(Lang::Korean, '\u{ac00}'));
+    assert!(!is_at_home(Lang::Chinese, '\u{ac00}'));
+    assert!(is_at_home(Lang::Japanese, '\u{3042}'));
+    assert!(!is_at_home(Lang::Korean, '\u{30a2}'));
+    assert!(is_at_home(Lang::Korean, '\u{30fb}'));
+    assert!(is_at_home(Lang::Chinese, 'a'));
+}

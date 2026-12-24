@@ -71,8 +71,9 @@ pub fn count(templates: &Templates, corpora: &[(Lang, Vec<String>)]) -> Counts {
         .collect();
     for (((lang, lines), weight), (_, chars)) in corpora.iter().zip(weights(&sizes)).zip(&sizes) {
         eprintln!("lm: {lang:?} {} lines, {chars} characters", lines.len());
+        let at_home = |c: char| lm_sources::is_at_home(*lang, c);
         for line in lines {
-            counts.add_line(line, &class_of, weight);
+            counts.add_line(line, &class_of, &at_home, weight);
         }
     }
     counts

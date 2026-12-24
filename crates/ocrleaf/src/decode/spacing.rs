@@ -447,7 +447,12 @@ pub(super) fn text_height(found: &[Placed], height: i32) -> i32 {
         glyph.ink_height() * 100 > usual * OVERSIZE_PERCENT && glyph.y0 < top && glyph.y1 > bottom
     };
     let kept: Vec<&Placed> = found.iter().filter(|glyph| !oversize(glyph)).collect();
-    let lean = lean_of(&kept);
+    let bodies: Vec<&Placed> = kept
+        .iter()
+        .copied()
+        .filter(|glyph| glyph.ink_height() * 100 >= usual * MARK_HEIGHT_PERCENT)
+        .collect();
+    let lean = lean_of(&bodies);
     let (top, bottom) = kept
         .iter()
         .fold((i32::MAX, i32::MIN), |(top, bottom), glyph| {

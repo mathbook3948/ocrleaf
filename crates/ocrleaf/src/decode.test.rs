@@ -1853,6 +1853,22 @@ fn the_band_of_a_leaning_line_is_measured_along_its_lean() {
     assert!((44..=47).contains(&height), "{height}");
 }
 
+#[test]
+fn the_low_marks_at_the_end_of_an_upright_line_give_it_no_lean() {
+    let mut line: Vec<Placed> = (0..12)
+        .map(|at| Placed {
+            x0: 30 * at,
+            x1: 30 * at + 20,
+            ..placed_at(10, 40)
+        })
+        .collect();
+    for mark in &mut line[9..] {
+        mark.y0 = 36;
+        mark.y1 = 46;
+    }
+    assert_eq!(text_height(&line, 60), 36);
+}
+
 fn letters_a_column_apart(wide_class: u32) -> Vec<usize> {
     let mut joined = scored(0, 2, 0, 22, &[(wide_class, GOOD)]);
     joined.edge.gap_squared = 4;

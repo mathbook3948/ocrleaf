@@ -107,5 +107,6 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A page turned a quarter turn loses the cell separation of its table rules when its lines are grown, since rules are traced for line growth only on the upright page.
 - Fullwidth digits and punctuation cannot be told from their ASCII forms by shape, and the language model only helps when the neighbours settle it.
 - The tuning pages are set in the evaluation fonts, so only new text and new layouts keep the held-out pages apart from them.
+- The held-out pages hold a page of each language, so a change of the model for one language is not judged only by the pages of the others.
 - The committed weights still come from earlier searches on single glyphs and the held-out template fonts, and a search by `mise run tune` replaces them once it reads no profile worse.
 - The traditional conversion takes the first variant of a character, so a character with several traditional forms counts for one of them only.

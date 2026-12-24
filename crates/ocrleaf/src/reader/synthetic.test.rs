@@ -607,6 +607,18 @@ fn the_polite_endings_of_a_korean_notice_keep_their_syllables() {
 }
 
 #[test]
+fn the_requests_of_a_japanese_notice_keep_their_characters() {
+    let text = read_render("requests-biz-udp-gothic-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert!(lines[0].ends_with("\u{304A}\u{554F}\u{3044}\u{5408}\u{308F}\u{305B}\u{304F}\u{3060}\u{3055}\u{3044}\u{3002}"), "{text}");
+    assert!(
+        lines[1].ends_with("\u{3054}\u{89A7}\u{304F}\u{3060}\u{3055}\u{3044}\u{3002}"),
+        "{text}"
+    );
+}
+
+#[test]
 fn a_page_of_one_line_that_leans_keeps_its_spaces() {
     let text = read_render("lean-nanum-myeongjo-300", 300);
     assert_eq!(text.lines().count(), 1, "{text}");

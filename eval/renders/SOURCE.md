@@ -26,6 +26,8 @@ Each render is the four lines that the reader tests of these renders expect, dra
 
 `polite-nanum-myeongjo-300.png` is three Korean lines that end in polite requests, drawn the same way from `NanumMyeongjo-Regular.ttf`, which `eval/fonts.tsv` pins as `nanum-myeongjo`, at 46 pixels, with the lines starting 150 pixels from the left and 120 pixels from the top, 90 pixels apart, and the page cropped to 1400 by 430 pixels.
 
+`requests-biz-udp-gothic-300.png` is three Japanese lines of a notice with polite requests, drawn the same way from `BIZUDPGothic-Regular.ttf`, which `crates/xtask/templates/fonts.tsv` pins as `biz-udp-gothic`, at 46 pixels, with the lines starting 150 pixels from the left and 120 pixels from the top, 90 pixels apart, and the page cropped to 1900 by 430 pixels.
+
 `lean-nanum-myeongjo-300.png` is one Korean line with an email address, drawn the same way from `NanumMyeongjo-Regular.ttf`, which `eval/fonts.tsv` pins as `nanum-myeongjo`, at 46 pixels, starting 150 pixels from the left and 120 pixels from the top of a page of 1800 by 300 pixels, and the page then turned by 1 degree against the clock about its middle with bicubic sampling.
 
 `date-nanum-gothic-300.png` is the two lines of `date-gothic-a1-300.png`, drawn the same way from `NanumGothic-Regular.ttf`, which `eval/fonts.tsv` pins as `nanum-gothic`, at 46 pixels, with the lines starting 150 pixels from the left and 120 pixels from the top, 90 pixels apart, and the page cropped to 1800 by 340 pixels.

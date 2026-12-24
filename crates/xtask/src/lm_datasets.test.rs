@@ -3,7 +3,7 @@ use super::*;
 const SHA: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 fn row(extra: &str) -> String {
-    format!("{HEADER}\nko\thttps://example.org/data/1\tanswer\t{SHA}\t10{extra}\n")
+    format!("{HEADER}\nko\thttps://example.org/data/1\tcsv\tanswer\t{SHA}\t10{extra}\n")
 }
 
 fn dataset() -> Dataset {
@@ -26,6 +26,7 @@ fn bad_rows_are_refused() {
     assert!(parse_datasets(&row("").replace("https://", "ftp://")).is_err());
     assert!(parse_datasets(&row("").replace("\tanswer\t", "\t\t")).is_err());
     assert!(parse_datasets(&row("").replace(SHA, "abc")).is_err());
+    assert!(parse_datasets(&row("").replace("\tcsv\t", "\txml\t")).is_err());
 }
 
 #[test]
@@ -72,4 +73,28 @@ fn a_file_without_the_column_is_refused() {
 fn a_file_that_is_not_in_the_cache_names_the_page_to_fetch_it_from() {
     let error = load(Path::new("/nonexistent"), &dataset()).unwrap_err();
     assert!(error.to_string().contains("https://example.org/data/1"));
+}
+
+fn json_lines() -> Dataset {
+    parse_datasets(&row("").replace("\tcsv\t", "\tjsonl\t"))
+        .unwrap()
+        .remove(0)
+}
+
+#[test]
+fn a_file_of_json_lines_gives_the_named_string_of_every_line() {
+    let text = concat!(
+        "{\"question\":\"asked\",\"answer\":\"told \\\"so\\\"\\nand more\"}\n",
+        "\n",
+        "{\"answer\": \"last\", \"question\": \"asked\"}"
+    );
+    assert_eq!(
+        lines_of(&json_lines(), text.as_bytes()).unwrap(),
+        ["told \"so\"", "and more", "last"]
+    );
+}
+
+#[test]
+fn a_json_line_without_the_string_is_refused() {
+    assert!(lines_of(&json_lines(), b"{\"question\":\"asked\"}").is_err());
 }

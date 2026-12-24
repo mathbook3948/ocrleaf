@@ -25,6 +25,15 @@ pub struct Source {
     pub sha256: String,
 }
 
+pub fn is_at_home(lang: Lang, c: char) -> bool {
+    match c as u32 {
+        0x1100..=0x11FF | 0x3130..=0x318F | 0xAC00..=0xD7A3 => lang == Lang::Korean,
+        0x3041..=0x309F | 0x30A1..=0x30FA | 0x30FC..=0x30FF => lang == Lang::Japanese,
+        0xC0..=0x24F => lang == Lang::English || !c.is_alphabetic(),
+        _ => true,
+    }
+}
+
 pub fn lang_of(code: &str) -> Option<Lang> {
     match code {
         "ko" => Some(Lang::Korean),
@@ -107,7 +116,7 @@ pub fn load(workspace_root: &Path, source: &Source) -> Result<Vec<u8>, Box<dyn E
     )
 }
 
-fn json_string_after(text: &str, key: &str) -> Option<String> {
+pub fn json_string_after(text: &str, key: &str) -> Option<String> {
     let at = text.find(&format!("\"{key}\""))? + key.len() + 2;
     let rest = text[at..].trim_start().strip_prefix(':')?.trim_start();
     let mut chars = rest.strip_prefix('"')?.chars();
@@ -222,7 +231,11 @@ pub fn lines_of(lang: Lang, bytes: &[u8]) -> Vec<String> {
         Lang::English => gutenberg_body(&text).to_string(),
         _ => text.into_owned(),
     };
-    body.lines()
+    clean_lines(lang, &body)
+}
+
+pub fn clean_lines(lang: Lang, text: &str) -> Vec<String> {
+    text.lines()
         .map(|line| clean_line(lang, line))
         .filter(|line| !line.is_empty())
         .collect()

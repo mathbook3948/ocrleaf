@@ -410,8 +410,8 @@ impl Linker<'_> {
             let widest = self.spacing.digit_width;
             let after = measure
                 .bearing(before.class, 1)
-                .max(widest - (before.x1 - before.x0));
-            let ahead = measure.bearing(class, 0).max(widest - (x1 - x0));
+                .max((widest - (before.x1 - before.x0)) / 2);
+            let ahead = measure.bearing(class, 0).max((widest - (x1 - x0)) / 2);
             (gap - after - ahead).max(0)
         } else if digits {
             gap

@@ -6,6 +6,7 @@ use crate::decode::spacing::Placed;
 use crate::decode::spacing::Spacing;
 use crate::decode::spacing::Tail;
 use crate::decode::spacing::WordGaps;
+use crate::decode::spacing::digit_width;
 use crate::decode::spacing::fallback_gap;
 use crate::decode::spacing::letter_gap;
 use crate::decode::spacing::placed;
@@ -756,8 +757,8 @@ fn a_character_on_a_pitched_line_gives_up_the_mean_bearing_of_its_class() {
         bearings: Bearings::over(&bearings),
         ..kinded(narrow_one)
     };
-    assert_eq!(narrow_one.gap(tail(DIGIT, 0, 6, false), DIGIT, 20, 36), 1);
-    assert_eq!(narrow_one.gap(tail(DIGIT, 0, 6, false), DIGIT, 34, 50), 15);
+    assert_eq!(narrow_one.gap(tail(DIGIT, 0, 6, false), DIGIT, 20, 36), 6);
+    assert_eq!(narrow_one.gap(tail(DIGIT, 0, 6, false), DIGIT, 34, 50), 20);
     assert_eq!(narrow_one.gap(tail(DIGIT, 0, 16, false), DIGIT, 30, 46), 8);
     assert_eq!(narrow_one.gap(tail(DIGIT, 0, 6, false), LETTER, 16, 30), 5);
     assert_eq!(pitched.gap(tail(LETTER, 0, 14, true), LETTER, 20, 34), 4);
@@ -1817,6 +1818,21 @@ fn placed_at(y0: i32, y1: i32) -> Placed {
         y0,
         y1,
     }
+}
+
+#[test]
+fn one_wide_glyph_taken_for_a_digit_does_not_set_the_digit_width_of_a_line() {
+    let digit = |wide: i32| Placed {
+        kind: Kind::AsciiDigit,
+        x1: wide,
+        ..placed_at(10, 40)
+    };
+    assert_eq!(digit_width(&[digit(6), digit(16)]), 16);
+    assert_eq!(
+        digit_width(&[digit(6), digit(16), digit(15), digit(34)]),
+        16
+    );
+    assert_eq!(digit_width(&[placed_at(10, 40)]), 0);
 }
 
 #[test]

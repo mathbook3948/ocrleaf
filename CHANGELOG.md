@@ -17,6 +17,7 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- A hyphen is no longer read as an en dash in a font that draws it long, such as inside `quality-team@example.org` or `02-555-0142`, since the language model now chooses between the two. An en dash is read as a hyphen more often in return.
 - A rare pair of characters is less often preferred over a common one that looks alike, since the language model's table no longer holds a pair at a cost far under its own.
 - A letter of another script is less often read into a word, since a few quotations in text of another language no longer make a character known to the language model.
 - A number of two digits on a Korean line is no longer spaced after a narrow 1 in a font whose digits stand in wide cells.

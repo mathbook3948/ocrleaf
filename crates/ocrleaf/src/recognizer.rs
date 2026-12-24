@@ -52,6 +52,7 @@ pub(crate) const APART_RUNS: usize = 2;
 const APART: [(char, char); APART_RUNS] = [('\u{3131}', '\u{318E}'), ('\u{2200}', '\u{22FF}')];
 const BARS: [char; 2] = ['\u{4E00}', '\u{30FC}'];
 const STEMS: [char; 2] = ['I', 'l'];
+const DASHES: [char; 2] = ['-', '\u{2013}'];
 const RARE_RANGES: [(char, char); 7] = [
     APART[0],
     APART[1],
@@ -1068,11 +1069,22 @@ impl<'a> Matcher<'a> {
             .filter(|candidate| is_tied(candidate))
             .map(judged)
             .min();
+        let is_dash = |candidate: &Candidate| {
+            !set_in_cells && DASHES.contains(&self.templates.char_of(candidate.class as usize))
+        };
+        let dash = recognition.shortlist[..recognition.len]
+            .iter()
+            .filter(|candidate| is_dash(candidate))
+            .map(judged)
+            .min();
         for candidate in &recognition.shortlist[..recognition.len] {
             let scored = Candidate {
                 class: candidate.class,
-                distance: match bar {
-                    Some(least) if is_tied(candidate) => {
+                distance: match (bar, dash) {
+                    (Some(least), _) if is_tied(candidate) => {
+                        least.saturating_add(u32::from(judged(candidate) > least))
+                    }
+                    (_, Some(least)) if is_dash(candidate) => {
                         least.saturating_add(u32::from(judged(candidate) > least))
                     }
                     _ => judged(candidate),

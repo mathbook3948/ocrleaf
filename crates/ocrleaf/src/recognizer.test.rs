@@ -1134,6 +1134,51 @@ fn the_han_one_and_the_long_vowel_mark_rank_a_step_apart_on_a_line_of_cells() {
 }
 
 #[test]
+fn the_hyphen_and_the_en_dash_rank_a_step_apart_off_a_line_of_cells() {
+    let recognizer = Recognizer::new().unwrap();
+    let templates = recognizer.templates();
+    let ranked_of = |chars: &[(char, u32)], cells: bool| {
+        let mut shortlist = [Candidate::default(); SHORTLIST];
+        for (slot, &(c, distance)) in shortlist.iter_mut().zip(chars) {
+            *slot = Candidate {
+                class: templates.class_of(c).unwrap() as u32,
+                distance,
+            };
+        }
+        let recognition = Recognition {
+            shortlist,
+            len: chars.len(),
+            ink: InkBox::default(),
+            style: Style::Merged,
+        };
+        let context = LineContext {
+            em: 640,
+            baseline: 640,
+            middle: false,
+            set_in_cells: cells,
+        };
+        let ranked = recognizer.matcher.rank(&recognition, Some(&context));
+        chars
+            .iter()
+            .map(|&(c, _)| {
+                ranked.items[..ranked.len]
+                    .iter()
+                    .find(|item| templates.char_of(item.class as usize) == c)
+                    .map(|item| item.distance)
+                    .unwrap()
+            })
+            .collect::<Vec<_>>()
+    };
+    let both = [('\u{2013}', 1000), ('=', 1500), ('-', 900_000)];
+    let apart = ranked_of(&both, true);
+    let tied = ranked_of(&both, false);
+    assert!(apart[2] > apart[0] + 1);
+    assert_eq!(tied, [apart[0], apart[1], apart[0] + 1]);
+    let alone = [('=', 1500), ('-', 2000)];
+    assert_eq!(ranked_of(&alone, false), ranked_of(&alone, true));
+}
+
+#[test]
 fn a_capital_i_ranks_a_step_behind_a_small_l_that_leads_off_a_line_of_cells() {
     let recognizer = Recognizer::new().unwrap();
     let templates = recognizer.templates();

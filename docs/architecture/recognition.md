@@ -37,6 +37,9 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - The Han character `一` and the long vowel mark `ー` are one stroke in a gothic face, so on a line set in cells the two rank one step apart at the distance of the nearer one and the language model chooses between them.
 - A line that is not set in cells keeps the two apart, since an arrow of a Korean page took the long vowel mark at the distance of the Han character.
 - The two share the judged distance and not the shape distance alone, since the shape of one with the size penalty of the other is a score that neither class earned, and it read an arrow as the long vowel mark.
+- The hyphen and the en dash U+2013 are one stroke at two lengths, and the hyphen of some faces is as long as the en dash of others, so off a line set in cells the two rank one step apart at the distance of the nearer one and the language model chooses between them.
+- The length of the stroke against the digits of its line does not settle the two, since the hyphen of a face such as Nanum Myeongjo is wider than its digits, and a rule on that length read the hyphens of such a page as en dashes.
+- An en dash is so read as a hyphen wherever the corpus shows none in its place, which costs less than a hyphen read as an en dash inside an address or a telephone number.
 - The capital `I` and the small `l` are one stem in a sans face, so on a line that is not set in cells the capital ranks one step behind a small `l` that leads the candidates, since the nearer template took `Items` as `ltems` against the language model.
 - A capital `I` that leads keeps its lead, since the language model leans to the small letter and read `GCl` for a column name in capitals.
 - The two stay apart where another class leads the candidates, since a blurred `f` otherwise read as the small `l` at the distance of the capital, such as `alter` for `after`.

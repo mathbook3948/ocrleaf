@@ -538,6 +538,18 @@ fn a_han_one_of_a_chinese_gothic_page_is_no_long_vowel_mark() {
 }
 
 #[test]
+fn a_long_hyphen_of_a_korean_serif_face_is_not_an_en_dash() {
+    let text = read_render("hyphens-gowun-batang-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert!(lines[0].contains("quality-team@example.org"), "{text}");
+    assert!(lines[0].contains("02-555-0142"), "{text}");
+    assert!(lines[1].contains("A-3"), "{text}");
+    assert!(lines[2].contains("e-mail"), "{text}");
+    assert!(!text.contains('\u{2013}'), "{text}");
+}
+
+#[test]
 fn a_capital_i_of_a_sans_face_is_not_a_small_l_where_the_words_tell() {
     let text = read_render("stems-roboto-300", 300);
     let lines: Vec<&str> = text.lines().collect();

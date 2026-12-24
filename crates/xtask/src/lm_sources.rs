@@ -116,7 +116,7 @@ pub fn load(workspace_root: &Path, source: &Source) -> Result<Vec<u8>, Box<dyn E
     )
 }
 
-pub fn json_string_after(text: &str, key: &str) -> Option<String> {
+fn json_string_after(text: &str, key: &str) -> Option<String> {
     let at = text.find(&format!("\"{key}\""))? + key.len() + 2;
     let rest = text[at..].trim_start().strip_prefix(':')?.trim_start();
     let mut chars = rest.strip_prefix('"')?.chars();
@@ -231,11 +231,7 @@ pub fn lines_of(lang: Lang, bytes: &[u8]) -> Vec<String> {
         Lang::English => gutenberg_body(&text).to_string(),
         _ => text.into_owned(),
     };
-    clean_lines(lang, &body)
-}
-
-pub fn clean_lines(lang: Lang, text: &str) -> Vec<String> {
-    text.lines()
+    body.lines()
         .map(|line| clean_line(lang, line))
         .filter(|line| !line.is_empty())
         .collect()

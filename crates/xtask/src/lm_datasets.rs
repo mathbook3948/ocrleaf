@@ -6,28 +6,12 @@ use crate::lm_sources;
 use crate::lm_sources::Lang;
 
 pub const DATASETS_TSV: &str = "crates/xtask/lm/datasets.tsv";
-const HEADER: &str = "lang\tpage\tformat\tcolumn\tsha256\tbytes";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Format {
-    Csv,
-    JsonLines,
-}
-
-impl Format {
-    fn extension(self) -> &'static str {
-        match self {
-            Self::Csv => "csv",
-            Self::JsonLines => "jsonl",
-        }
-    }
-}
+const HEADER: &str = "lang\tpage\tcolumn\tsha256\tbytes";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dataset {
     pub lang: Lang,
     pub page: String,
-    pub format: Format,
     pub column: String,
     pub sha256: String,
 }
@@ -40,13 +24,8 @@ pub fn parse_datasets(tsv: &str) -> Result<Vec<Dataset>, String> {
     let mut datasets = Vec::new();
     for (index, row) in rows.enumerate() {
         let fields: Vec<&str> = row.split('\t').collect();
-        let [lang, page, format, column, sha256, _bytes] = fields[..] else {
-            return Err(format!("{DATASETS_TSV}:{}: expected 6 columns", index + 2));
-        };
-        let format = match format {
-            "csv" => Format::Csv,
-            "jsonl" => Format::JsonLines,
-            _ => return Err(format!("{DATASETS_TSV}:{}: unknown format", index + 2)),
+        let [lang, page, column, sha256, _bytes] = fields[..] else {
+            return Err(format!("{DATASETS_TSV}:{}: expected 5 columns", index + 2));
         };
         let lang = lm_sources::lang_of(lang)
             .ok_or_else(|| format!("{DATASETS_TSV}:{}: unknown language", index + 2))?;
@@ -59,7 +38,6 @@ pub fn parse_datasets(tsv: &str) -> Result<Vec<Dataset>, String> {
         datasets.push(Dataset {
             lang,
             page: page.to_string(),
-            format,
             column: column.to_string(),
             sha256: sha256.to_string(),
         });
@@ -68,11 +46,9 @@ pub fn parse_datasets(tsv: &str) -> Result<Vec<Dataset>, String> {
 }
 
 pub fn load(workspace_root: &Path, dataset: &Dataset) -> Result<Vec<u8>, Box<dyn Error>> {
-    let stored = workspace_root.join(lm_sources::CACHE).join(format!(
-        "{}.{}",
-        dataset.sha256,
-        dataset.format.extension()
-    ));
+    let stored = workspace_root
+        .join(lm_sources::CACHE)
+        .join(format!("{}.csv", dataset.sha256));
     let Ok(bytes) = std::fs::read(&stored) else {
         return Err(format!(
             "{} is missing: download the file of {} in a browser and save it under that name",
@@ -127,34 +103,16 @@ fn records(text: &str) -> Vec<Vec<String>> {
     records
 }
 
-fn cells_of(dataset: &Dataset, text: &str) -> Result<Vec<String>, String> {
-    match dataset.format {
-        Format::Csv => {
-            let mut records = records(text).into_iter();
-            let at = records
-                .next()
-                .and_then(|header| header.iter().position(|name| *name == dataset.column))
-                .ok_or_else(|| format!("{}: no column {}", dataset.page, dataset.column))?;
-            Ok(records
-                .filter_map(|mut record| (record.len() > at).then(|| record.swap_remove(at)))
-                .collect())
-        }
-        Format::JsonLines => text
-            .lines()
-            .filter(|line| !line.trim().is_empty())
-            .map(|line| {
-                lm_sources::json_string_after(line, &dataset.column)
-                    .ok_or_else(|| format!("{}: a line has no {}", dataset.page, dataset.column))
-            })
-            .collect(),
-    }
-}
-
 pub fn lines_of(dataset: &Dataset, bytes: &[u8]) -> Result<Vec<String>, String> {
     let text = String::from_utf8_lossy(bytes);
-    Ok(cells_of(dataset, &text)?
-        .iter()
-        .flat_map(|cell| lm_sources::clean_lines(dataset.lang, cell))
+    let mut records = records(&text).into_iter();
+    let at = records
+        .next()
+        .and_then(|header| header.iter().position(|name| *name == dataset.column))
+        .ok_or_else(|| format!("{}: no column {}", dataset.page, dataset.column))?;
+    Ok(records
+        .filter_map(|mut record| (record.len() > at).then(|| record.swap_remove(at)))
+        .flat_map(|cell| lm_sources::lines_of(dataset.lang, cell.as_bytes()))
         .collect())
 }
 

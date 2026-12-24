@@ -42,7 +42,7 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A reading with the language model has a join cost of its own, since the share given back already favours one character for each piece, and the cost of a reading by shape alone on top of it split a wide letter such as W in two.
 - The two contexts of a line are compared before that share is given back, since each context flatters the reading that fits it and the share would add a lean toward the one that cut the line into more characters.
 - A class that the corpus never showed pays a cost of its own, and only a class too rare to keep a pair in the table counts as never shown, so a syllable rare in the corpus, such as 했, is never taken for one no text holds, such as 헀, while a class seen once, which may be a slip of the corpus, still pays it.
-- Only a corpus of the language that writes a class shows it, so an accented Latin letter, a syllable, or a kana quoted a few times in text of another language stays never shown.
+- Only a corpus of the language that writes a class shows it, so an accented Latin letter, a syllable, or a kana quoted a few times in text of another language stays never shown, where a few quoted names would make a letter such as ñ a candidate on every English page.
 - A first path by shape alone gives the line context and the gaps, and the two best contexts are both tried on every line, with the best context of another em where those two share theirs, and the cheapest beam reading kept, since a first path that took a syllable as pieces fits a baseline that makes every true syllable of a short line look misplaced, and one full of small digits fits an em that makes every kana look too large.
 - The final reading is a beam search whose states are the last character, so the language model sees the pair it scores.
 - Every page starts with a fresh edge budget, so what a page reads never depends on the pages read before it.
@@ -55,7 +55,6 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A line that starts afresh pays for the end of the word above, since the line above paid for it whatever came next and a first character common after a space otherwise won over one that only goes on a word, such as 있 over 었 beneath a line that ended in 사귀.
 - The corpus is public statutes and court texts in Korean, Chinese, and Japanese and public domain books in English, each language weighted to the same mass so no language drowns the others.
 - Korean also counts the answers of public offices to civil complaints, since statutes hold no polite ending and the model then took the syllables of a request such as 주세요 for others that statutes use.
-- Japanese also counts the answers of government agencies to frequent questions, since statutes and court texts hold no notice phrase, such as お問い合わせ, and the model then preferred a look-alike character there.
 - The corpora of one language share its mass equally whatever their sizes, so the larger text of one register does not drown the other.
 - Traditional Chinese has no corpus of its own, so Chinese lines are also counted with their characters converted to traditional forms.
 - The corpus is read from pinned files, only counts are kept, the raw text is never committed, and no line of any evaluation page is in it.

@@ -14,7 +14,7 @@ const UNPUBLISHED: [&str; 8] = [
     "docs/",
     "guards/",
     "guard-tests/",
-    ".claude/",
+    ".agents/",
     ".github/",
     "mise.toml",
 ];

@@ -77,7 +77,7 @@ fn lets_a_feat_commit_to_unpublished_tools_docs_and_ci_leave_the_changelog_alone
                 "docs/quality/check-tiers.md",
                 "guards/no-comments.yml",
                 "guard-tests/no-comments-test.yml",
-                ".claude/skills/tdd/SKILL.md",
+                ".agents/skills/tdd/SKILL.md",
                 ".github/workflows/check.yml",
                 "mise.toml",
             ]

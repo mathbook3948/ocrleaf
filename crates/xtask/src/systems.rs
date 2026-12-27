@@ -33,7 +33,7 @@ const BUILD_SCRIPT_CONDITION: &str = "CARGO_CFG_";
 const DECIDES_THE_SYSTEMS: [&str; 2] =
     [".github/workflows/check.yml", "crates/xtask/src/systems.rs"];
 const SAME_ON_EVERY_SYSTEM: [&str; 7] = [
-    ".claude/",
+    ".agents/",
     ".github/",
     "crates/",
     "docs/",

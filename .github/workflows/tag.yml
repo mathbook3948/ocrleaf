@@ -22,7 +22,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
       - name: Name the tag of the crate version of main's head
         id: name
         shell: bash

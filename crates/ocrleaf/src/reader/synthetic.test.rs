@@ -644,9 +644,21 @@ fn a_narrow_one_in_a_wide_digit_cell_is_not_spaced_from_the_digit_after_it() {
 fn an_en_dash_of_a_range_stays_beside_the_hyphens_of_its_page() {
     let text = read_render("ranges-noto-serif-300", 300);
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines.len(), 2, "{text}");
+    assert_eq!(lines.len(), 5, "{text}");
     assert!(lines[0].contains("9:00\u{2013}17:00"), "{text}");
     assert!(lines[0].contains("12\u{2013}18"), "{text}");
     assert!(lines[1].contains("well-known co-op"), "{text}");
     assert!(lines[1].contains("02-555-0142"), "{text}");
+    assert!(
+        lines[2].contains("12\u{2013}18 are open 9\u{2013}5"),
+        "{text}"
+    );
+    assert!(
+        lines[3].contains("12\u{2013}18, 20\u{2013}25 and 31\u{2013}40"),
+        "{text}"
+    );
+    assert!(
+        lines[4].contains("5\u{2013}7; 8\u{2013}10; 11\u{2013}13"),
+        "{text}"
+    );
 }

@@ -582,6 +582,7 @@ fn ranked_of(classes: &[u32]) -> Ranked {
     let mut ranked = Ranked {
         items: [Candidate::default(); OUTPUT],
         len: classes.len(),
+        farther_dash: 0,
     };
     for (at, &class) in classes.iter().enumerate() {
         ranked.items[at] = Candidate {
@@ -1158,7 +1159,7 @@ fn the_hyphen_and_the_en_dash_rank_a_step_apart_off_a_line_of_cells() {
             set_in_cells: cells,
         };
         let ranked = recognizer.matcher.rank(&recognition, Some(&context));
-        chars
+        let distances = chars
             .iter()
             .map(|&(c, _)| {
                 ranked.items[..ranked.len]
@@ -1167,15 +1168,18 @@ fn the_hyphen_and_the_en_dash_rank_a_step_apart_off_a_line_of_cells() {
                     .map(|item| item.distance)
                     .unwrap()
             })
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        (distances, ranked.farther_dash)
     };
     let both = [('\u{2013}', 1000), ('=', 1500), ('-', 900_000)];
-    let apart = ranked_of(&both, true);
-    let tied = ranked_of(&both, false);
+    let (apart, none) = ranked_of(&both, true);
+    let (tied, farther) = ranked_of(&both, false);
     assert!(apart[2] > apart[0] + 1);
     assert_eq!(tied, [apart[0], apart[1], apart[0] + 1]);
+    assert_eq!((none, farther), (0, apart[2]));
     let alone = [('=', 1500), ('-', 2000)];
     assert_eq!(ranked_of(&alone, false), ranked_of(&alone, true));
+    assert_eq!(ranked_of(&alone, false).1, 0);
 }
 
 #[test]

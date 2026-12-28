@@ -154,6 +154,9 @@ impl Style {
 pub(crate) struct Ranked {
     pub(crate) items: [Candidate; OUTPUT],
     pub(crate) len: usize,
+    /// The distance that the farther of the hyphen and the en dash had before the two were tied,
+    /// or zero where none was.
+    pub(crate) farther_dash: u32,
 }
 
 #[derive(Debug)]
@@ -1039,6 +1042,7 @@ impl<'a> Matcher<'a> {
         let mut ranked = Ranked {
             items: [Candidate::default(); OUTPUT],
             len: 0,
+            farther_dash: 0,
         };
         let mut shape_best = None;
         let judged = |candidate: &Candidate| {
@@ -1103,6 +1107,9 @@ impl<'a> Matcher<'a> {
                     _ => judged(candidate),
                 },
             };
+            if is_dash(candidate) && dash.is_some_and(|least| judged(candidate) > least) {
+                ranked.farther_dash = judged(candidate);
+            }
             insert_sorted(&mut ranked.items, &mut ranked.len, scored);
             if shape_best.is_none() {
                 shape_best = Some(scored);

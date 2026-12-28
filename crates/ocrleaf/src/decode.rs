@@ -223,7 +223,7 @@ struct Hypothesis {
     last_x1: i32,
     last_pitched: bool,
     alone: bool,
-    ranged: bool,
+    ranging: bool,
     trace: u32,
 }
 
@@ -280,20 +280,23 @@ impl Linker<'_> {
         }
     }
 
-    fn is_the_farther_dash_after_a_digit(
-        &self,
-        last: u32,
-        candidate: &Candidate,
-        ranked: &[Candidate],
-    ) -> bool {
+    fn ranges(&self, ranging: bool, last: u32, class: u32) -> bool {
         !self.spacing.serial
-            && self.dashes.contains(&candidate.class)
-            && is_digit_kind(kind_at(self.kinds, last))
-            && ranked.iter().any(|other| {
-                other.class != candidate.class
-                    && self.dashes.contains(&other.class)
-                    && other.distance < candidate.distance
-            })
+            && self.dashes.contains(&class)
+            && (ranging || is_digit_kind(kind_at(self.kinds, last)))
+    }
+
+    fn shape_distance(&self, candidate: &Candidate, ranked: &Ranked) -> u32 {
+        let farther = ranked.items[..ranked.len].iter().any(|other| {
+            other.class != candidate.class
+                && self.dashes.contains(&other.class)
+                && other.distance < candidate.distance
+        });
+        if farther && ranked.farther_dash > 0 {
+            ranked.farther_dash
+        } else {
+            candidate.distance
+        }
     }
 
     fn stands_apart(&self, class: u32) -> bool {
@@ -500,12 +503,12 @@ fn prune(list: &mut Vec<Hypothesis>, keyed: bool) {
         (
             if keyed { h.last } else { 0 },
             h.alone,
-            h.ranged,
+            h.ranging,
             h.cost,
             h.trace,
         )
     });
-    list.dedup_by_key(|h| (if keyed { h.last } else { 0 }, h.alone, h.ranged));
+    list.dedup_by_key(|h| (if keyed { h.last } else { 0 }, h.alone, h.ranging));
     list.sort_by_key(|h| (h.cost, h.last, h.trace));
     list.truncate(BEAM);
 }
@@ -528,9 +531,9 @@ pub(crate) fn beam(weights: &Weights, linker: &Linker, scored: &[Scored], nodes:
 /// an edge wider than the syllable cell of the line, which [`spacing::syllable_cell`] measures,
 /// when the piece at either end of the edge is less than half as tall as the text of the line,
 /// since such an edge holds a syllable and a mark beside it. Of the hyphen and the en dash, the
-/// one that the shape ranks farther is never read between two digits, where a range and a
-/// number look alike, unless the line holds a number in three parts or more, which is no range.
-/// A character gets the relief of the
+/// one that the shape ranks farther keeps the distance of its own shape in a run of dashes after a
+/// digit, where a range and a number look alike, unless the line holds a number in three parts or
+/// more, which is no range. A character gets the relief of the
 /// linker back, though never more than the distance of the nearest candidate of its edge, and so
 /// does each piece left as noise: a stroke that sits on some class at no distance earns
 /// nothing, and a line of nothing but noise, whose typical distance is large, does not turn
@@ -572,7 +575,7 @@ pub(crate) fn beam_with_cost(
         last_x1: i32::MIN,
         last_pitched: false,
         alone: false,
-        ranged: false,
+        ranging: false,
         trace: NO_TRACE,
     });
     for node in 0..=nodes {
@@ -605,19 +608,23 @@ pub(crate) fn beam_with_cost(
                     last_x1: hypothesis.last_x1,
                     last_pitched: hypothesis.last_pitched,
                     alone: hypothesis.alone,
-                    ranged: hypothesis.ranged,
+                    ranging: hypothesis.ranging,
                     trace: steps.len() as u32 - 1,
                 });
                 let back = linker.back(weights, item);
                 for candidate in &item.ranked.items[..item.ranked.len.min(CANDIDATES)] {
-                    let own = weights.distance(candidate.distance);
+                    let ranging =
+                        linker.ranges(hypothesis.ranging, hypothesis.last, candidate.class);
+                    let own = weights.distance(if ranging {
+                        linker.shape_distance(candidate, &item.ranked)
+                    } else {
+                        candidate.distance
+                    });
                     let apart = linker.stands_apart(candidate.class);
                     let prior = weights.distance(linker.rare) * i64::from(apart);
                     if own - prior > weights.reject()
                         || splits_a_letter(linker.kinds, candidate.class, &item.edge)
                         || linker.holds_a_mark_past_its_cell(candidate.class, &item.edge, &pieces)
-                        || hypothesis.ranged
-                            && is_digit_kind(kind_at(linker.kinds, candidate.class))
                     {
                         continue;
                     }
@@ -664,11 +671,7 @@ pub(crate) fn beam_with_cost(
                             item.edge.x1,
                         ),
                         alone,
-                        ranged: linker.is_the_farther_dash_after_a_digit(
-                            hypothesis.last,
-                            candidate,
-                            &item.ranked.items[..item.ranked.len.min(CANDIDATES)],
-                        ),
+                        ranging,
                         trace: steps.len() as u32 - 1,
                     });
                 }

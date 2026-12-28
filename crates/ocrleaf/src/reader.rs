@@ -247,6 +247,7 @@ fn empty_ranked() -> Ranked {
     Ranked {
         items: [Candidate::default(); OUTPUT],
         len: 0,
+        farther_dash: 0,
     }
 }
 

@@ -547,18 +547,24 @@ pub(super) fn holds_a_serial(found: &[Placed]) -> bool {
     };
     let mut open = false;
     let mut digits = false;
+    let mut reach = 0;
     for around in found.windows(3) {
         let glyph = &around[1];
+        let gap = glyph.x0 - around[0].x1;
         if is_dash(&around[0], glyph, &around[2]) {
             if open && digits {
                 return true;
             }
             open = true;
             digits = false;
-        } else if glyph.is_digit() {
-            digits = true;
-        } else if glyph.kind.tells_script() {
-            open = false;
+            reach = reach.max(gap).max(around[2].x0 - glyph.x1);
+        } else {
+            let within = glyph.is_digit() && around[0].is_digit();
+            if glyph.kind.tells_script() || gap > reach && !within {
+                open = false;
+                reach = 0;
+            }
+            digits |= glyph.is_digit();
         }
     }
     false

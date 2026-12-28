@@ -4,6 +4,8 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ## Unreleased
 
+## 0.1.5
+
 ### Added
 
 - `Options::threads` sets how many threads a read may use.

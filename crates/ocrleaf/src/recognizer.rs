@@ -52,6 +52,7 @@ pub(crate) const APART_RUNS: usize = 2;
 const APART: [(char, char); APART_RUNS] = [('\u{3131}', '\u{318E}'), ('\u{2200}', '\u{22FF}')];
 const BARS: [char; 2] = ['\u{4E00}', '\u{30FC}'];
 const STEMS: [char; 2] = ['I', 'l'];
+const DASHES: [char; 2] = ['-', '\u{2013}'];
 const RARE_RANGES: [(char, char); 7] = [
     APART[0],
     APART[1],
@@ -153,6 +154,9 @@ impl Style {
 pub(crate) struct Ranked {
     pub(crate) items: [Candidate; OUTPUT],
     pub(crate) len: usize,
+    /// The distance that the farther of the hyphen and the en dash had before the two were tied,
+    /// or zero where none was.
+    pub(crate) farther_dash: u32,
 }
 
 #[derive(Debug)]
@@ -959,6 +963,19 @@ impl<'a> Matcher<'a> {
             && self.templates.char_of(class) == CELL_MARK
     }
 
+    /// The classes of the hyphen and of the en dash, which one stroke draws at two lengths, or
+    /// `u32::MAX` for one the templates lack.
+    pub(crate) fn dashes(&self) -> [u32; 2] {
+        DASHES.map(|dash| {
+            let class = self.templates.lower_bound(dash);
+            if class < self.templates.classes && self.templates.char_of(class) == dash {
+                class as u32
+            } else {
+                u32::MAX
+            }
+        })
+    }
+
     /// The distance a rare class stands behind its look-alikes.
     pub(crate) fn rare_prior(&self) -> u32 {
         let unit = i64::from(self.templates.unit_x256);
@@ -1025,6 +1042,7 @@ impl<'a> Matcher<'a> {
         let mut ranked = Ranked {
             items: [Candidate::default(); OUTPUT],
             len: 0,
+            farther_dash: 0,
         };
         let mut shape_best = None;
         let judged = |candidate: &Candidate| {
@@ -1068,16 +1086,30 @@ impl<'a> Matcher<'a> {
             .filter(|candidate| is_tied(candidate))
             .map(judged)
             .min();
+        let is_dash = |candidate: &Candidate| {
+            !set_in_cells && DASHES.contains(&self.templates.char_of(candidate.class as usize))
+        };
+        let dash = recognition.shortlist[..recognition.len]
+            .iter()
+            .filter(|candidate| is_dash(candidate))
+            .map(judged)
+            .min();
         for candidate in &recognition.shortlist[..recognition.len] {
             let scored = Candidate {
                 class: candidate.class,
-                distance: match bar {
-                    Some(least) if is_tied(candidate) => {
+                distance: match (bar, dash) {
+                    (Some(least), _) if is_tied(candidate) => {
+                        least.saturating_add(u32::from(judged(candidate) > least))
+                    }
+                    (_, Some(least)) if is_dash(candidate) => {
                         least.saturating_add(u32::from(judged(candidate) > least))
                     }
                     _ => judged(candidate),
                 },
             };
+            if is_dash(candidate) && dash.is_some_and(|least| judged(candidate) > least) {
+                ranked.farther_dash = judged(candidate);
+            }
             insert_sorted(&mut ranked.items, &mut ranked.len, scored);
             if shape_best.is_none() {
                 shape_best = Some(scored);

@@ -247,6 +247,7 @@ fn empty_ranked() -> Ranked {
     Ranked {
         items: [Candidate::default(); OUTPUT],
         len: 0,
+        farther_dash: 0,
     }
 }
 
@@ -619,6 +620,7 @@ impl<'a> Engine<'a> {
             relief: 0,
             apart: self.recognizer.apart(),
             rare: self.recognizer.rare_prior(),
+            dashes: self.recognizer.dashes(),
             above: None,
         };
         let mut words = Vec::new();
@@ -694,6 +696,7 @@ impl<'a> Engine<'a> {
             relief: 0,
             apart: self.recognizer.apart(),
             rare: self.recognizer.rare_prior(),
+            dashes: self.recognizer.dashes(),
             above: options.above,
         }
     }

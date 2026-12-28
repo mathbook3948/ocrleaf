@@ -8,6 +8,7 @@ use crate::decode::spacing::Tail;
 use crate::decode::spacing::WordGaps;
 use crate::decode::spacing::digit_width;
 use crate::decode::spacing::fallback_gap;
+use crate::decode::spacing::holds_a_serial;
 use crate::decode::spacing::letter_gap;
 use crate::decode::spacing::placed;
 use crate::decode::spacing::settle_grid;
@@ -56,6 +57,7 @@ fn scored(from: u32, to: u32, x0: i32, x1: i32, candidates: &[(u32, u32)]) -> Sc
     let mut ranked = Ranked {
         items: [Candidate::default(); crate::recognizer::OUTPUT],
         len: 0,
+        farther_dash: 0,
     };
     for (slot, &(class, distance)) in candidates.iter().enumerate() {
         let candidate = Candidate { class, distance };
@@ -240,6 +242,7 @@ fn linker_with<'a>(
         relief: 0,
         apart: [(0, 0); crate::recognizer::APART_RUNS],
         rare: 0,
+        dashes: [u32::MAX; 2],
         above: None,
     }
 }
@@ -641,6 +644,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         relief: 0,
         apart: [(0, 0); crate::recognizer::APART_RUNS],
         rare: 0,
+        dashes: [u32::MAX; 2],
         above: None,
     }
 }
@@ -2267,6 +2271,7 @@ fn jamo_cost(candidates: &[(u32, i32)], word_gap: i32) -> i64 {
         kinds: &JAMO_KINDS,
         apart: [(1, 2), (0, 0)],
         rare: 40,
+        dashes: [u32::MAX; 2],
         ..linker(None, Some(word_gap))
     };
     let (reading, cost) = beam_with_cost(&weights(), &linker, &items, items.len());
@@ -2400,4 +2405,142 @@ fn a_line_is_set_in_cells_when_a_cell_character_costs_least_by_its_script() {
     assert!(!of_cells([64, 48, 0, 0]));
     assert!(!of_cells([64, 48, 48, 0]));
     assert!(!of_cells([0, 0, 0, 0]));
+}
+
+fn dashes_read_between(before: u32, after: u32, strokes: usize, serial: bool) -> Vec<u32> {
+    let kinds = [
+        Kind::AsciiDigit,
+        Kind::AsciiLetter,
+        Kind::Latin,
+        Kind::Hangul,
+    ];
+    let mut items = vec![scored(0, 1, 0, 16, &[(before, GOOD)])];
+    for stroke in 0..strokes as u32 {
+        let x0 = 18 + 14 * stroke as i32;
+        let mut dash = scored(
+            1 + stroke,
+            2 + stroke,
+            x0,
+            x0 + 12,
+            &[(2, GOOD), (3, GOOD + 1)],
+        );
+        dash.ranked.farther_dash = 2 * GOOD;
+        items.push(dash);
+    }
+    let end = 1 + strokes as u32;
+    let x0 = 20 + 14 * strokes as i32;
+    items.push(scored(end, end + 1, x0, x0 + 16, &[(after, GOOD)]));
+    let mut linker = Linker {
+        kinds: &kinds,
+        script_weight: 16,
+        dashes: [2, 3],
+        ..linker(None, Some(8))
+    };
+    linker.spacing.script = [0, 0, 64, 0];
+    linker.spacing.serial = serial;
+    let reading = beam(&weights(), &linker, &items, end as usize + 1);
+    let classes: Vec<u32> = reading.chars.iter().map(|&(class, _)| class).collect();
+    classes[1..classes.len() - 1].to_vec()
+}
+
+#[test]
+fn a_dash_after_a_digit_keeps_the_distance_of_its_shape_but_in_a_serial() {
+    let (digit, letter, nearer, farther) = (0, 1, 2, 3);
+    assert_eq!(dashes_read_between(letter, letter, 1, false), [farther]);
+    assert_eq!(dashes_read_between(letter, digit, 1, false), [farther]);
+    assert_eq!(dashes_read_between(digit, letter, 1, false), [nearer]);
+    assert_eq!(dashes_read_between(digit, digit, 1, false), [nearer]);
+    assert_eq!(dashes_read_between(digit, digit, 1, true), [farther]);
+}
+
+#[test]
+fn a_stroke_in_two_pieces_after_a_digit_is_no_cheaper_than_its_shape() {
+    let (digit, letter, nearer, farther) = (0, 1, 2, 3);
+    assert_eq!(
+        dashes_read_between(digit, digit, 2, false),
+        [nearer, nearer]
+    );
+    assert_eq!(
+        dashes_read_between(letter, digit, 2, false),
+        [farther, farther]
+    );
+}
+
+#[test]
+fn a_number_in_three_parts_with_dashes_between_them_is_a_serial() {
+    let glyph = |kind, wide: i32, y0: i32, y1: i32| Placed {
+        class: 0,
+        kind,
+        grid: false,
+        x0: 0,
+        x1: wide,
+        y0,
+        y1,
+    };
+    let set = |glyphs: Vec<(i32, Placed)>| {
+        let mut x = 0;
+        let mut line = Vec::new();
+        for (gap, glyph) in glyphs {
+            let wide = glyph.x1;
+            x += gap;
+            line.push(Placed {
+                x0: x,
+                x1: x + wide,
+                ..glyph
+            });
+            x += wide;
+        }
+        line
+    };
+    let digit = || glyph(Kind::AsciiDigit, 16, 0, 30);
+    let dash = || glyph(Kind::Neutral, 12, 14, 18);
+    let period = || glyph(Kind::Neutral, 4, 26, 30);
+    let letter = || glyph(Kind::AsciiLetter, 16, 0, 30);
+    let bracket = || glyph(Kind::WideMark, 10, 0, 30);
+    let tight = |glyphs: Vec<Placed>| set(glyphs.into_iter().map(|glyph| (2, glyph)).collect());
+    let phone = tight(vec![digit(), digit(), dash(), digit(), dash(), digit()]);
+    assert!(holds_a_serial(&phone));
+    assert!(!holds_a_serial(&tight(vec![digit(), dash(), digit()])));
+    let two_ranges = tight(vec![
+        digit(),
+        dash(),
+        digit(),
+        letter(),
+        digit(),
+        dash(),
+        digit(),
+    ]);
+    assert!(!holds_a_serial(&two_ranges));
+    let listed = set(vec![
+        (0, digit()),
+        (2, dash()),
+        (2, digit()),
+        (1, period()),
+        (12, digit()),
+        (2, dash()),
+        (2, digit()),
+    ]);
+    assert!(!holds_a_serial(&listed));
+    let wide_digits = set(vec![
+        (0, digit()),
+        (2, dash()),
+        (2, digit()),
+        (6, digit()),
+        (2, dash()),
+        (2, digit()),
+    ]);
+    assert!(holds_a_serial(&wide_digits));
+    let halved = tight(vec![
+        digit(),
+        dash(),
+        digit(),
+        dash(),
+        bracket(),
+        bracket(),
+        digit(),
+    ]);
+    assert!(holds_a_serial(&halved));
+    let version = tight(vec![digit(), period(), digit(), period(), digit()]);
+    assert!(!holds_a_serial(&version));
+    assert!(!holds_a_serial(&[]));
 }

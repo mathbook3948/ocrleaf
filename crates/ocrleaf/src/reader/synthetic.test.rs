@@ -538,6 +538,18 @@ fn a_han_one_of_a_chinese_gothic_page_is_no_long_vowel_mark() {
 }
 
 #[test]
+fn a_long_hyphen_of_a_korean_serif_face_is_not_an_en_dash() {
+    let text = read_render("hyphens-gowun-batang-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 3, "{text}");
+    assert!(lines[0].contains("quality-team@example.org"), "{text}");
+    assert!(lines[0].contains("02-555-0142"), "{text}");
+    assert!(lines[1].contains("A-3"), "{text}");
+    assert!(lines[2].contains("e-mail"), "{text}");
+    assert!(!text.contains('\u{2013}'), "{text}");
+}
+
+#[test]
 fn a_capital_i_of_a_sans_face_is_not_a_small_l_where_the_words_tell() {
     let text = read_render("stems-roboto-300", 300);
     let lines: Vec<&str> = text.lines().collect();
@@ -624,6 +636,29 @@ fn a_narrow_one_in_a_wide_digit_cell_is_not_spaced_from_the_digit_after_it() {
     assert_eq!(lines.len(), 2, "{text}");
     assert!(
         lines[1].starts_with("\u{C77C}\u{C2DC}: 3\u{C6D4} 15\u{C77C}(\u{C6D4})"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_en_dash_of_a_range_stays_beside_the_hyphens_of_its_page() {
+    let text = read_render("ranges-noto-serif-300", 300);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 5, "{text}");
+    assert!(lines[0].contains("9:00\u{2013}17:00"), "{text}");
+    assert!(lines[0].contains("12\u{2013}18"), "{text}");
+    assert!(lines[1].contains("well-known co-op"), "{text}");
+    assert!(lines[1].contains("02-555-0142"), "{text}");
+    assert!(
+        lines[2].contains("12\u{2013}18 are open 9\u{2013}5"),
+        "{text}"
+    );
+    assert!(
+        lines[3].contains("12\u{2013}18, 20\u{2013}25 and 31\u{2013}40"),
+        "{text}"
+    );
+    assert!(
+        lines[4].contains("5\u{2013}7; 8\u{2013}10; 11\u{2013}13"),
         "{text}"
     );
 }

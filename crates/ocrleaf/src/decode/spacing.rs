@@ -114,6 +114,9 @@ pub(crate) struct Spacing {
     /// The width of the widest digit of the line, or of the second widest on a line of three
     /// digits or more, where one glyph misread as a digit must not set it.
     pub(crate) digit_width: i32,
+    /// Whether the line holds a number written in three parts or more with a dash between them,
+    /// such as a telephone number or a date, which is no range.
+    pub(crate) serial: bool,
     /// The digit pitch the line shows, for the page to judge a line with too few digits by.
     pub(crate) pitches: WordGaps,
     /// The pitch of the syllables that the line shows, for the page to measure a line with too
@@ -196,6 +199,7 @@ impl Spacing {
             digit_pitch: 0,
             digit_step: 0,
             digit_width: 0,
+            serial: false,
             pitches: WordGaps::default(),
             syllables: WordGaps::default(),
             script: [0; KINDS],
@@ -534,6 +538,38 @@ pub(super) fn letter_gap(gaps: &[i32], pitch: i32, height: i32, floor: i32) -> i
     typical.clamp(least, floor).max(1)
 }
 
+pub(super) fn holds_a_serial(found: &[Placed]) -> bool {
+    let is_dash = |before: &Placed, mark: &Placed, after: &Placed| {
+        let beside = |digit: &Placed| {
+            digit.is_digit() && mark.ink_height() * 100 <= MARK_HEIGHT_PERCENT * digit.ink_height()
+        };
+        mark.x1 - mark.x0 > mark.ink_height() && (beside(before) || beside(after))
+    };
+    let mut open = false;
+    let mut digits = false;
+    let mut reach = 0;
+    for around in found.windows(3) {
+        let glyph = &around[1];
+        let gap = glyph.x0 - around[0].x1;
+        if is_dash(&around[0], glyph, &around[2]) {
+            if open && digits {
+                return true;
+            }
+            open = true;
+            digits = false;
+            reach = reach.max(gap).max(around[2].x0 - glyph.x1);
+        } else {
+            let within = glyph.is_digit() && around[0].is_digit();
+            if glyph.kind.tells_script() || gap > reach && !within {
+                open = false;
+                reach = 0;
+            }
+            digits |= glyph.is_digit();
+        }
+    }
+    false
+}
+
 fn joined_digits(found: &[Placed]) -> Vec<bool> {
     let mut joined = vec![false; found.len().saturating_sub(1)];
     for at in 1..found.len().saturating_sub(1) {
@@ -737,6 +773,7 @@ pub(crate) fn spacing_of(
     }
     spacing.digit_step = steps.pitch;
     spacing.digit_width = digit_width(&found);
+    spacing.serial = holds_a_serial(&found);
     if spacing.digit_pitch > 0 {
         spacing.pitches = WordGaps {
             sum: i64::from(spacing.digit_pitch) * 1000 / i64::from(height.max(1)),

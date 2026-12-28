@@ -582,6 +582,7 @@ fn ranked_of(classes: &[u32]) -> Ranked {
     let mut ranked = Ranked {
         items: [Candidate::default(); OUTPUT],
         len: classes.len(),
+        farther_dash: 0,
     };
     for (at, &class) in classes.iter().enumerate() {
         ranked.items[at] = Candidate {
@@ -1131,6 +1132,54 @@ fn the_han_one_and_the_long_vowel_mark_rank_a_step_apart_on_a_line_of_cells() {
     assert_eq!(ranked_of(&swapped, true), [apart[0], apart[0] + 1]);
     let alone = [('\u{4E8C}', 1500), ('\u{30FC}', 2000)];
     assert_eq!(ranked_of(&alone, true), ranked_of(&alone, false));
+}
+
+#[test]
+fn the_hyphen_and_the_en_dash_rank_a_step_apart_off_a_line_of_cells() {
+    let recognizer = Recognizer::new().unwrap();
+    let templates = recognizer.templates();
+    let ranked_of = |chars: &[(char, u32)], cells: bool| {
+        let mut shortlist = [Candidate::default(); SHORTLIST];
+        for (slot, &(c, distance)) in shortlist.iter_mut().zip(chars) {
+            *slot = Candidate {
+                class: templates.class_of(c).unwrap() as u32,
+                distance,
+            };
+        }
+        let recognition = Recognition {
+            shortlist,
+            len: chars.len(),
+            ink: InkBox::default(),
+            style: Style::Merged,
+        };
+        let context = LineContext {
+            em: 640,
+            baseline: 640,
+            middle: false,
+            set_in_cells: cells,
+        };
+        let ranked = recognizer.matcher.rank(&recognition, Some(&context));
+        let distances = chars
+            .iter()
+            .map(|&(c, _)| {
+                ranked.items[..ranked.len]
+                    .iter()
+                    .find(|item| templates.char_of(item.class as usize) == c)
+                    .map(|item| item.distance)
+                    .unwrap()
+            })
+            .collect::<Vec<_>>();
+        (distances, ranked.farther_dash)
+    };
+    let both = [('\u{2013}', 1000), ('=', 1500), ('-', 900_000)];
+    let (apart, none) = ranked_of(&both, true);
+    let (tied, farther) = ranked_of(&both, false);
+    assert!(apart[2] > apart[0] + 1);
+    assert_eq!(tied, [apart[0], apart[1], apart[0] + 1]);
+    assert_eq!((none, farther), (0, apart[2]));
+    let alone = [('=', 1500), ('-', 2000)];
+    assert_eq!(ranked_of(&alone, false), ranked_of(&alone, true));
+    assert_eq!(ranked_of(&alone, false).1, 0);
 }
 
 #[test]

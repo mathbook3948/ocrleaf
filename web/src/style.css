@@ -89,71 +89,6 @@ select {
   background: var(--bg-app);
 }
 
-.header {
-  flex: none;
-  background: var(--bg-app);
-  border-bottom: 1px solid var(--hairline);
-}
-
-.header-row {
-  height: 48px;
-  padding: 0 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.app[data-view="empty"] .header-row {
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 0 24px;
-}
-
-.brand-name {
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--text-primary);
-  white-space: nowrap;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.status-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--accent);
-}
-
-.status-indicator[data-state="loading"] .status-dot {
-  background: var(--warn);
-}
-
-.status-indicator[data-state="error"] {
-  color: var(--danger);
-}
-
-.status-indicator[data-state="error"] .status-dot {
-  background: var(--danger);
-}
-
 .mobile-file-row {
   display: none;
 }
@@ -169,7 +104,7 @@ select {
   width: 100%;
   max-width: 1040px;
   margin: 0 auto;
-  padding: 48px 24px 40px;
+  padding: 56px 24px 48px;
   display: flex;
   flex-direction: column;
 }
@@ -271,6 +206,7 @@ select {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
+  align-items: start;
 }
 
 .sample-btn {
@@ -288,9 +224,7 @@ select {
 
 .sample-frame {
   width: 100%;
-  aspect-ratio: 3 / 4;
-  min-height: 220px;
-  max-height: 360px;
+  height: auto;
   border-radius: var(--radius-md);
   background: var(--bg-surface);
   overflow: hidden;
@@ -310,9 +244,8 @@ select {
 
 .sample-img {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top center;
+  height: auto;
+  object-fit: contain;
   display: block;
 }
 
@@ -688,6 +621,15 @@ select {
   border-bottom: 1px solid var(--hairline);
   color: var(--danger);
   font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.error-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .progress-bar {
@@ -1314,14 +1256,11 @@ select {
     overflow: hidden;
   }
 
-  .app[data-view="empty"] .header-row {
-    padding: 0 16px;
-  }
-
   .mobile-file-row {
+    flex: none;
     height: 44px;
     padding: 0 12px;
-    border-top: 1px solid var(--hairline);
+    border-bottom: 1px solid var(--hairline);
     background: var(--bg-surface);
     display: flex;
     align-items: center;
@@ -1340,7 +1279,7 @@ select {
   }
 
   .empty-view {
-    padding: 28px 16px calc(32px + env(safe-area-inset-bottom));
+    padding: 32px 16px calc(32px + env(safe-area-inset-bottom));
   }
 
   .upload-bar {
@@ -1361,13 +1300,7 @@ select {
 
   .sample-grid {
     grid-template-columns: 1fr;
-    gap: 20px;
-  }
-
-  .sample-frame {
-    aspect-ratio: 4 / 3;
-    min-height: 180px;
-    max-height: 260px;
+    gap: 24px;
   }
 
   .toolbar {

@@ -35,9 +35,6 @@ function getSvgElement(id: string): SVGSVGElement {
 }
 
 const elApp = getElement("app", HTMLDivElement);
-const elStatusIndicator = getElement("status-indicator", HTMLSpanElement);
-const elStatusLabel = getElement("status-label", HTMLSpanElement);
-const elMobileFileRow = getElement("mobile-file-row", HTMLDivElement);
 const elMobileFileName = getElement("mobile-file-name", HTMLSpanElement);
 const elBtnBackMobile = getElement("btn-back-mobile", HTMLButtonElement);
 const elBtnOpenSheet = getElement("btn-open-sheet", HTMLButtonElement);
@@ -64,6 +61,8 @@ const elBtnCopyPrimary = getElement("btn-copy-primary", HTMLButtonElement);
 
 const elNoticeBar = getElement("notice-bar", HTMLDivElement);
 const elErrorBar = getElement("error-bar", HTMLDivElement);
+const elErrorText = getElement("error-text", HTMLSpanElement);
+const elBtnRetry = getElement("btn-retry", HTMLButtonElement);
 const elProgressBar = getElement("progress-bar", HTMLDivElement);
 const elProgressSpinner = getElement("progress-spinner", HTMLSpanElement);
 const elProgressText = getElement("progress-text", HTMLSpanElement);
@@ -182,21 +181,6 @@ function updateRerunEmphasis(): void {
   elBtnRerun.classList.toggle("ctrl-dirty", isDirty);
 }
 
-function updateStatusIndicator(): void {
-  if (engineState === "loading") {
-    elStatusIndicator.dataset["state"] = "loading";
-    elStatusLabel.textContent = "준비 중";
-    return;
-  }
-  if (engineState === "error" || status.kind === "error") {
-    elStatusIndicator.dataset["state"] = "error";
-    elStatusLabel.textContent = "오류";
-    return;
-  }
-  elStatusIndicator.dataset["state"] = "ready";
-  elStatusLabel.textContent = "준비됨";
-}
-
 function stopTimer(): void {
   if (timerHandle !== null) {
     window.clearInterval(timerHandle);
@@ -245,7 +229,6 @@ function ensureWorker(): Worker {
     }
     if (data.kind === "engine_ready") {
       engineState = "ready";
-      updateStatusIndicator();
       return;
     }
     if (activeJobId === null || data.jobId !== activeJobId) {
@@ -254,7 +237,6 @@ function ensureWorker(): Worker {
     if (data.kind === "stage") {
       if (data.stage === "loading_engine" && engineState !== "ready") {
         engineState = "loading";
-        updateStatusIndicator();
       }
       if (status.kind === "running") {
         status = {
@@ -310,7 +292,6 @@ function terminateWorker(): void {
   if (engineState === "loading") {
     engineState = "idle";
   }
-  updateStatusIndicator();
 }
 
 function revokePreviousImage(next: LoadedImage | null): void {
@@ -506,9 +487,7 @@ function renderAll(): void {
   elApp.dataset["view"] = showWorkspace ? "workspace" : "empty";
   elEmptyView.hidden = showWorkspace;
   elWorkspaceView.hidden = !showWorkspace;
-  elMobileFileRow.hidden = !showWorkspace;
 
-  updateStatusIndicator();
   updateRerunEmphasis();
 
   if (!showWorkspace) {
@@ -541,10 +520,10 @@ function renderAll(): void {
 
   if (status.kind === "error") {
     elErrorBar.hidden = false;
-    elErrorBar.textContent = status.message;
+    elErrorText.textContent = status.message;
   } else {
     elErrorBar.hidden = true;
-    elErrorBar.textContent = "";
+    elErrorText.textContent = "";
   }
 
   if (status.kind === "done" && currentPage !== null) {
@@ -848,6 +827,11 @@ elBtnSheetApply.addEventListener("click", () => {
 });
 
 elBtnCancel.addEventListener("click", cancelActiveJob);
+elBtnRetry.addEventListener("click", () => {
+  if (currentImage !== null) {
+    runOcr(currentImage);
+  }
+});
 
 function bindLayerToggle(btn: HTMLButtonElement, key: keyof OverlayLayers): void {
   btn.addEventListener("click", () => {

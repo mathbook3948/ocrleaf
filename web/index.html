@@ -12,28 +12,6 @@
   </head>
   <body>
     <div id="app" class="app" data-view="empty">
-      <header class="header">
-        <div class="header-row">
-          <span class="brand-name">ocrleaf</span>
-          <div class="header-actions">
-            <span id="status-indicator" class="status-indicator" data-state="ready" role="status">
-              <span class="status-dot" aria-hidden="true"></span>
-              <span id="status-label">준비됨</span>
-            </span>
-          </div>
-        </div>
-
-        <div id="mobile-file-row" class="mobile-file-row" hidden>
-          <button id="btn-back-mobile" type="button" class="icon-btn" aria-label="다른 이미지" title="다른 이미지">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="m15 18-6-6 6-6" />
-            </svg>
-          </button>
-          <span id="mobile-file-name" class="mobile-file-name"></span>
-          <button id="btn-open-sheet" type="button" class="ctrl-btn ctrl-secondary" aria-haspopup="dialog" aria-controls="options-sheet">옵션</button>
-        </div>
-      </header>
-
       <main class="main">
         <section id="empty-view" class="empty-view">
           <div class="empty-head">
@@ -62,6 +40,16 @@
         </section>
 
         <section id="workspace-view" class="workspace-view" hidden>
+          <div id="mobile-file-row" class="mobile-file-row">
+            <button id="btn-back-mobile" type="button" class="icon-btn" aria-label="다른 이미지" title="다른 이미지">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            </button>
+            <span id="mobile-file-name" class="mobile-file-name"></span>
+            <button id="btn-open-sheet" type="button" class="ctrl-btn ctrl-secondary" aria-haspopup="dialog" aria-controls="options-sheet">옵션</button>
+          </div>
+
           <div class="toolbar">
             <div class="toolbar-left">
               <button id="btn-back" type="button" class="icon-btn" aria-label="다른 이미지" title="다른 이미지">
@@ -139,7 +127,10 @@
           </div>
 
           <div id="notice-bar" class="notice-bar" role="status" hidden></div>
-          <div id="error-bar" class="error-bar" role="alert" hidden></div>
+          <div id="error-bar" class="error-bar" role="alert" hidden>
+            <span id="error-text" class="error-text"></span>
+            <button id="btn-retry" type="button" class="ctrl-btn ctrl-secondary">다시 시도</button>
+          </div>
 
           <div id="progress-bar" class="progress-bar" role="status" aria-live="polite" hidden>
             <span id="progress-spinner" class="spinner" aria-hidden="true" hidden></span>

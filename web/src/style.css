@@ -95,18 +95,16 @@ select {
   gap: 12px;
 }
 
+.app[data-view="empty"] .header-row {
+  max-width: 808px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
   min-width: 0;
-}
-
-.brand-icon {
-  width: 18px;
-  height: 18px;
-  color: var(--jade-solid);
-  flex: none;
 }
 
 .brand-name {
@@ -214,8 +212,9 @@ select {
 
 .empty-view {
   width: 100%;
-  max-width: 760px;
-  padding: 40px 24px 32px;
+  max-width: 808px;
+  margin: 0 auto;
+  padding: 48px 24px 32px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1130,6 +1129,10 @@ select {
 
   .tool-icon {
     min-width: 40px;
+  }
+
+  .app[data-view="empty"] .header-row {
+    padding: 0 16px;
   }
 
   .empty-view {

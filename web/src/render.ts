@@ -3,16 +3,13 @@ import type { OcrPage, OverlayLayers, Word } from "./types";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-export type ConfidenceTier = "high" | "medium" | "low";
+export type ConfidenceTier = "normal" | "low";
 
 export function confidenceTier(confidence: number): ConfidenceTier {
-  if (confidence >= 0.8) {
-    return "high";
+  if (confidence < 0.5) {
+    return "low";
   }
-  if (confidence >= 0.5) {
-    return "medium";
-  }
-  return "low";
+  return "normal";
 }
 
 export function wordKey(lineIndex: number, wordIndex: number): string {
@@ -46,7 +43,7 @@ export function buildOverlaySvg(
       line.setAttribute("y1", String(rule.y0));
       line.setAttribute("x2", String(rule.x1));
       line.setAttribute("y2", String(rule.y1));
-      line.setAttribute("stroke-width", String(unit * 1.1));
+      line.setAttribute("stroke-width", String(unit));
       rulesGroup.appendChild(line);
     }
     svg.appendChild(rulesGroup);
@@ -102,7 +99,10 @@ export function buildOverlaySvg(
         rect.setAttribute("y", String(word.bounds.y0));
         rect.setAttribute("width", String(Math.max(1, word.bounds.x1 - word.bounds.x0)));
         rect.setAttribute("height", String(Math.max(1, word.bounds.y1 - word.bounds.y0)));
-        rect.setAttribute("stroke-width", String(tier === "low" ? unit * 1.5 : unit));
+        rect.setAttribute("stroke-width", String(unit));
+        if (tier === "low") {
+          rect.setAttribute("stroke-dasharray", `${unit * 3} ${unit * 2}`);
+        }
         rect.setAttribute("class", `word-box conf-${tier}`);
         rect.dataset["key"] = key;
         const pct = Math.round(word.confidence * 100);

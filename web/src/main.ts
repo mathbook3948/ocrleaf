@@ -37,26 +37,30 @@ function getSvgElement(id: string): SVGSVGElement {
 const elApp = getElement("app", HTMLDivElement);
 const elStatusIndicator = getElement("status-indicator", HTMLSpanElement);
 const elStatusLabel = getElement("status-label", HTMLSpanElement);
-const elBtnCancel = getElement("btn-cancel", HTMLButtonElement);
-const elBtnNewImage = getElement("btn-new-image", HTMLButtonElement);
 const elMobileFileRow = getElement("mobile-file-row", HTMLDivElement);
 const elMobileFileName = getElement("mobile-file-name", HTMLSpanElement);
+const elBtnBackMobile = getElement("btn-back-mobile", HTMLButtonElement);
 const elBtnOpenSheet = getElement("btn-open-sheet", HTMLButtonElement);
 
 const elEmptyView = getElement("empty-view", HTMLElement);
 const elWorkspaceView = getElement("workspace-view", HTMLElement);
-const elDropzone = getElement("dropzone", HTMLDivElement);
 const elFileInput = getElement("file-input", HTMLInputElement);
+const elBtnChooseFile = getElement("btn-choose-file", HTMLButtonElement);
 const elSampleList = getElement("sample-list", HTMLDivElement);
 const elEmptyError = getElement("empty-error", HTMLParagraphElement);
+const elDragOverlay = getElement("drag-overlay", HTMLDivElement);
 
+const elBtnBack = getElement("btn-back", HTMLButtonElement);
 const elFileName = getElement("file-name", HTMLSpanElement);
 const elMetaSummary = getElement("meta-summary", HTMLSpanElement);
-const elOptDpi = getElement("opt-dpi", HTMLSelectElement);
-const elOptLm = getElement("opt-lm", HTMLInputElement);
+const elOptLmSelect = getElement("opt-lm-select", HTMLSelectElement);
+const elBtnSettings = getElement("btn-settings", HTMLButtonElement);
+const elSettingsPopover = getElement("settings-popover", HTMLDivElement);
 const elOptConf = getElement("opt-conf", HTMLInputElement);
 const elOptConfVal = getElement("opt-conf-val", HTMLSpanElement);
+const elBtnCancel = getElement("btn-cancel", HTMLButtonElement);
 const elBtnRerun = getElement("btn-rerun", HTMLButtonElement);
+const elBtnCopyPrimary = getElement("btn-copy-primary", HTMLButtonElement);
 
 const elNoticeBar = getElement("notice-bar", HTMLDivElement);
 const elErrorBar = getElement("error-bar", HTMLDivElement);
@@ -74,25 +78,24 @@ const elLayerRules = getElement("layer-rules", HTMLButtonElement);
 const elZoomOut = getElement("zoom-out", HTMLButtonElement);
 const elZoomFit = getElement("zoom-fit", HTMLButtonElement);
 const elZoomIn = getElement("zoom-in", HTMLButtonElement);
+const elToggleOverlay = getElement("toggle-overlay", HTMLInputElement);
 const elImageStage = getElement("image-stage", HTMLDivElement);
 const elPreviewImg = getElement("preview-img", HTMLImageElement);
 const elOverlaySvg = getSvgElement("overlay-svg");
-const elSelectedInfo = getElement("selected-info", HTMLSpanElement);
 
 const elTabPlain = getElement("tab-plain", HTMLButtonElement);
 const elTabMarkdown = getElement("tab-markdown", HTMLButtonElement);
-const elBtnCopy = getElement("btn-copy", HTMLButtonElement);
-const elBtnCopyLabel = getElement("btn-copy-label", HTMLSpanElement);
+const elWordCount = getElement("word-count", HTMLSpanElement);
+const elBtnDownload = getElement("btn-download", HTMLButtonElement);
+const elBtnCopyIcon = getElement("btn-copy-icon", HTMLButtonElement);
 const elCopyIcon = getSvgElement("copy-icon");
 const elCopyCheckIcon = getSvgElement("copy-check-icon");
-const elBtnDownload = getElement("btn-download", HTMLButtonElement);
 const elPlainOutput = getElement("plain-output", HTMLDivElement);
 const elMarkdownOutput = getElement("markdown-output", HTMLDivElement);
 
 const elSheetBackdrop = getElement("sheet-backdrop", HTMLDivElement);
 const elOptionsSheet = getElement("options-sheet", HTMLDivElement);
 const elBtnCloseSheet = getElement("btn-close-sheet", HTMLButtonElement);
-const elSheetDpi = getElement("sheet-dpi", HTMLSelectElement);
 const elSheetLm = getElement("sheet-lm", HTMLInputElement);
 const elSheetConf = getElement("sheet-conf", HTMLInputElement);
 const elSheetConfVal = getElement("sheet-conf-val", HTMLSpanElement);
@@ -101,9 +104,12 @@ const elToast = getElement("toast", HTMLDivElement);
 
 let status: AppStatus = { kind: "idle" };
 let engineState: EngineState = "idle";
+let selectedDpi = 300;
+let languageModel = true;
 let outputMode: OutputMode = "plain";
 let mobileTab: MobileTab = "overlay";
 let zoomScale: number | null = null;
+let showOverlay = true;
 let hoveredKey: string | null = null;
 let lockedKey: string | null = null;
 let activeWorker: Worker | null = null;
@@ -114,6 +120,7 @@ let currentPage: OcrPage | null = null;
 let lastRunOptions: OcrOptions | null = null;
 let timerHandle: number | null = null;
 let toastTimer: number | null = null;
+let dragDepth = 0;
 
 let layers: OverlayLayers = {
   words: true,
@@ -136,12 +143,10 @@ function showToast(message: string): void {
 }
 
 function readOptions(): OcrOptions {
-  const dpiRaw = elOptDpi.value;
-  const dpi = dpiRaw === "auto" ? null : Number(dpiRaw);
   const conf = Number(elOptConf.value);
   return {
-    dpi: dpi !== null && Number.isFinite(dpi) ? dpi : null,
-    languageModel: elOptLm.checked,
+    dpi: selectedDpi,
+    languageModel,
     minConfidence: Number.isFinite(conf) ? conf : 0.2,
   };
 }
@@ -158,10 +163,15 @@ function syncOptionsUi(): void {
   const conf = Number(elOptConf.value);
   const confText = Number.isFinite(conf) ? conf.toFixed(2) : "0.20";
   elOptConfVal.textContent = confText;
-  elSheetDpi.value = elOptDpi.value;
-  elSheetLm.checked = elOptLm.checked;
   elSheetConf.value = elOptConf.value;
   elSheetConfVal.textContent = confText;
+  elOptLmSelect.value = languageModel ? "on" : "off";
+  elSheetLm.checked = languageModel;
+  document.querySelectorAll<HTMLButtonElement>("[data-dpi]").forEach((btn) => {
+    const active = Number(btn.dataset["dpi"]) === selectedDpi;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
   updateRangeFill(elOptConf);
   updateRangeFill(elSheetConf);
   updateRerunEmphasis();
@@ -169,27 +179,22 @@ function syncOptionsUi(): void {
 
 function updateRerunEmphasis(): void {
   const isDirty = lastRunOptions !== null && !optionsEqual(readOptions(), lastRunOptions);
-  elBtnRerun.classList.toggle("btn-primary", isDirty);
-  elBtnRerun.classList.toggle("btn-secondary", !isDirty);
-  elBtnSheetApply.classList.toggle("btn-primary", isDirty);
-  elBtnSheetApply.classList.toggle("btn-secondary", !isDirty);
+  elBtnRerun.classList.toggle("ctrl-dirty", isDirty);
 }
 
 function updateStatusIndicator(): void {
   if (engineState === "loading") {
-    elStatusIndicator.hidden = false;
     elStatusIndicator.dataset["state"] = "loading";
-    elStatusLabel.textContent = "엔진 준비 중";
+    elStatusLabel.textContent = "준비 중";
     return;
   }
   if (engineState === "error" || status.kind === "error") {
-    elStatusIndicator.hidden = false;
     elStatusIndicator.dataset["state"] = "error";
     elStatusLabel.textContent = "오류";
     return;
   }
-  elStatusIndicator.hidden = true;
-  elStatusLabel.textContent = "";
+  elStatusIndicator.dataset["state"] = "ready";
+  elStatusLabel.textContent = "준비됨";
 }
 
 function stopTimer(): void {
@@ -197,10 +202,6 @@ function stopTimer(): void {
     window.clearInterval(timerHandle);
     timerHandle = null;
   }
-}
-
-function formatMiB(bytes: number): string {
-  return (bytes / (1024 * 1024)).toFixed(1);
 }
 
 function renderProgress(): void {
@@ -219,14 +220,9 @@ function renderProgress(): void {
   elProgressTrack.hidden = !showBar;
 
   if (status.stage === "loading_engine") {
-    if (status.totalBytes > 0 && status.loadedBytes > 0) {
-      const ratio = Math.min(1, status.loadedBytes / status.totalBytes);
-      elProgressText.textContent = `엔진 내려받는 중 ${formatMiB(status.loadedBytes)}/${formatMiB(status.totalBytes)} MiB`;
-      elProgressFill.style.width = `${Math.max(4, Math.round(ratio * 100))}%`;
-    } else {
-      elProgressText.textContent = "엔진 내려받는 중";
-      elProgressFill.style.width = "12%";
-    }
+    const ratio = status.totalBytes > 0 ? Math.min(1, status.loadedBytes / status.totalBytes) : 0.15;
+    elProgressText.textContent = "엔진 준비 중";
+    elProgressFill.style.width = `${Math.max(8, Math.round(ratio * 100))}%`;
     return;
   }
 
@@ -347,21 +343,6 @@ function applyHighlight(): void {
   chips.forEach((chip) => {
     chip.classList.toggle("active", activeKey !== null && chip.dataset["key"] === activeKey);
   });
-
-  if (activeKey === null || currentPage === null) {
-    elSelectedInfo.textContent = "";
-    return;
-  }
-  const parts = activeKey.split(":");
-  const lineIndex = Number(parts[0]);
-  const wordIndex = Number(parts[1]);
-  const line = currentPage.lines[lineIndex];
-  const word = line?.words[wordIndex];
-  if (word !== undefined) {
-    elSelectedInfo.textContent = `${word.text} ${Math.round(word.confidence * 100)}%`;
-  } else {
-    elSelectedInfo.textContent = "";
-  }
 }
 
 function scrollToWordInOutput(key: string): void {
@@ -401,6 +382,7 @@ function syncLayerButtons(): void {
   elLayerLines.setAttribute("aria-pressed", String(layers.lines));
   elLayerTables.setAttribute("aria-pressed", String(layers.tables));
   elLayerRules.setAttribute("aria-pressed", String(layers.rules));
+  elToggleOverlay.checked = showOverlay;
 }
 
 function renderOverlay(): void {
@@ -409,7 +391,8 @@ function renderOverlay(): void {
     elOverlaySvg.replaceChildren();
     return;
   }
-  elOverlaySvg.style.display = mobileTab === "original" ? "none" : "block";
+  const hidden = !showOverlay || mobileTab === "original";
+  elOverlaySvg.style.display = hidden ? "none" : "block";
   buildOverlaySvg(
     elOverlaySvg,
     currentPage,
@@ -439,7 +422,8 @@ function setMobileTab(tab: MobileTab): void {
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-selected", String(active));
   });
-  elOverlaySvg.style.display = tab === "original" ? "none" : "block";
+  const hidden = !showOverlay || tab === "original";
+  elOverlaySvg.style.display = hidden ? "none" : "block";
 }
 
 function renderMeta(image: LoadedImage): void {
@@ -448,10 +432,10 @@ function renderMeta(image: LoadedImage): void {
   const parts: string[] = [`${image.width}${TIMES}${image.height}`];
   if (status.kind === "done") {
     const wordCount = status.page.lines.reduce((sum, line) => sum + line.words.length, 0);
+    elWordCount.textContent = `${wordCount}단어`;
     parts.push(`${status.page.lines.length}줄`);
-    parts.push(`${wordCount}단어`);
     if (status.page.tables.length > 0) {
-      parts.push(`표 ${status.page.tables.length}개`);
+      parts.push(`표 ${status.page.tables.length}`);
     }
     if (status.page.rotation !== 0) {
       parts.push(`회전 ${status.page.rotation}°`);
@@ -459,7 +443,9 @@ function renderMeta(image: LoadedImage): void {
     if (Math.abs(status.page.skew) >= 0.1) {
       parts.push(`기울기 ${status.page.skew.toFixed(1)}°`);
     }
-    parts.push(`${(status.elapsedMs / 1000).toFixed(2)}s`);
+    parts.push(`${(status.elapsedMs / 1000).toFixed(1)}s`);
+  } else {
+    elWordCount.textContent = "";
   }
   elMetaSummary.textContent = parts.join(DOT_SEP);
 
@@ -472,12 +458,22 @@ function renderMeta(image: LoadedImage): void {
   }
 }
 
+function closePopover(): void {
+  elSettingsPopover.hidden = true;
+  elBtnSettings.setAttribute("aria-expanded", "false");
+}
+
+function togglePopover(): void {
+  const nextHidden = !elSettingsPopover.hidden;
+  elSettingsPopover.hidden = nextHidden;
+  elBtnSettings.setAttribute("aria-expanded", String(!nextHidden));
+}
+
 function openOptionsSheet(): void {
   elSheetBackdrop.hidden = false;
   elOptionsSheet.hidden = false;
   elSheetBackdrop.classList.add("open");
   elOptionsSheet.classList.add("open");
-  elSheetDpi.focus();
 }
 
 function closeOptionsSheet(): void {
@@ -487,19 +483,36 @@ function closeOptionsSheet(): void {
   elOptionsSheet.hidden = true;
 }
 
+function returnToEmpty(): void {
+  if (activeJobId !== null) {
+    activeJobId = null;
+    stopTimer();
+    terminateWorker();
+  }
+  closePopover();
+  closeOptionsSheet();
+  revokePreviousImage(null);
+  currentPage = null;
+  lastRunOptions = null;
+  hoveredKey = null;
+  lockedKey = null;
+  status = { kind: "idle" };
+  renderAll();
+}
+
 function renderAll(): void {
   const showWorkspace =
     status.kind === "running" || status.kind === "done" || (status.kind === "error" && status.image !== null);
   elApp.dataset["view"] = showWorkspace ? "workspace" : "empty";
   elEmptyView.hidden = showWorkspace;
   elWorkspaceView.hidden = !showWorkspace;
-  elBtnNewImage.hidden = !showWorkspace;
   elMobileFileRow.hidden = !showWorkspace;
 
   updateStatusIndicator();
   updateRerunEmphasis();
 
   if (!showWorkspace) {
+    closePopover();
     closeOptionsSheet();
     elBtnCancel.hidden = true;
     elEmptyError.hidden = status.kind !== "error";
@@ -520,7 +533,8 @@ function renderAll(): void {
   elBtnCancel.hidden = !isRunning;
   elBtnRerun.disabled = isRunning;
   elBtnSheetApply.disabled = isRunning;
-  elBtnCopy.disabled = currentPage === null;
+  elBtnCopyPrimary.disabled = currentPage === null;
+  elBtnCopyIcon.disabled = currentPage === null;
   elBtnDownload.disabled = currentPage === null;
 
   renderProgress();
@@ -606,7 +620,7 @@ async function handleBlob(blob: Blob, name: string, suggestedDpi: number | null)
     revokePreviousImage(image);
     zoomScale = null;
     if (suggestedDpi !== null) {
-      elOptDpi.value = String(suggestedDpi);
+      selectedDpi = suggestedDpi;
       syncOptionsUi();
     }
     runOcr(image);
@@ -632,38 +646,34 @@ function cancelActiveJob(): void {
   renderAll();
 }
 
-function buildSampleStrip(): void {
+function buildSampleGrid(): void {
   elSampleList.replaceChildren();
   for (const sample of SAMPLES) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "sample-card";
+    btn.className = "sample-btn";
     btn.dataset["sampleId"] = sample.id;
 
-    const thumbWrap = document.createElement("span");
-    thumbWrap.className = "sample-thumb-wrap";
-    const thumb = document.createElement("img");
-    thumb.className = "sample-thumb";
-    thumb.src = sample.url;
-    thumb.alt = sample.label;
-    thumbWrap.appendChild(thumb);
-    btn.appendChild(thumbWrap);
+    const frame = document.createElement("span");
+    frame.className = "sample-frame";
+    const img = document.createElement("img");
+    img.className = "sample-img";
+    img.src = sample.url;
+    img.alt = sample.label;
+    frame.appendChild(img);
+    btn.appendChild(frame);
 
-    const caption = document.createElement("span");
-    caption.className = "sample-caption";
-    const name = document.createElement("span");
-    name.className = "sample-name";
-    name.textContent = sample.label;
-    const sep = document.createElement("span");
-    sep.className = "sample-sep";
-    sep.textContent = DOT_SEP;
+    const metaWrap = document.createElement("span");
+    metaWrap.className = "sample-caption";
+    const title = document.createElement("span");
+    title.className = "sample-title";
+    title.textContent = sample.label;
     const meta = document.createElement("span");
     meta.className = "sample-meta";
     meta.textContent = sample.meta;
-    caption.appendChild(name);
-    caption.appendChild(sep);
-    caption.appendChild(meta);
-    btn.appendChild(caption);
+    metaWrap.appendChild(title);
+    metaWrap.appendChild(meta);
+    btn.appendChild(metaWrap);
 
     btn.addEventListener("click", async () => {
       try {
@@ -691,13 +701,28 @@ function currentExportText(): string {
   return outputMode === "plain" ? currentPage.plainText : currentPage.markdown;
 }
 
-elDropzone.addEventListener("click", () => elFileInput.click());
-elDropzone.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" || event.key === " ") {
-    event.preventDefault();
-    elFileInput.click();
+async function copyCurrentText(): Promise<void> {
+  const text = currentExportText();
+  if (text.length === 0) {
+    return;
   }
-});
+  try {
+    await navigator.clipboard.writeText(text);
+    elBtnCopyPrimary.textContent = "복사됨";
+    elCopyIcon.style.display = "none";
+    elCopyCheckIcon.style.display = "block";
+    showToast("복사됨");
+    window.setTimeout(() => {
+      elBtnCopyPrimary.textContent = "텍스트 복사";
+      elCopyIcon.style.display = "block";
+      elCopyCheckIcon.style.display = "none";
+    }, 1500);
+  } catch {
+    showToast("복사 실패");
+  }
+}
+
+elBtnChooseFile.addEventListener("click", () => elFileInput.click());
 
 elFileInput.addEventListener("change", () => {
   const file = elFileInput.files?.[0];
@@ -707,29 +732,34 @@ elFileInput.addEventListener("change", () => {
   }
 });
 
-elDropzone.addEventListener("dragover", (event) => {
+window.addEventListener("dragenter", (event) => {
+  if (!event.dataTransfer?.types.includes("Files")) {
+    return;
+  }
   event.preventDefault();
-  elDropzone.classList.add("dragover");
+  dragDepth += 1;
+  elDragOverlay.hidden = false;
 });
 
-elDropzone.addEventListener("dragleave", () => {
-  elDropzone.classList.remove("dragover");
-});
-
-elDropzone.addEventListener("drop", (event) => {
-  event.preventDefault();
-  elDropzone.classList.remove("dragover");
-  const file = event.dataTransfer?.files?.[0];
-  if (file !== undefined) {
-    void handleBlob(file, file.name, null);
+window.addEventListener("dragover", (event) => {
+  if (event.dataTransfer?.types.includes("Files")) {
+    event.preventDefault();
   }
 });
 
-window.addEventListener("dragover", (event) => event.preventDefault());
+window.addEventListener("dragleave", () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) {
+    elDragOverlay.hidden = true;
+  }
+});
+
 window.addEventListener("drop", (event) => {
   event.preventDefault();
+  dragDepth = 0;
+  elDragOverlay.hidden = true;
   const file = event.dataTransfer?.files?.[0];
-  if (file !== undefined && !elWorkspaceView.hidden) {
+  if (file !== undefined) {
     void handleBlob(file, file.name, null);
   }
 });
@@ -752,45 +782,59 @@ window.addEventListener("paste", (event) => {
   }
 });
 
+document.addEventListener("click", (event) => {
+  if (elSettingsPopover.hidden) {
+    return;
+  }
+  const target = event.target;
+  if (target instanceof Node && !elSettingsPopover.contains(target) && !elBtnSettings.contains(target)) {
+    closePopover();
+  }
+});
+
 window.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !elOptionsSheet.hidden) {
+  if (event.key === "Escape") {
+    closePopover();
     closeOptionsSheet();
   }
 });
 
-elBtnNewImage.addEventListener("click", () => {
-  if (activeJobId !== null) {
-    activeJobId = null;
-    stopTimer();
-    terminateWorker();
-  }
-  revokePreviousImage(null);
-  currentPage = null;
-  lastRunOptions = null;
-  hoveredKey = null;
-  lockedKey = null;
-  status = { kind: "idle" };
-  renderAll();
-});
+elBtnBack.addEventListener("click", returnToEmpty);
+elBtnBackMobile.addEventListener("click", returnToEmpty);
 
-elOptDpi.addEventListener("change", syncOptionsUi);
-elOptLm.addEventListener("change", syncOptionsUi);
-elOptConf.addEventListener("input", syncOptionsUi);
-
-elSheetDpi.addEventListener("change", () => {
-  elOptDpi.value = elSheetDpi.value;
+elOptLmSelect.addEventListener("change", () => {
+  languageModel = elOptLmSelect.value === "on";
   syncOptionsUi();
 });
+
 elSheetLm.addEventListener("change", () => {
-  elOptLm.checked = elSheetLm.checked;
+  languageModel = elSheetLm.checked;
   syncOptionsUi();
 });
+
+document.querySelectorAll<HTMLButtonElement>("[data-dpi]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const val = Number(btn.dataset["dpi"]);
+    if (Number.isFinite(val)) {
+      selectedDpi = val;
+      syncOptionsUi();
+    }
+  });
+});
+
+elOptConf.addEventListener("input", syncOptionsUi);
 elSheetConf.addEventListener("input", () => {
   elOptConf.value = elSheetConf.value;
   syncOptionsUi();
 });
 
+elBtnSettings.addEventListener("click", togglePopover);
+elBtnOpenSheet.addEventListener("click", openOptionsSheet);
+elBtnCloseSheet.addEventListener("click", closeOptionsSheet);
+elSheetBackdrop.addEventListener("click", closeOptionsSheet);
+
 elBtnRerun.addEventListener("click", () => {
+  closePopover();
   if (currentImage !== null) {
     runOcr(currentImage);
   }
@@ -802,10 +846,6 @@ elBtnSheetApply.addEventListener("click", () => {
     runOcr(currentImage);
   }
 });
-
-elBtnOpenSheet.addEventListener("click", openOptionsSheet);
-elBtnCloseSheet.addEventListener("click", closeOptionsSheet);
-elSheetBackdrop.addEventListener("click", closeOptionsSheet);
 
 elBtnCancel.addEventListener("click", cancelActiveJob);
 
@@ -820,6 +860,11 @@ bindLayerToggle(elLayerWords, "words");
 bindLayerToggle(elLayerLines, "lines");
 bindLayerToggle(elLayerTables, "tables");
 bindLayerToggle(elLayerRules, "rules");
+
+elToggleOverlay.addEventListener("change", () => {
+  showOverlay = elToggleOverlay.checked;
+  renderOverlay();
+});
 
 elZoomOut.addEventListener("click", () => {
   if (currentImage === null) {
@@ -861,26 +906,8 @@ document.querySelectorAll<HTMLButtonElement>("[data-mobile-tab]").forEach((btn) 
   });
 });
 
-elBtnCopy.addEventListener("click", async () => {
-  const text = currentExportText();
-  if (text.length === 0) {
-    return;
-  }
-  try {
-    await navigator.clipboard.writeText(text);
-    elBtnCopyLabel.textContent = "복사됨";
-    elCopyIcon.style.display = "none";
-    elCopyCheckIcon.style.display = "block";
-    showToast("복사됨");
-    window.setTimeout(() => {
-      elBtnCopyLabel.textContent = "복사";
-      elCopyIcon.style.display = "block";
-      elCopyCheckIcon.style.display = "none";
-    }, 1500);
-  } catch {
-    showToast("복사 실패");
-  }
-});
+elBtnCopyPrimary.addEventListener("click", () => void copyCurrentText());
+elBtnCopyIcon.addEventListener("click", () => void copyCurrentText());
 
 elBtnDownload.addEventListener("click", () => {
   const text = currentExportText();
@@ -900,6 +927,6 @@ elBtnDownload.addEventListener("click", () => {
   URL.revokeObjectURL(url);
 });
 
-buildSampleStrip();
+buildSampleGrid();
 syncOptionsUi();
 renderAll();

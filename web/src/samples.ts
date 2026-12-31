@@ -19,7 +19,7 @@ export const SAMPLES: readonly SampleDocument[] = [
   {
     id: "table",
     label: "논문 표",
-    meta: "300 DPI",
+    meta: "표 1 \u00b7 300 DPI",
     fileName: "table.png",
     url: "/samples/table.png",
     dpi: 300,

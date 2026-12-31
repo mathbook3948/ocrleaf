@@ -72,6 +72,7 @@ fn lets_a_feat_commit_to_unpublished_tools_docs_and_ci_leave_the_changelog_alone
         commit_problems(
             "feat(xtask): check the docs index",
             &[
+                "crates/ocrleaf-wasm/src/lib.rs",
                 "crates/xtask/src/main.rs",
                 "fuzz/fuzz_targets/convert.rs",
                 "docs/quality/check-tiers.md",
@@ -80,6 +81,8 @@ fn lets_a_feat_commit_to_unpublished_tools_docs_and_ci_leave_the_changelog_alone
                 ".agents/skills/tdd/SKILL.md",
                 ".github/workflows/check.yml",
                 "mise.toml",
+                "web/src/main.ts",
+                "wrangler.jsonc",
             ]
         )
         .is_empty()

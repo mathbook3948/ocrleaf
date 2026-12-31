@@ -170,3 +170,23 @@ jobs:
       - run: cargo run --quiet --package xtask -- commits "$BASE"
         env:
           BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          shared-key: web
+      - run: rustup target add wasm32-unknown-unknown
+      - shell: bash
+        run: |
+          version="0.2.132"
+          curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${version}/wasm-bindgen-${version}-x86_64-unknown-linux-musl.tar.gz" |
+            tar -xz --strip-components=1 -C "${CARGO_HOME:-$HOME/.cargo}/bin" "wasm-bindgen-${version}-x86_64-unknown-linux-musl/wasm-bindgen"
+      - run: npm --prefix web ci
+      - run: npm --prefix web run build

@@ -188,5 +188,5 @@ jobs:
           version="0.2.132"
           curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${version}/wasm-bindgen-${version}-x86_64-unknown-linux-musl.tar.gz" |
             tar -xz --strip-components=1 -C "${CARGO_HOME:-$HOME/.cargo}/bin" "wasm-bindgen-${version}-x86_64-unknown-linux-musl/wasm-bindgen"
-      - run: npm --prefix web ci
-      - run: npm --prefix web run build
+      - run: bun install --cwd web --frozen-lockfile
+      - run: bun run --cwd web build

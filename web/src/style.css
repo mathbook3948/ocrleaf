@@ -113,6 +113,15 @@ select {
   margin-bottom: 20px;
 }
 
+.empty-wordmark {
+  margin: 0 0 8px;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+}
+
 .empty-title {
   margin: 0;
   font-size: 24px;
@@ -511,7 +520,7 @@ select {
   top: calc(100% + 6px);
   left: 0;
   z-index: 40;
-  width: 240px;
+  width: 264px;
   padding: 12px;
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
@@ -519,6 +528,27 @@ select {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.pop-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.pop-check-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.pop-help {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-tertiary);
 }
 
 .pop-section {

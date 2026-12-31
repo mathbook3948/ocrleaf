@@ -15,6 +15,7 @@
       <main class="main">
         <section id="empty-view" class="empty-view">
           <div class="empty-head">
+            <div class="empty-wordmark">ocrleaf</div>
             <h1 class="empty-title">문서 이미지에서 텍스트와 표 추출</h1>
             <p class="empty-desc">브라우저 안에서만 처리하고 외부로는 보내지 않습니다.</p>
           </div>
@@ -74,17 +75,6 @@
               </button>
               <span id="file-name" class="file-name"></span>
               <span id="meta-summary" class="meta-summary"></span>
-              <span class="toolbar-divider" aria-hidden="true"></span>
-
-              <span class="select-wrap">
-                <select id="opt-lm-select" class="ctrl-select" aria-label="언어 모델">
-                  <option value="on">언어 모델 켬</option>
-                  <option value="off">언어 모델 끔</option>
-                </select>
-                <svg class="icon icon-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
-              </span>
 
               <div class="popover-anchor">
                 <button id="btn-settings" type="button" class="ctrl-btn ctrl-secondary" aria-expanded="false" aria-controls="settings-popover">
@@ -118,6 +108,14 @@
                       <span id="opt-conf-val" class="pop-val">0.20</span>
                     </div>
                     <input id="opt-conf" class="range-input" type="range" min="0" max="0.9" step="0.05" value="0.2" aria-label="최소 신뢰도" />
+                  </div>
+
+                  <div class="pop-section">
+                    <label class="pop-check-row">
+                      <span class="pop-check-label">문맥에 맞게 글자 보정</span>
+                      <input id="opt-lm" class="checkbox-input" type="checkbox" checked />
+                    </label>
+                    <p class="pop-help">앞뒤 글자 조합을 함께 보고 결과를 보정합니다. 끄면 조금 빠르지만 오인식이 늘 수 있습니다.</p>
                   </div>
 
                   <div class="pop-section">
@@ -261,10 +259,13 @@
               <button type="button" class="pop-seg-btn active" data-dpi="300">300</button>
             </div>
           </div>
-          <label class="sheet-row">
-            <span>언어 모델</span>
-            <input id="sheet-lm" class="checkbox-input" type="checkbox" checked />
-          </label>
+          <div class="pop-section">
+            <label class="sheet-row">
+              <span>문맥에 맞게 글자 보정</span>
+              <input id="sheet-lm" class="checkbox-input" type="checkbox" checked />
+            </label>
+            <p class="pop-help">앞뒤 글자 조합을 함께 보고 결과를 보정합니다. 끄면 조금 빠르지만 오인식이 늘 수 있습니다.</p>
+          </div>
           <div class="pop-section">
             <div class="pop-range-head">
               <span class="pop-label">최소 신뢰도</span>

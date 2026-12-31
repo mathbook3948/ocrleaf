@@ -50,11 +50,11 @@ const elDragOverlay = getElement("drag-overlay", HTMLDivElement);
 const elBtnBack = getElement("btn-back", HTMLButtonElement);
 const elFileName = getElement("file-name", HTMLSpanElement);
 const elMetaSummary = getElement("meta-summary", HTMLSpanElement);
-const elOptLmSelect = getElement("opt-lm-select", HTMLSelectElement);
 const elBtnSettings = getElement("btn-settings", HTMLButtonElement);
 const elSettingsPopover = getElement("settings-popover", HTMLDivElement);
 const elOptConf = getElement("opt-conf", HTMLInputElement);
 const elOptConfVal = getElement("opt-conf-val", HTMLSpanElement);
+const elOptLm = getElement("opt-lm", HTMLInputElement);
 const elBtnCancel = getElement("btn-cancel", HTMLButtonElement);
 const elBtnRerun = getElement("btn-rerun", HTMLButtonElement);
 const elBtnCopyPrimary = getElement("btn-copy-primary", HTMLButtonElement);
@@ -164,7 +164,7 @@ function syncOptionsUi(): void {
   elOptConfVal.textContent = confText;
   elSheetConf.value = elOptConf.value;
   elSheetConfVal.textContent = confText;
-  elOptLmSelect.value = languageModel ? "on" : "off";
+  elOptLm.checked = languageModel;
   elSheetLm.checked = languageModel;
   document.querySelectorAll<HTMLButtonElement>("[data-dpi]").forEach((btn) => {
     const active = Number(btn.dataset["dpi"]) === selectedDpi;
@@ -781,8 +781,8 @@ window.addEventListener("keydown", (event) => {
 elBtnBack.addEventListener("click", returnToEmpty);
 elBtnBackMobile.addEventListener("click", returnToEmpty);
 
-elOptLmSelect.addEventListener("change", () => {
-  languageModel = elOptLmSelect.value === "on";
+elOptLm.addEventListener("change", () => {
+  languageModel = elOptLm.checked;
   syncOptionsUi();
 });
 

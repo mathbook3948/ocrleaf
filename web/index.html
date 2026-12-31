@@ -4,11 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>ocrleaf</title>
-    <link
-      rel="preconnect"
-      href="https://cdn.jsdelivr.net"
-      crossorigin
-    />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
@@ -27,14 +23,14 @@
               <span class="status-dot" aria-hidden="true"></span>
               <span id="status-label"></span>
             </span>
-            <button id="btn-cancel" type="button" class="btn btn-secondary btn-sm" hidden>취소</button>
-            <button id="btn-new-image" type="button" class="btn btn-secondary btn-sm" hidden>다른 이미지</button>
+            <button id="btn-cancel" type="button" class="btn btn-secondary" hidden>취소</button>
+            <button id="btn-new-image" type="button" class="btn btn-secondary" hidden>다른 이미지</button>
           </div>
         </div>
 
         <div id="mobile-file-row" class="mobile-file-row" hidden>
           <span id="mobile-file-name" class="mobile-file-name"></span>
-          <button id="btn-open-sheet" type="button" class="btn btn-secondary btn-sm" aria-haspopup="dialog" aria-controls="options-sheet">옵션</button>
+          <button id="btn-open-sheet" type="button" class="btn btn-secondary" aria-haspopup="dialog" aria-controls="options-sheet">옵션</button>
         </div>
       </header>
 
@@ -45,10 +41,13 @@
 
           <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="이미지 파일 선택 또는 끌어다 놓기">
             <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden />
-            <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round" />
-              <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" />
-            </svg>
+            <span class="dropzone-icon-wrap" aria-hidden="true">
+              <svg class="icon icon-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+            </span>
             <span class="dropzone-label">PNG, JPEG, WebP 끌어다 놓기, 선택 또는 Ctrl+V</span>
           </div>
 
@@ -72,25 +71,31 @@
             <div class="toolbar-controls">
               <label class="control-item">
                 <span class="control-label">DPI</span>
-                <select id="opt-dpi" class="select-input">
-                  <option value="auto">자동(300)</option>
-                  <option value="300">300</option>
-                  <option value="200">200</option>
-                  <option value="150">150</option>
-                </select>
+                <span class="select-wrap">
+                  <select id="opt-dpi" class="select-input">
+                    <option value="auto">자동(300)</option>
+                    <option value="300">300</option>
+                    <option value="200">200</option>
+                    <option value="150">150</option>
+                  </select>
+                  <svg class="icon icon-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </span>
               </label>
 
               <label class="control-check">
-                <input id="opt-lm" type="checkbox" checked />
+                <input id="opt-lm" class="checkbox-input" type="checkbox" checked />
                 <span>언어 모델</span>
               </label>
 
-              <label class="control-item">
-                <span class="control-label">신뢰도 <span id="opt-conf-val" class="mono-num">0.20</span></span>
+              <label class="control-item control-range">
+                <span class="control-label">신뢰도</span>
                 <input id="opt-conf" class="range-input" type="range" min="0" max="0.9" step="0.05" value="0.2" />
+                <span id="opt-conf-val" class="range-val">0.20</span>
               </label>
 
-              <button id="btn-rerun" type="button" class="btn btn-secondary btn-sm">다시 인식</button>
+              <button id="btn-rerun" type="button" class="btn btn-secondary">다시 인식</button>
             </div>
           </div>
 
@@ -108,17 +113,26 @@
           <div id="split-panes" class="split-panes" data-mobile-tab="overlay">
             <div class="pane pane-image">
               <div class="subtoolbar">
-                <div class="layer-toggles" role="group" aria-label="오버레이 레이어">
-                  <button id="layer-words" type="button" class="toggle-btn" aria-pressed="true">단어</button>
-                  <button id="layer-lines" type="button" class="toggle-btn" aria-pressed="false">줄</button>
-                  <button id="layer-tables" type="button" class="toggle-btn" aria-pressed="true">표</button>
-                  <button id="layer-rules" type="button" class="toggle-btn" aria-pressed="false">규칙선</button>
+                <div class="segmented" role="group" aria-label="오버레이 레이어">
+                  <button id="layer-words" type="button" class="seg-btn" aria-pressed="true">단어</button>
+                  <button id="layer-lines" type="button" class="seg-btn" aria-pressed="false">줄</button>
+                  <button id="layer-tables" type="button" class="seg-btn" aria-pressed="true">표</button>
+                  <button id="layer-rules" type="button" class="seg-btn" aria-pressed="false">규칙선</button>
                 </div>
 
-                <div class="zoom-controls" role="group" aria-label="확대/축소">
-                  <button id="zoom-out" type="button" class="tool-btn tool-icon" aria-label="축소">-</button>
+                <div class="zoom-controls" role="group" aria-label="확대 및 축소">
+                  <button id="zoom-out" type="button" class="tool-btn tool-icon" aria-label="축소" title="축소">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                  </button>
                   <button id="zoom-fit" type="button" class="tool-btn tool-zoom">맞춤</button>
-                  <button id="zoom-in" type="button" class="tool-btn tool-icon" aria-label="확대">+</button>
+                  <button id="zoom-in" type="button" class="tool-btn tool-icon" aria-label="확대" title="확대">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                  </button>
                 </div>
               </div>
 
@@ -141,14 +155,30 @@
 
             <div class="pane pane-text">
               <div class="subtoolbar">
-                <div class="output-tabs" role="tablist" aria-label="결과 보기">
-                  <button id="tab-plain" type="button" class="tab-btn active" role="tab" aria-selected="true" data-output-mode="plain">텍스트</button>
-                  <button id="tab-markdown" type="button" class="tab-btn" role="tab" aria-selected="false" data-output-mode="markdown">표</button>
+                <div class="segmented" role="tablist" aria-label="결과 보기">
+                  <button id="tab-plain" type="button" class="seg-btn active" role="tab" aria-selected="true" data-output-mode="plain">텍스트</button>
+                  <button id="tab-markdown" type="button" class="seg-btn" role="tab" aria-selected="false" data-output-mode="markdown">표</button>
                 </div>
 
                 <div class="output-actions">
-                  <button id="btn-copy" type="button" class="tool-btn">복사</button>
-                  <button id="btn-download" type="button" class="tool-btn">다운로드</button>
+                  <button id="btn-copy" type="button" class="tool-btn tool-labeled">
+                    <svg id="copy-icon" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                    </svg>
+                    <svg id="copy-check-icon" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span id="btn-copy-label">복사</span>
+                  </button>
+                  <button id="btn-download" type="button" class="tool-btn tool-labeled tool-accent">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="7 10 12 15 17 10" />
+                      <line x1="12" y1="15" x2="12" y2="3" />
+                    </svg>
+                    <span>다운로드</span>
+                  </button>
                 </div>
               </div>
 
@@ -171,24 +201,37 @@
       <div id="options-sheet" class="options-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
         <div class="sheet-head">
           <h2 id="sheet-title" class="sheet-title">인식 옵션</h2>
-          <button id="btn-close-sheet" type="button" class="tool-btn tool-icon" aria-label="닫기">×</button>
+          <button id="btn-close-sheet" type="button" class="tool-btn tool-icon" aria-label="닫기" title="닫기">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
         </div>
         <div class="sheet-body">
           <label class="sheet-row">
             <span>DPI</span>
-            <select id="sheet-dpi" class="select-input">
-              <option value="auto">자동(300)</option>
-              <option value="300">300</option>
-              <option value="200">200</option>
-              <option value="150">150</option>
-            </select>
+            <span class="select-wrap">
+              <select id="sheet-dpi" class="select-input">
+                <option value="auto">자동(300)</option>
+                <option value="300">300</option>
+                <option value="200">200</option>
+                <option value="150">150</option>
+              </select>
+              <svg class="icon icon-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </span>
           </label>
           <label class="sheet-row">
             <span>언어 모델</span>
-            <input id="sheet-lm" type="checkbox" checked />
+            <input id="sheet-lm" class="checkbox-input" type="checkbox" checked />
           </label>
           <label class="sheet-row sheet-row-col">
-            <span>신뢰도 <span id="sheet-conf-val" class="mono-num">0.20</span></span>
+            <span class="sheet-range-head">
+              <span>신뢰도</span>
+              <span id="sheet-conf-val" class="range-val">0.20</span>
+            </span>
             <input id="sheet-conf" class="range-input" type="range" min="0" max="0.9" step="0.05" value="0.2" />
           </label>
           <button id="btn-sheet-apply" type="button" class="btn btn-primary sheet-apply">다시 인식</button>

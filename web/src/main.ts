@@ -82,6 +82,9 @@ const elSelectedInfo = getElement("selected-info", HTMLSpanElement);
 const elTabPlain = getElement("tab-plain", HTMLButtonElement);
 const elTabMarkdown = getElement("tab-markdown", HTMLButtonElement);
 const elBtnCopy = getElement("btn-copy", HTMLButtonElement);
+const elBtnCopyLabel = getElement("btn-copy-label", HTMLSpanElement);
+const elCopyIcon = getSvgElement("copy-icon");
+const elCopyCheckIcon = getSvgElement("copy-check-icon");
 const elBtnDownload = getElement("btn-download", HTMLButtonElement);
 const elPlainOutput = getElement("plain-output", HTMLDivElement);
 const elMarkdownOutput = getElement("markdown-output", HTMLDivElement);
@@ -143,6 +146,14 @@ function readOptions(): OcrOptions {
   };
 }
 
+function updateRangeFill(input: HTMLInputElement): void {
+  const min = Number(input.min || "0");
+  const max = Number(input.max || "1");
+  const val = Number(input.value);
+  const pct = max > min ? Math.min(100, Math.max(0, ((val - min) / (max - min)) * 100)) : 0;
+  input.style.setProperty("--range-pct", `${pct}%`);
+}
+
 function syncOptionsUi(): void {
   const conf = Number(elOptConf.value);
   const confText = Number.isFinite(conf) ? conf.toFixed(2) : "0.20";
@@ -151,6 +162,8 @@ function syncOptionsUi(): void {
   elSheetLm.checked = elOptLm.checked;
   elSheetConf.value = elOptConf.value;
   elSheetConfVal.textContent = confText;
+  updateRangeFill(elOptConf);
+  updateRangeFill(elSheetConf);
   updateRerunEmphasis();
 }
 
@@ -624,24 +637,13 @@ function buildSampleStrip(): void {
   for (const sample of SAMPLES) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "sample-item";
+    btn.className = "sample-link";
     btn.dataset["sampleId"] = sample.id;
-
-    const thumb = document.createElement("img");
-    thumb.className = "sample-thumb";
-    thumb.src = sample.url;
-    thumb.alt = "";
-    btn.appendChild(thumb);
 
     const label = document.createElement("span");
     label.className = "sample-label";
-    label.textContent = sample.label;
+    label.textContent = `${sample.label}${DOT_SEP}${sample.meta}`;
     btn.appendChild(label);
-
-    const meta = document.createElement("span");
-    meta.className = "sample-meta";
-    meta.textContent = sample.meta;
-    btn.appendChild(meta);
 
     btn.addEventListener("click", async () => {
       try {
@@ -846,10 +848,14 @@ elBtnCopy.addEventListener("click", async () => {
   }
   try {
     await navigator.clipboard.writeText(text);
-    elBtnCopy.textContent = "복사됨";
+    elBtnCopyLabel.textContent = "복사됨";
+    elCopyIcon.style.display = "none";
+    elCopyCheckIcon.style.display = "block";
     showToast("복사됨");
     window.setTimeout(() => {
-      elBtnCopy.textContent = "복사";
+      elBtnCopyLabel.textContent = "복사";
+      elCopyIcon.style.display = "block";
+      elCopyCheckIcon.style.display = "none";
     }, 1500);
   } catch {
     showToast("복사 실패");

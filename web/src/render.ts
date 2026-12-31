@@ -35,7 +35,7 @@ export function buildOverlaySvg(
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.replaceChildren();
 
-  const strokeUnit = Math.max(1, Math.max(width, height) / 900);
+  const unit = Math.max(1, Math.max(width, height) / 900);
 
   if (layers.rules) {
     const rulesGroup = document.createElementNS(SVG_NS, "g");
@@ -46,7 +46,7 @@ export function buildOverlaySvg(
       line.setAttribute("y1", String(rule.y0));
       line.setAttribute("x2", String(rule.x1));
       line.setAttribute("y2", String(rule.y1));
-      line.setAttribute("stroke-width", String(strokeUnit * 1.4));
+      line.setAttribute("stroke-width", String(unit * 1.1));
       rulesGroup.appendChild(line);
     }
     svg.appendChild(rulesGroup);
@@ -61,8 +61,8 @@ export function buildOverlaySvg(
       rect.setAttribute("y", String(table.bounds.y0));
       rect.setAttribute("width", String(Math.max(1, table.bounds.x1 - table.bounds.x0)));
       rect.setAttribute("height", String(Math.max(1, table.bounds.y1 - table.bounds.y0)));
-      rect.setAttribute("stroke-width", String(strokeUnit * 2.2));
-      rect.setAttribute("stroke-dasharray", `${strokeUnit * 5} ${strokeUnit * 3}`);
+      rect.setAttribute("stroke-width", String(unit));
+      rect.setAttribute("stroke-dasharray", `${unit * 4} ${unit * 3}`);
       const title = document.createElementNS(SVG_NS, "title");
       title.textContent = `표 ${index + 1} (${table.rows.length}행)`;
       rect.appendChild(title);
@@ -80,10 +80,10 @@ export function buildOverlaySvg(
       rect.setAttribute("y", String(line.bounds.y0));
       rect.setAttribute("width", String(Math.max(1, line.bounds.x1 - line.bounds.x0)));
       rect.setAttribute("height", String(Math.max(1, line.bounds.y1 - line.bounds.y0)));
-      rect.setAttribute("stroke-width", String(strokeUnit * 1.1));
+      rect.setAttribute("stroke-width", String(unit));
       rect.dataset["line"] = String(lineIndex);
       const title = document.createElementNS(SVG_NS, "title");
-      title.textContent = `줄 ${lineIndex + 1}: ${line.text}`;
+      title.textContent = `줄 ${lineIndex + 1}`;
       rect.appendChild(title);
       linesGroup.appendChild(rect);
     });
@@ -102,13 +102,12 @@ export function buildOverlaySvg(
         rect.setAttribute("y", String(word.bounds.y0));
         rect.setAttribute("width", String(Math.max(1, word.bounds.x1 - word.bounds.x0)));
         rect.setAttribute("height", String(Math.max(1, word.bounds.y1 - word.bounds.y0)));
-        rect.setAttribute("rx", String(strokeUnit));
-        rect.setAttribute("stroke-width", String(strokeUnit * 1.15));
+        rect.setAttribute("stroke-width", String(tier === "low" ? unit * 1.5 : unit));
         rect.setAttribute("class", `word-box conf-${tier}`);
         rect.dataset["key"] = key;
         const pct = Math.round(word.confidence * 100);
         const title = document.createElementNS(SVG_NS, "title");
-        title.textContent = `${word.text} (신뢰도 ${pct}%)`;
+        title.textContent = `${word.text} ${pct}%`;
         rect.appendChild(title);
         rect.addEventListener("mouseenter", () => callbacks.onHoverWord(key));
         rect.addEventListener("mouseleave", () => callbacks.onHoverWord(null));
@@ -132,7 +131,7 @@ export function buildPlainTextView(
   if (page.lines.length === 0) {
     const empty = document.createElement("p");
     empty.className = "empty-result";
-    empty.textContent = "인식된 텍스트가 없습니다. DPI나 최소 신뢰도 설정을 조정해 보세요.";
+    empty.textContent = "인식된 텍스트가 없습니다.";
     container.appendChild(empty);
     return;
   }
@@ -165,7 +164,7 @@ export function buildPlainTextView(
         span.className = `word-chip conf-${tier}`;
         span.dataset["key"] = key;
         span.textContent = word.text;
-        span.title = `신뢰도 ${Math.round(word.confidence * 100)}%`;
+        span.title = `${Math.round(word.confidence * 100)}%`;
         span.addEventListener("mouseenter", () => callbacks.onHoverWord(key));
         span.addEventListener("mouseleave", () => callbacks.onHoverWord(null));
         span.addEventListener("click", () => callbacks.onClickWord(key));

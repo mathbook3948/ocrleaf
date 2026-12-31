@@ -59,7 +59,13 @@ export type WorkerRequest = {
 
 export type WorkerResponse =
   | { readonly kind: "engine_ready" }
-  | { readonly kind: "stage"; readonly jobId: number; readonly stage: WorkerStage }
+  | {
+      readonly kind: "stage";
+      readonly jobId: number;
+      readonly stage: WorkerStage;
+      readonly loadedBytes?: number;
+      readonly totalBytes?: number;
+    }
   | { readonly kind: "done"; readonly jobId: number; readonly elapsedMs: number; readonly page: OcrPage }
   | { readonly kind: "error"; readonly jobId: number; readonly message: string };
 
@@ -87,11 +93,26 @@ export interface LoadedImage {
 export type AppStatus =
   | { readonly kind: "idle" }
   | { readonly kind: "decoding"; readonly name: string }
-  | { readonly kind: "running"; readonly image: LoadedImage; readonly stage: WorkerStage; readonly startedAt: number }
+  | {
+      readonly kind: "running";
+      readonly image: LoadedImage;
+      readonly stage: WorkerStage;
+      readonly startedAt: number;
+      readonly loadedBytes: number;
+      readonly totalBytes: number;
+    }
   | { readonly kind: "done"; readonly image: LoadedImage; readonly page: OcrPage; readonly elapsedMs: number }
   | { readonly kind: "error"; readonly image: LoadedImage | null; readonly message: string };
 
-export type EngineState = "idle" | "loading" | "ready";
+export type EngineState = "idle" | "loading" | "ready" | "error";
+
+export function optionsEqual(a: OcrOptions, b: OcrOptions): boolean {
+  return (
+    a.dpi === b.dpi &&
+    a.languageModel === b.languageModel &&
+    Math.abs(a.minConfidence - b.minConfidence) < 0.001
+  );
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -202,7 +223,7 @@ function parseTable(value: unknown): Table | null {
 
 export function parseOcrPage(input: unknown): OcrPage {
   if (!isRecord(input)) {
-    throw new Error("OCR 응답 형식이 올바르지 않습니다.");
+    throw new Error("OCR 응답 형식이 맞지 않습니다.");
   }
   const rawLines = input["lines"];
   const rawRules = input["rules"];
@@ -220,13 +241,13 @@ export function parseOcrPage(input: unknown): OcrPage {
     typeof plainText !== "string" ||
     typeof markdown !== "string"
   ) {
-    throw new Error("OCR 응답 필드가 누락되었거나 형식이 맞지 않습니다.");
+    throw new Error("OCR 응답 필드가 누락되었습니다.");
   }
   const lines: Line[] = [];
   for (const item of rawLines) {
     const line = parseLine(item);
     if (line === null) {
-      throw new Error("줄 데이터 형식이 올바르지 않습니다.");
+      throw new Error("줄 데이터 형식이 맞지 않습니다.");
     }
     lines.push(line);
   }
@@ -234,7 +255,7 @@ export function parseOcrPage(input: unknown): OcrPage {
   for (const item of rawRules) {
     const rule = parseRule(item);
     if (rule === null) {
-      throw new Error("규칙선 데이터 형식이 올바르지 않습니다.");
+      throw new Error("규칙선 데이터 형식이 맞지 않습니다.");
     }
     rules.push(rule);
   }
@@ -242,7 +263,7 @@ export function parseOcrPage(input: unknown): OcrPage {
   for (const item of rawTables) {
     const table = parseTable(item);
     if (table === null) {
-      throw new Error("표 데이터 형식이 올바르지 않습니다.");
+      throw new Error("표 데이터 형식이 맞지 않습니다.");
     }
     tables.push(table);
   }
@@ -296,7 +317,9 @@ export function isWorkerResponse(value: unknown): value is WorkerResponse {
   }
   if (kind === "stage") {
     const stage = value["stage"];
-    return isFiniteNumber(value["jobId"]) && (stage === "loading_engine" || stage === "recognizing");
+    const loadedOk = value["loadedBytes"] === undefined || isFiniteNumber(value["loadedBytes"]);
+    const totalOk = value["totalBytes"] === undefined || isFiniteNumber(value["totalBytes"]);
+    return isFiniteNumber(value["jobId"]) && (stage === "loading_engine" || stage === "recognizing") && loadedOk && totalOk;
   }
   if (kind === "done") {
     return isFiniteNumber(value["jobId"]) && isFiniteNumber(value["elapsedMs"]) && isOcrPage(value["page"]);

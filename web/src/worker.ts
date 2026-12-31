@@ -1,8 +1,9 @@
+import wasmUrl from "./wasm/ocrleaf_wasm_bg.wasm?url";
 import { parseOcrPage } from "./types";
 import type { WorkerRequest, WorkerResponse } from "./types";
 
 interface WasmModule {
-  default: (moduleOrPath?: unknown) => Promise<unknown>;
+  default: (options?: { module_or_path: ArrayBuffer | URL | string }) => Promise<unknown>;
   read_gray_json: (
     width: number,
     height: number,
@@ -12,6 +13,8 @@ interface WasmModule {
     minConfidence: number,
   ) => string;
 }
+
+const ESTIMATED_WASM_BYTES = 16_425_348;
 
 let cachedModule: Promise<WasmModule> | null = null;
 
@@ -31,14 +34,56 @@ function post(message: WorkerResponse): void {
   self.postMessage(message);
 }
 
-async function ensureEngine(): Promise<WasmModule> {
+async function fetchWasmWithProgress(jobId: number): Promise<ArrayBuffer> {
+  const response = await fetch(wasmUrl);
+  if (!response.ok) {
+    throw new Error(`엔진을 내려받지 못했습니다 (HTTP ${response.status}).`);
+  }
+  const headerLength = Number(response.headers.get("content-length") ?? 0);
+  const totalBytes = Number.isFinite(headerLength) && headerLength > 0 ? headerLength : ESTIMATED_WASM_BYTES;
+  if (response.body === null) {
+    const buffer = await response.arrayBuffer();
+    post({ kind: "stage", jobId, stage: "loading_engine", loadedBytes: buffer.byteLength, totalBytes: buffer.byteLength });
+    return buffer;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let loadedBytes = 0;
+  let lastReport = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    if (value !== undefined) {
+      chunks.push(value);
+      loadedBytes += value.byteLength;
+      const now = performance.now();
+      if (now - lastReport >= 80) {
+        lastReport = now;
+        post({ kind: "stage", jobId, stage: "loading_engine", loadedBytes, totalBytes });
+      }
+    }
+  }
+  post({ kind: "stage", jobId, stage: "loading_engine", loadedBytes, totalBytes: Math.max(totalBytes, loadedBytes) });
+  const merged = new Uint8Array(loadedBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged.buffer;
+}
+
+async function ensureEngine(jobId: number): Promise<WasmModule> {
   if (cachedModule === null) {
     cachedModule = (async () => {
       const mod: unknown = await import("./wasm/ocrleaf_wasm.js");
       if (!isWasmModule(mod)) {
-        throw new Error("WASM 모듈 인터페이스가 올바르지 않습니다.");
+        throw new Error("엔진 모듈 형식이 맞지 않습니다.");
       }
-      await mod.default();
+      const bytes = await fetchWasmWithProgress(jobId);
+      await mod.default({ module_or_path: bytes });
       post({ kind: "engine_ready" });
       return mod;
     })().catch((err: unknown) => {
@@ -78,8 +123,10 @@ self.onmessage = async (event: MessageEvent<unknown>) => {
 
   const { jobId, width, height, pixels, options } = data;
   try {
-    post({ kind: "stage", jobId, stage: "loading_engine" });
-    const engine = await ensureEngine();
+    if (cachedModule === null) {
+      post({ kind: "stage", jobId, stage: "loading_engine", loadedBytes: 0, totalBytes: ESTIMATED_WASM_BYTES });
+    }
+    const engine = await ensureEngine(jobId);
     post({ kind: "stage", jobId, stage: "recognizing" });
     const started = performance.now();
     const gray = new Uint8Array(pixels);

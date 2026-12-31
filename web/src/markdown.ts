@@ -35,12 +35,12 @@ export function renderMarkdownView(container: HTMLElement, page: OcrPage): void 
   container.replaceChildren();
 
   if (page.tables.length > 0) {
-    const previewSection = document.createElement("div");
+    const previewSection = document.createElement("section");
     previewSection.className = "md-section";
 
-    const previewLabel = document.createElement("div");
+    const previewLabel = document.createElement("h2");
     previewLabel.className = "md-section-label";
-    previewLabel.textContent = `감지된 표 (${page.tables.length}개)`;
+    previewLabel.textContent = `감지된 표 ${page.tables.length}개`;
     previewSection.appendChild(previewLabel);
 
     const owner = new Map<number, number>();
@@ -71,12 +71,12 @@ export function renderMarkdownView(container: HTMLElement, page: OcrPage): void 
     container.appendChild(previewSection);
   }
 
-  const rawSection = document.createElement("div");
+  const rawSection = document.createElement("section");
   rawSection.className = "md-section";
 
-  const rawLabel = document.createElement("div");
+  const rawLabel = document.createElement("h2");
   rawLabel.className = "md-section-label";
-  rawLabel.textContent = "Markdown 원문";
+  rawLabel.textContent = "Markdown";
   rawSection.appendChild(rawLabel);
 
   const pre = document.createElement("pre");

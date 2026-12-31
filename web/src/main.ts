@@ -637,13 +637,33 @@ function buildSampleStrip(): void {
   for (const sample of SAMPLES) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "sample-link";
+    btn.className = "sample-card";
     btn.dataset["sampleId"] = sample.id;
 
-    const label = document.createElement("span");
-    label.className = "sample-label";
-    label.textContent = `${sample.label}${DOT_SEP}${sample.meta}`;
-    btn.appendChild(label);
+    const thumbWrap = document.createElement("span");
+    thumbWrap.className = "sample-thumb-wrap";
+    const thumb = document.createElement("img");
+    thumb.className = "sample-thumb";
+    thumb.src = sample.url;
+    thumb.alt = sample.label;
+    thumbWrap.appendChild(thumb);
+    btn.appendChild(thumbWrap);
+
+    const caption = document.createElement("span");
+    caption.className = "sample-caption";
+    const name = document.createElement("span");
+    name.className = "sample-name";
+    name.textContent = sample.label;
+    const sep = document.createElement("span");
+    sep.className = "sample-sep";
+    sep.textContent = DOT_SEP;
+    const meta = document.createElement("span");
+    meta.className = "sample-meta";
+    meta.textContent = sample.meta;
+    caption.appendChild(name);
+    caption.appendChild(sep);
+    caption.appendChild(meta);
+    btn.appendChild(caption);
 
     btn.addEventListener("click", async () => {
       try {

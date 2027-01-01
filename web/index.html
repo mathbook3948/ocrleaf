@@ -17,7 +17,7 @@
           <div class="hero-grid">
             <div class="hero-left">
               <div class="empty-wordmark">ocrleaf</div>
-              <h1 class="empty-title">마크다운 OCR</h1>
+              <h1 class="empty-title">마크다운<br /><span class="title-signal">OCR</span></h1>
 
               <div id="upload-bar" class="upload-bar">
                 <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden />
@@ -40,6 +40,12 @@
             </div>
 
             <aside class="hero-preview" aria-label="인식 결과 미리보기">
+              <div class="deck-top" aria-hidden="true">
+                <span class="deck-lamp"></span>
+                <span class="deck-status">READY</span>
+                <span class="deck-model">OCRLEAF / MD</span>
+              </div>
+
               <div class="preview-meta">
                 <span id="preview-file-meta" class="preview-meta-left"></span>
                 <span id="preview-badge" class="preview-meta-right"></span>

@@ -1,5 +1,7 @@
 import "./style.css";
 import { decodeImageBlob } from "./image";
+import { SAMPLE_PREVIEWS } from "./preview-data";
+import type { SamplePreview } from "./preview-data";
 import { buildOverlaySvg, renderOutputPane } from "./render";
 import { SAMPLES } from "./samples";
 import { isWorkerResponse, optionsEqual } from "./types";
@@ -46,6 +48,13 @@ const elBtnChooseFile = getElement("btn-choose-file", HTMLButtonElement);
 const elSampleList = getElement("sample-list", HTMLDivElement);
 const elEmptyError = getElement("empty-error", HTMLParagraphElement);
 const elDragOverlay = getElement("drag-overlay", HTMLDivElement);
+const elPreviewFileMeta = getElement("preview-file-meta", HTMLSpanElement);
+const elPreviewBadge = getElement("preview-badge", HTMLSpanElement);
+const elPreviewSampleImg = getElement("preview-sample-img", HTMLImageElement);
+const elPreviewSampleSvg = getSvgElement("preview-sample-svg");
+const elPreviewMdList = getElement("preview-md-list", HTMLDivElement);
+const elPreviewTabs = getElement("preview-tabs", HTMLDivElement);
+const elBtnRunPreview = getElement("btn-run-preview", HTMLButtonElement);
 
 const elBtnBack = getElement("btn-back", HTMLButtonElement);
 const elFileName = getElement("file-name", HTMLSpanElement);
@@ -120,6 +129,9 @@ let lastRunOptions: OcrOptions | null = null;
 let timerHandle: number | null = null;
 let toastTimer: number | null = null;
 let dragDepth = 0;
+let activePreviewId = "table";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 let layers: OverlayLayers = {
   words: true,
@@ -625,6 +637,102 @@ function cancelActiveJob(): void {
   renderAll();
 }
 
+async function triggerSampleById(sampleId: string): Promise<void> {
+  const sample = SAMPLES.find((item) => item.id === sampleId);
+  if (sample === undefined) {
+    return;
+  }
+  try {
+    const res = await fetch(sample.url);
+    if (!res.ok) {
+      throw new Error(`샘플을 불러오지 못했습니다 (HTTP ${res.status}).`);
+    }
+    const blob = await res.blob();
+    await handleBlob(blob, sample.fileName, sample.dpi);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    status = { kind: "error", image: null, message };
+    renderAll();
+  }
+}
+
+function renderHeroPreview(preview: SamplePreview): void {
+  activePreviewId = preview.id;
+  elPreviewFileMeta.textContent = `${preview.fileName}${DOT_SEP}${preview.width}${TIMES}${preview.height}${DOT_SEP}${preview.dpi} DPI`;
+  elPreviewBadge.textContent = preview.badge;
+  elPreviewSampleImg.src = preview.url;
+  elPreviewSampleImg.alt = `${preview.fileName} 미리보기`;
+
+  elPreviewSampleSvg.setAttribute("viewBox", `0 0 ${preview.width} ${preview.height}`);
+  elPreviewSampleSvg.replaceChildren();
+  const unit = Math.max(1.5, Math.max(preview.width, preview.height) / 560);
+
+  for (const box of preview.tableBoxes) {
+    const rect = document.createElementNS(SVG_NS, "rect");
+    rect.setAttribute("x", String(box.x));
+    rect.setAttribute("y", String(box.y));
+    rect.setAttribute("width", String(Math.max(1, box.w)));
+    rect.setAttribute("height", String(Math.max(1, box.h)));
+    rect.setAttribute("fill", "rgba(14, 126, 78, 0.04)");
+    rect.setAttribute("stroke", "#0e7e4e");
+    rect.setAttribute("stroke-width", String(unit * 1.6));
+    elPreviewSampleSvg.appendChild(rect);
+  }
+
+  for (const box of preview.wordBoxes) {
+    const rect = document.createElementNS(SVG_NS, "rect");
+    rect.setAttribute("x", String(box.x));
+    rect.setAttribute("y", String(box.y));
+    rect.setAttribute("width", String(Math.max(1, box.w)));
+    rect.setAttribute("height", String(Math.max(1, box.h)));
+    rect.setAttribute("fill", "rgba(14, 126, 78, 0.08)");
+    rect.setAttribute("stroke", "rgba(14, 126, 78, 0.45)");
+    rect.setAttribute("stroke-width", String(unit * 0.7));
+    elPreviewSampleSvg.appendChild(rect);
+  }
+
+  elPreviewMdList.replaceChildren();
+  const lines = preview.markdownLines.slice(0, 13);
+  lines.forEach((line, index) => {
+    const row = document.createElement("div");
+    row.className = "preview-md-row";
+    const num = document.createElement("span");
+    num.className = "preview-md-no";
+    num.textContent = String(index + 1);
+    const code = document.createElement("span");
+    code.className = "preview-md-text";
+    code.textContent = line.length > 0 ? line : " ";
+    row.appendChild(num);
+    row.appendChild(code);
+    elPreviewMdList.appendChild(row);
+  });
+
+  elPreviewTabs.querySelectorAll<HTMLButtonElement>("[data-preview-id]").forEach((btn) => {
+    const active = btn.dataset["previewId"] === preview.id;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+}
+
+function buildPreviewTabs(): void {
+  elPreviewTabs.replaceChildren();
+  for (const preview of SAMPLE_PREVIEWS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.role = "tab";
+    btn.className = "preview-tab";
+    btn.dataset["previewId"] = preview.id;
+    btn.textContent = preview.tabLabel;
+    btn.setAttribute("aria-selected", String(preview.id === activePreviewId));
+    btn.addEventListener("click", () => renderHeroPreview(preview));
+    elPreviewTabs.appendChild(btn);
+  }
+  const initial = SAMPLE_PREVIEWS.find((item) => item.id === activePreviewId) ?? SAMPLE_PREVIEWS[0];
+  if (initial !== undefined) {
+    renderHeroPreview(initial);
+  }
+}
+
 function buildSampleGrid(): void {
   elSampleList.replaceChildren();
   for (const sample of SAMPLES) {
@@ -654,20 +762,7 @@ function buildSampleGrid(): void {
     metaWrap.appendChild(meta);
     btn.appendChild(metaWrap);
 
-    btn.addEventListener("click", async () => {
-      try {
-        const res = await fetch(sample.url);
-        if (!res.ok) {
-          throw new Error(`샘플을 불러오지 못했습니다 (HTTP ${res.status}).`);
-        }
-        const blob = await res.blob();
-        await handleBlob(blob, sample.fileName, sample.dpi);
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : String(err);
-        status = { kind: "error", image: null, message };
-        renderAll();
-      }
-    });
+    btn.addEventListener("click", () => void triggerSampleById(sample.id));
 
     elSampleList.appendChild(btn);
   }
@@ -911,6 +1006,9 @@ elBtnDownload.addEventListener("click", () => {
   URL.revokeObjectURL(url);
 });
 
+elBtnRunPreview.addEventListener("click", () => void triggerSampleById(activePreviewId));
+
 buildSampleGrid();
+buildPreviewTabs();
 syncOptionsUi();
 renderAll();

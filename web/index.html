@@ -14,30 +14,53 @@
     <div id="app" class="app" data-view="empty">
       <main class="main">
         <section id="empty-view" class="empty-view">
-          <div class="empty-head">
-            <div class="empty-wordmark">ocrleaf</div>
-            <h1 class="empty-title">문서 이미지에서 마크다운 추출</h1>
-            <p class="empty-desc">브라우저 안에서만 처리하고 외부로는 보내지 않습니다.</p>
-          </div>
+          <div class="hero-grid">
+            <div class="hero-left">
+              <div class="empty-wordmark">ocrleaf</div>
+              <h1 class="empty-title">문서 이미지에서<br />마크다운 추출</h1>
+              <p class="empty-desc">브라우저 안에서만 처리합니다.</p>
 
-          <div id="upload-bar" class="upload-bar">
-            <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden />
-            <div class="upload-bar-left">
-              <svg class="icon upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
-              </svg>
-              <span class="upload-text">PNG, JPG, WebP 끌어다 놓기 또는 Ctrl+V</span>
+              <div id="upload-bar" class="upload-bar">
+                <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+                <div class="upload-bar-left">
+                  <svg class="icon upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  <span class="upload-text">PNG, JPG, WebP 끌어다 놓기 또는 Ctrl+V</span>
+                </div>
+                <button id="btn-choose-file" type="button" class="btn-upload">파일 선택</button>
+              </div>
+
+              <p id="empty-error" class="inline-error" role="alert" hidden></p>
+
+              <section class="samples-section" aria-label="샘플 이미지">
+                <div id="sample-list" class="sample-grid"></div>
+              </section>
             </div>
-            <button id="btn-choose-file" type="button" class="btn-upload">파일 선택</button>
+
+            <aside class="hero-preview" aria-label="인식 결과 미리보기">
+              <div class="preview-meta">
+                <span id="preview-file-meta" class="preview-meta-left"></span>
+                <span id="preview-badge" class="preview-meta-right"></span>
+              </div>
+
+              <div class="preview-image-well">
+                <div id="preview-image-box" class="preview-image-box">
+                  <img id="preview-sample-img" class="preview-sample-img" alt="미리보기 원본 문서" />
+                  <svg id="preview-sample-svg" class="preview-sample-svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
+                </div>
+              </div>
+
+              <div id="preview-md-list" class="preview-md-list" aria-label="마크다운 미리보기"></div>
+
+              <div class="preview-footer-bar">
+                <div id="preview-tabs" class="preview-tabs" role="tablist" aria-label="미리보기 샘플 선택"></div>
+                <button id="btn-run-preview" type="button" class="preview-run-btn">이 샘플 인식</button>
+              </div>
+            </aside>
           </div>
-
-          <p id="empty-error" class="inline-error" role="alert" hidden></p>
-
-          <section class="samples-section" aria-label="샘플 이미지">
-            <div id="sample-list" class="sample-grid"></div>
-          </section>
 
           <footer class="empty-footer">
             <span class="footer-name">ocrleaf</span>

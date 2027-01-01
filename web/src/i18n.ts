@@ -97,6 +97,19 @@ const ko: Dict = {
   lineHeading: "줄 {n}",
   tableDetected: "감지된 표 {n}개",
   noTextFound: "인식된 텍스트가 없습니다.",
+  langSwitchAria: "언어",
+  previewMdAria: "마크다운 미리보기",
+  previewTabsAria: "미리보기 샘플 선택",
+  imgLoadFailed: "이미지를 불러오지 못했습니다. PNG, JPEG, WebP 파일인지 확인하세요.",
+  imageNoSize: "이미지 크기를 확인할 수 없습니다.",
+  canvasUnavailable: "캔버스 2D 컨텍스트를 만들 수 없습니다.",
+  engineDownloadFailed: "엔진을 내려받지 못했습니다 (HTTP {status}).",
+  engineModuleBad: "엔진 모듈 형식이 맞지 않습니다.",
+  ocrResponseFormat: "OCR 응답 형식이 맞지 않습니다.",
+  ocrResponseFields: "OCR 응답 필드가 누락되었습니다.",
+  lineDataFormat: "줄 데이터 형식이 맞지 않습니다.",
+  rulesDataFormat: "규칙선 데이터 형식이 맞지 않습니다.",
+  tableDataFormat: "표 데이터 형식이 맞지 않습니다.",
 };
 
 const en: Dict = {
@@ -192,6 +205,19 @@ const en: Dict = {
   lineHeading: "Line {n}",
   tableDetected: "{n} tables detected",
   noTextFound: "No text was recognized.",
+  langSwitchAria: "Language",
+  previewMdAria: "Markdown preview",
+  previewTabsAria: "Choose a preview sample",
+  imgLoadFailed: "Could not load the image. Check that it is a PNG, JPEG or WebP file.",
+  imageNoSize: "Could not read the image size.",
+  canvasUnavailable: "Could not create the canvas context.",
+  engineDownloadFailed: "Could not download the engine (HTTP {status}).",
+  engineModuleBad: "The engine module is not in the expected format.",
+  ocrResponseFormat: "Unexpected OCR response format.",
+  ocrResponseFields: "The OCR response is missing fields.",
+  lineDataFormat: "Unexpected line data format.",
+  rulesDataFormat: "Unexpected rule line data format.",
+  tableDataFormat: "Unexpected table data format.",
 };
 
 const DICT: Record<Locale, Dict> = { ko, en };

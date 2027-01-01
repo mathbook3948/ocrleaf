@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import type { LoadedImage } from "./types";
 
 export const MAX_LONG_SIDE = 2600;
@@ -7,7 +8,7 @@ function loadHtmlImage(url: string): Promise<HTMLImageElement> {
     const img = new Image();
     img.decoding = "async";
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("이미지를 불러오지 못했습니다. PNG, JPEG, WebP 파일인지 확인하세요."));
+    img.onerror = () => reject(new Error(t("imgLoadFailed")));
     img.src = url;
   });
 }
@@ -43,7 +44,7 @@ export async function decodeImageBlob(blob: Blob, name: string): Promise<LoadedI
   const originalHeight = img.naturalHeight;
   if (originalWidth <= 0 || originalHeight <= 0) {
     URL.revokeObjectURL(rawUrl);
-    throw new Error("이미지 크기를 확인할 수 없습니다.");
+    throw new Error(t("imageNoSize"));
   }
 
   const longSide = Math.max(originalWidth, originalHeight);
@@ -58,7 +59,7 @@ export async function decodeImageBlob(blob: Blob, name: string): Promise<LoadedI
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (ctx === null) {
     URL.revokeObjectURL(rawUrl);
-    throw new Error("캔버스 2D 컨텍스트를 만들 수 없습니다.");
+    throw new Error(t("canvasUnavailable"));
   }
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, width, height);

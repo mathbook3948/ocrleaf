@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import wasmUrl from "./wasm/ocrleaf_wasm_bg.wasm?url";
 import { parseOcrPage } from "./types";
 import type { WorkerRequest, WorkerResponse } from "./types";
@@ -37,7 +38,7 @@ function post(message: WorkerResponse): void {
 async function fetchWasmWithProgress(jobId: number): Promise<ArrayBuffer> {
   const response = await fetch(wasmUrl);
   if (!response.ok) {
-    throw new Error(`엔진을 내려받지 못했습니다 (HTTP ${response.status}).`);
+    throw new Error(t("engineDownloadFailed", { status: response.status }));
   }
   const headerLength = Number(response.headers.get("content-length") ?? 0);
   const totalBytes = Number.isFinite(headerLength) && headerLength > 0 ? headerLength : ESTIMATED_WASM_BYTES;
@@ -80,7 +81,7 @@ async function ensureEngine(jobId: number): Promise<WasmModule> {
     cachedModule = (async () => {
       const mod: unknown = await import("./wasm/ocrleaf_wasm.js");
       if (!isWasmModule(mod)) {
-        throw new Error("엔진 모듈 형식이 맞지 않습니다.");
+        throw new Error(t("engineModuleBad"));
       }
       const bytes = await fetchWasmWithProgress(jobId);
       await mod.default({ module_or_path: bytes });

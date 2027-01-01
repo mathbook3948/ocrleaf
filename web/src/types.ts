@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 export interface Rect {
   readonly x0: number;
   readonly y0: number;
@@ -223,7 +225,7 @@ function parseTable(value: unknown): Table | null {
 
 export function parseOcrPage(input: unknown): OcrPage {
   if (!isRecord(input)) {
-    throw new Error("OCR 응답 형식이 맞지 않습니다.");
+    throw new Error(t("ocrResponseFormat"));
   }
   const rawLines = input["lines"];
   const rawRules = input["rules"];
@@ -241,13 +243,13 @@ export function parseOcrPage(input: unknown): OcrPage {
     typeof plainText !== "string" ||
     typeof markdown !== "string"
   ) {
-    throw new Error("OCR 응답 필드가 누락되었습니다.");
+    throw new Error(t("ocrResponseFields"));
   }
   const lines: Line[] = [];
   for (const item of rawLines) {
     const line = parseLine(item);
     if (line === null) {
-      throw new Error("줄 데이터 형식이 맞지 않습니다.");
+      throw new Error(t("lineDataFormat"));
     }
     lines.push(line);
   }
@@ -255,7 +257,7 @@ export function parseOcrPage(input: unknown): OcrPage {
   for (const item of rawRules) {
     const rule = parseRule(item);
     if (rule === null) {
-      throw new Error("규칙선 데이터 형식이 맞지 않습니다.");
+      throw new Error(t("rulesDataFormat"));
     }
     rules.push(rule);
   }
@@ -263,7 +265,7 @@ export function parseOcrPage(input: unknown): OcrPage {
   for (const item of rawTables) {
     const table = parseTable(item);
     if (table === null) {
-      throw new Error("표 데이터 형식이 맞지 않습니다.");
+      throw new Error(t("tableDataFormat"));
     }
     tables.push(table);
   }

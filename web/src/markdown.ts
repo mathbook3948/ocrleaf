@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import type { OcrPage, Table } from "./types";
 
 function renderTableElement(table: Table): HTMLTableElement {
@@ -40,7 +41,7 @@ export function renderMarkdownView(container: HTMLElement, page: OcrPage): void 
 
     const previewLabel = document.createElement("h2");
     previewLabel.className = "md-section-label";
-    previewLabel.textContent = `감지된 표 ${page.tables.length}개`;
+    previewLabel.textContent = t("tableDetected", { n: page.tables.length });
     previewSection.appendChild(previewLabel);
 
     const owner = new Map<number, number>();
@@ -81,7 +82,7 @@ export function renderMarkdownView(container: HTMLElement, page: OcrPage): void 
 
   const pre = document.createElement("pre");
   pre.className = "md-raw";
-  pre.textContent = page.markdown.length > 0 ? page.markdown : "인식된 텍스트가 없습니다.";
+  pre.textContent = page.markdown.length > 0 ? page.markdown : t("noTextFound");
   rawSection.appendChild(pre);
 
   container.appendChild(rawSection);

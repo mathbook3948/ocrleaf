@@ -7,13 +7,13 @@ export interface PreviewBox {
 
 export interface SamplePreview {
   readonly id: string;
-  readonly tabLabel: string;
+  readonly tabKey: string;
   readonly fileName: string;
   readonly url: string;
   readonly width: number;
   readonly height: number;
   readonly dpi: number;
-  readonly badge: string;
+  readonly badgeKey: string;
   readonly tableBoxes: readonly PreviewBox[];
   readonly wordBoxes: readonly PreviewBox[];
   readonly markdownLines: readonly string[];
@@ -22,13 +22,13 @@ export interface SamplePreview {
 export const SAMPLE_PREVIEWS: readonly SamplePreview[] = [
   {
     id: "korean",
-    tabLabel: "한국어",
+    tabKey: "preview_korean_tab",
     fileName: "korean.png",
     url: "/samples/korean.png",
     width: 1958,
     height: 2012,
     dpi: 300,
-    badge: "21줄",
+    badgeKey: "preview_korean_badge",
     tableBoxes: [
     ],
     wordBoxes: [
@@ -155,13 +155,13 @@ export const SAMPLE_PREVIEWS: readonly SamplePreview[] = [
   },
   {
     id: "table",
-    tabLabel: "표",
+    tabKey: "preview_table_tab",
     fileName: "table.png",
     url: "/samples/table.png",
     width: 1800,
     height: 1060,
     dpi: 300,
-    badge: "표 1 / 9행",
+    badgeKey: "preview_table_badge",
     tableBoxes: [
       { x: 119, y: 217, w: 1561, h: 790 },
     ],
@@ -299,13 +299,13 @@ export const SAMPLE_PREVIEWS: readonly SamplePreview[] = [
   },
   {
     id: "scan",
-    tabLabel: "스캔",
+    tabKey: "preview_scan_tab",
     fileName: "scan.png",
     url: "/samples/scan.png",
     width: 1216,
     height: 396,
     dpi: 200,
-    badge: "9줄",
+    badgeKey: "preview_scan_badge",
     tableBoxes: [
     ],
     wordBoxes: [

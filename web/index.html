@@ -14,64 +14,107 @@
     <div id="app" class="app" data-view="empty">
       <main class="main">
         <section id="empty-view" class="empty-view">
-          <div class="hero-grid">
-            <div class="hero-left">
-              <div class="empty-wordmark">ocrleaf</div>
-              <h1 class="empty-title">마크다운<br /><span class="title-signal">OCR</span></h1>
-
-              <div id="upload-bar" class="upload-bar">
-                <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden />
-                <div class="upload-bar-left">
-                  <svg class="icon upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="17 8 12 3 7 8" />
-                    <line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
-                  <span class="upload-text">PNG, JPG, WebP 끌어다 놓기 또는 Ctrl+V</span>
-                </div>
-                <button id="btn-choose-file" type="button" class="btn-upload">파일 선택</button>
+          <header class="site-header">
+            <a class="site-logo" href="#top">ocrleaf</a>
+            <nav class="site-nav" aria-label="ocrleaf">
+              <a
+                class="site-link"
+                href="https://github.com/mathbook3948/ocrleaf"
+                target="_blank"
+                rel="noopener noreferrer"
+              >GitHub</a>
+              <div class="lang-switch" role="group" aria-label="Language">
+                <button type="button" class="lang-btn" data-locale="ko" aria-pressed="true">한국어</button>
+                <button type="button" class="lang-btn" data-locale="en" aria-pressed="false">English</button>
               </div>
+            </nav>
+          </header>
 
-              <p id="empty-error" class="inline-error" role="alert" hidden></p>
+          <div id="top" class="hero">
+            <h1 class="hero-title">
+              <span data-i18n="heroTitleTop">마크다운</span><br />
+              <span class="title-signal" data-i18n="heroTitleBottom">OCR</span>
+            </h1>
+            <p class="hero-lede" data-i18n="heroLede">문서 사진을 올리면 마크다운으로 바꿔 줍니다.</p>
 
-              <section class="samples-section" aria-label="샘플 이미지">
-                <div id="sample-list" class="sample-grid"></div>
-              </section>
+            <div id="upload-bar" class="upload-bar">
+              <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+              <button id="btn-choose-file" type="button" class="btn-upload" data-i18n="chooseFile">파일 선택</button>
+              <span class="upload-hint">
+                <svg class="icon upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+                <span data-i18n="dropHint">PNG, JPG, WebP를 끌어다 놓거나 Ctrl+V로 붙여넣기</span>
+              </span>
             </div>
 
-            <aside class="hero-preview" aria-label="인식 결과 미리보기">
-              <div class="deck-top" aria-hidden="true">
-                <span class="deck-lamp"></span>
-                <span class="deck-status">READY</span>
-                <span class="deck-model">OCRLEAF / MD</span>
-              </div>
-
-              <div class="preview-meta">
-                <span id="preview-file-meta" class="preview-meta-left"></span>
-                <span id="preview-badge" class="preview-meta-right"></span>
-              </div>
-
-              <div class="preview-image-well">
-                <div id="preview-image-box" class="preview-image-box">
-                  <img id="preview-sample-img" class="preview-sample-img" alt="미리보기 원본 문서" />
-                  <svg id="preview-sample-svg" class="preview-sample-svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
-                </div>
-              </div>
-
-              <div id="preview-md-list" class="preview-md-list" aria-label="마크다운 미리보기"></div>
-
-              <div class="preview-footer-bar">
-                <div id="preview-tabs" class="preview-tabs" role="tablist" aria-label="미리보기 샘플 선택"></div>
-                <button id="btn-run-preview" type="button" class="preview-run-btn">이 샘플 인식</button>
-              </div>
-            </aside>
+            <p id="empty-error" class="inline-error" role="alert" hidden></p>
           </div>
+
+          <section class="landing-section" aria-labelledby="sec-preview-title">
+            <div class="section-head">
+              <p class="section-eyebrow">
+                <span class="section-num">01</span>
+                <span aria-hidden="true">/</span>
+                <span data-i18n="sec1Label">미리보기</span>
+              </p>
+              <h2 id="sec-preview-title" class="section-title">
+                <span data-i18n="sec1TitleTop">인식 결과를</span><br />
+                <span data-i18n="sec1TitleBottom">먼저 보세요</span>
+              </h2>
+              <p class="section-desc" data-i18n="sec1Desc">
+                원본과 마크다운을 나란히 두고, 탭을 바꿔 표와 스캔 샘플도 비교합니다.
+              </p>
+            </div>
+
+            <div class="product-frame">
+              <aside class="hero-preview" aria-label="인식 결과 미리보기" data-i18n-aria-label="previewAria">
+                <div class="preview-meta">
+                  <span id="preview-file-meta" class="preview-meta-left"></span>
+                  <span id="preview-badge" class="preview-meta-right"></span>
+                </div>
+
+                <div class="preview-image-well">
+                  <div id="preview-image-box" class="preview-image-box">
+                    <img id="preview-sample-img" class="preview-sample-img" alt="미리보기 원본 문서" />
+                    <svg id="preview-sample-svg" class="preview-sample-svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
+                  </div>
+                </div>
+
+                <div id="preview-md-list" class="preview-md-list" aria-label="마크다운 미리보기"></div>
+
+                <div class="preview-footer-bar">
+                  <div id="preview-tabs" class="preview-tabs" role="tablist" aria-label="미리보기 샘플 선택"></div>
+                  <button id="btn-run-preview" type="button" class="preview-run-btn" data-i18n="runSample">이 샘플 인식</button>
+                </div>
+              </aside>
+            </div>
+          </section>
+
+          <section class="landing-section" aria-labelledby="sec-samples-title">
+            <div class="section-head">
+              <p class="section-eyebrow">
+                <span class="section-num">02</span>
+                <span aria-hidden="true">/</span>
+                <span data-i18n="sec2Label">샘플</span>
+              </p>
+              <h2 id="sec-samples-title" class="section-title">
+                <span data-i18n="sec2TitleTop">샘플로</span><br />
+                <span data-i18n="sec2TitleBottom">바로 시작하기</span>
+              </h2>
+              <p class="section-desc" data-i18n="sec2Desc">마음에 드는 샘플을 고르면 그 자리에서 인식이 시작됩니다.</p>
+            </div>
+
+            <div id="sample-list" class="sample-grid" role="group" aria-label="샘플 이미지" data-i18n-aria-label="samplesAria"></div>
+          </section>
 
           <footer class="empty-footer">
             <span class="footer-name">ocrleaf</span>
             <span class="footer-version">0.1.5</span>
             <span class="footer-sep" aria-hidden="true"></span>
-            <span>Rust OCR 엔진</span>
+            <span data-i18n="footerEngine">Rust OCR 엔진</span>
             <span class="footer-sep" aria-hidden="true"></span>
             <a
               class="footer-link"
@@ -84,18 +127,18 @@
 
         <section id="workspace-view" class="workspace-view" hidden>
           <div id="mobile-file-row" class="mobile-file-row">
-            <button id="btn-back-mobile" type="button" class="icon-btn" aria-label="다른 이미지" title="다른 이미지">
+            <button id="btn-back-mobile" type="button" class="icon-btn" aria-label="다른 이미지" title="다른 이미지" data-i18n-aria-label="backOther" data-i18n-title="backOther">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m15 18-6-6 6-6" />
               </svg>
             </button>
             <span id="mobile-file-name" class="mobile-file-name"></span>
-            <button id="btn-open-sheet" type="button" class="ctrl-btn ctrl-secondary" aria-haspopup="dialog" aria-controls="options-sheet">옵션</button>
+            <button id="btn-open-sheet" type="button" class="ctrl-btn ctrl-secondary" aria-haspopup="dialog" aria-controls="options-sheet" data-i18n="btnOptions">옵션</button>
           </div>
 
           <div class="toolbar">
             <div class="toolbar-left">
-              <button id="btn-back" type="button" class="icon-btn" aria-label="다른 이미지" title="다른 이미지">
+              <button id="btn-back" type="button" class="icon-btn" aria-label="다른 이미지" title="다른 이미지" data-i18n-aria-label="backOther" data-i18n-title="backOther">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="m12 19-7-7 7-7" />
                   <path d="M19 12H5" />
@@ -117,12 +160,12 @@
                     <line x1="8" y1="10" x2="8" y2="14" />
                     <line x1="16" y1="18" x2="16" y2="22" />
                   </svg>
-                  <span>설정</span>
+                  <span data-i18n="btnSettings">설정</span>
                 </button>
 
-                <div id="settings-popover" class="settings-popover" role="dialog" aria-label="인식 설정" hidden>
+                <div id="settings-popover" class="settings-popover" role="dialog" aria-label="인식 설정" data-i18n-aria-label="settingsAria" hidden>
                   <div class="pop-section">
-                    <span class="pop-label">DPI</span>
+                    <span class="pop-label" data-i18n="labelDpi">DPI</span>
                     <div class="pop-segmented" role="group" aria-label="DPI">
                       <button type="button" class="pop-seg-btn" data-dpi="150">150</button>
                       <button type="button" class="pop-seg-btn" data-dpi="200">200</button>
@@ -132,27 +175,27 @@
 
                   <div class="pop-section">
                     <div class="pop-range-head">
-                      <span class="pop-label">최소 신뢰도</span>
+                      <span class="pop-label" data-i18n="labelMinConf">최소 신뢰도</span>
                       <span id="opt-conf-val" class="pop-val">0.20</span>
                     </div>
-                    <input id="opt-conf" class="range-input" type="range" min="0" max="0.9" step="0.05" value="0.2" aria-label="최소 신뢰도" />
+                    <input id="opt-conf" class="range-input" type="range" min="0" max="0.9" step="0.05" value="0.2" aria-label="최소 신뢰도" data-i18n-aria-label="labelMinConf" />
                   </div>
 
                   <div class="pop-section">
                     <label class="pop-check-row">
-                      <span class="pop-check-label">문맥에 맞게 글자 보정</span>
+                      <span class="pop-check-label" data-i18n="labelLm">문맥에 맞게 글자 보정</span>
                       <input id="opt-lm" class="checkbox-input" type="checkbox" checked />
                     </label>
-                    <p class="pop-help">앞뒤 글자 조합을 함께 보고 결과를 보정합니다. 끄면 조금 빠르지만 오인식이 늘 수 있습니다.</p>
+                    <p class="pop-help" data-i18n="lmHelp">앞뒤 글자 조합을 함께 보고 결과를 보정합니다. 끄면 조금 빠르지만 오인식이 늘 수 있습니다.</p>
                   </div>
 
                   <div class="pop-section">
-                    <span class="pop-label">표시 레이어</span>
+                    <span class="pop-label" data-i18n="labelLayers">표시 레이어</span>
                     <div class="pop-layers">
-                      <button id="layer-words" type="button" class="pop-layer-btn" aria-pressed="true">단어</button>
-                      <button id="layer-lines" type="button" class="pop-layer-btn" aria-pressed="false">줄</button>
-                      <button id="layer-tables" type="button" class="pop-layer-btn" aria-pressed="true">표</button>
-                      <button id="layer-rules" type="button" class="pop-layer-btn" aria-pressed="false">규칙선</button>
+                      <button id="layer-words" type="button" class="pop-layer-btn" aria-pressed="true" data-i18n="layerWords">단어</button>
+                      <button id="layer-lines" type="button" class="pop-layer-btn" aria-pressed="false" data-i18n="layerLines">줄</button>
+                      <button id="layer-tables" type="button" class="pop-layer-btn" aria-pressed="true" data-i18n="layerTables">표</button>
+                      <button id="layer-rules" type="button" class="pop-layer-btn" aria-pressed="false" data-i18n="layerRules">규칙선</button>
                     </div>
                   </div>
                 </div>
@@ -160,16 +203,16 @@
             </div>
 
             <div class="toolbar-right">
-              <button id="btn-cancel" type="button" class="ctrl-btn ctrl-secondary" hidden>취소</button>
-              <button id="btn-rerun" type="button" class="ctrl-btn ctrl-secondary">다시 인식</button>
-              <button id="btn-copy-primary" type="button" class="ctrl-btn ctrl-primary">텍스트 복사</button>
+              <button id="btn-cancel" type="button" class="ctrl-btn ctrl-secondary" hidden data-i18n="btnCancel">취소</button>
+              <button id="btn-rerun" type="button" class="ctrl-btn ctrl-secondary" data-i18n="btnRerun">다시 인식</button>
+              <button id="btn-copy-primary" type="button" class="ctrl-btn ctrl-primary" data-i18n="btnCopyPrimary">텍스트 복사</button>
             </div>
           </div>
 
           <div id="notice-bar" class="notice-bar" role="status" hidden></div>
           <div id="error-bar" class="error-bar" role="alert" hidden>
             <span id="error-text" class="error-text"></span>
-            <button id="btn-retry" type="button" class="ctrl-btn ctrl-secondary">다시 시도</button>
+            <button id="btn-retry" type="button" class="ctrl-btn ctrl-secondary" data-i18n="btnRetry">다시 시도</button>
           </div>
 
           <div id="progress-bar" class="progress-bar" role="status" aria-live="polite" hidden>
@@ -184,19 +227,19 @@
             <div class="pane pane-image">
               <div id="canvas-viewport" class="canvas-viewport">
                 <div id="image-stage" class="image-stage">
-                  <img id="preview-img" class="preview-img" alt="문서 원본" />
+                  <img id="preview-img" class="preview-img" alt="문서 원본" data-i18n-aria-label="previewImgAlt" />
                   <svg id="overlay-svg" class="overlay-svg" preserveAspectRatio="xMidYMid meet"></svg>
                 </div>
               </div>
 
-              <div class="floating-bar" role="toolbar" aria-label="뷰어 제어">
-                <button id="zoom-out" type="button" class="float-btn" aria-label="축소" title="축소">
+              <div class="floating-bar" role="toolbar" aria-label="뷰어 제어" data-i18n-aria-label="viewerToolbar">
+                <button id="zoom-out" type="button" class="float-btn" aria-label="축소" title="축소" data-i18n-aria-label="zoomOut" data-i18n-title="zoomOut">
                   <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <line x1="5" y1="12" x2="19" y2="12" />
                   </svg>
                 </button>
-                <button id="zoom-fit" type="button" class="float-zoom" title="화면 맞춤">맞춤</button>
-                <button id="zoom-in" type="button" class="float-btn" aria-label="확대" title="확대">
+                <button id="zoom-fit" type="button" class="float-zoom" title="화면 맞춤" data-i18n-title="zoomFitTitle" data-i18n="zoomFit">맞춤</button>
+                <button id="zoom-in" type="button" class="float-btn" aria-label="확대" title="확대" data-i18n-aria-label="zoomIn" data-i18n-title="zoomIn">
                   <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <line x1="12" y1="5" x2="12" y2="19" />
                     <line x1="5" y1="12" x2="19" y2="12" />
@@ -208,28 +251,28 @@
                   <span class="switch-track" aria-hidden="true">
                     <span class="switch-thumb"></span>
                   </span>
-                  <span class="switch-text">박스</span>
+                  <span class="switch-text" data-i18n="toggleOverlay">박스</span>
                 </label>
               </div>
             </div>
 
             <div class="pane pane-text">
               <div class="pane-subheader">
-                <div class="segmented" role="tablist" aria-label="결과 보기">
-                  <button id="tab-plain" type="button" class="seg-btn active" role="tab" aria-selected="true" data-output-mode="plain">텍스트</button>
-                  <button id="tab-markdown" type="button" class="seg-btn" role="tab" aria-selected="false" data-output-mode="markdown">표</button>
+                <div class="segmented" role="tablist" aria-label="결과 보기" data-i18n-aria-label="resultViewAria">
+                  <button id="tab-plain" type="button" class="seg-btn active" role="tab" aria-selected="true" data-output-mode="plain" data-i18n="tabPlain">텍스트</button>
+                  <button id="tab-markdown" type="button" class="seg-btn" role="tab" aria-selected="false" data-output-mode="markdown" data-i18n="tabMarkdown">표</button>
                 </div>
 
                 <div class="subheader-right">
                   <span id="word-count" class="word-count"></span>
-                  <button id="btn-download" type="button" class="icon-btn" aria-label="다운로드" title="다운로드">
+                  <button id="btn-download" type="button" class="icon-btn" aria-label="다운로드" title="다운로드" data-i18n-aria-label="btnDownload" data-i18n-title="btnDownload">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                       <polyline points="7 10 12 15 17 10" />
                       <line x1="12" y1="15" x2="12" y2="3" />
                     </svg>
                   </button>
-                  <button id="btn-copy-icon" type="button" class="icon-btn" aria-label="복사" title="복사">
+                  <button id="btn-copy-icon" type="button" class="icon-btn" aria-label="복사" title="복사" data-i18n-aria-label="btnCopy" data-i18n-title="btnCopy">
                     <svg id="copy-icon" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
                       <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
@@ -248,10 +291,10 @@
             </div>
           </div>
 
-          <nav class="mobile-tabs" role="tablist" aria-label="화면 전환">
-            <button type="button" class="mobile-tab" role="tab" aria-selected="false" data-mobile-tab="original">원본</button>
-            <button type="button" class="mobile-tab active" role="tab" aria-selected="true" data-mobile-tab="overlay">오버레이</button>
-            <button type="button" class="mobile-tab" role="tab" aria-selected="false" data-mobile-tab="text">텍스트</button>
+          <nav class="mobile-tabs" role="tablist" aria-label="화면 전환" data-i18n-aria-label="mobileTabsAria">
+            <button type="button" class="mobile-tab" role="tab" aria-selected="false" data-mobile-tab="original" data-i18n="mobOriginal">원본</button>
+            <button type="button" class="mobile-tab active" role="tab" aria-selected="true" data-mobile-tab="overlay" data-i18n="mobOverlay">오버레이</button>
+            <button type="button" class="mobile-tab" role="tab" aria-selected="false" data-mobile-tab="text" data-i18n="mobText">텍스트</button>
           </nav>
         </section>
       </main>
@@ -263,15 +306,15 @@
             <polyline points="17 8 12 3 7 8" />
             <line x1="12" y1="3" x2="12" y2="15" />
           </svg>
-          <span>여기에 놓아 인식</span>
+          <span data-i18n="dropOverlayText">여기에 놓아 인식</span>
         </div>
       </div>
 
       <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
       <div id="options-sheet" class="options-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
         <div class="sheet-head">
-          <h2 id="sheet-title" class="sheet-title">설정</h2>
-          <button id="btn-close-sheet" type="button" class="icon-btn" aria-label="닫기" title="닫기">
+          <h2 id="sheet-title" class="sheet-title" data-i18n="sheetTitle">설정</h2>
+          <button id="btn-close-sheet" type="button" class="icon-btn" aria-label="닫기" title="닫기" data-i18n-aria-label="btnClose" data-i18n-title="btnClose">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
@@ -280,7 +323,7 @@
         </div>
         <div class="sheet-body">
           <div class="pop-section">
-            <span class="pop-label">DPI</span>
+            <span class="pop-label" data-i18n="labelDpi">DPI</span>
             <div class="pop-segmented" role="group" aria-label="DPI">
               <button type="button" class="pop-seg-btn" data-dpi="150">150</button>
               <button type="button" class="pop-seg-btn" data-dpi="200">200</button>
@@ -289,19 +332,19 @@
           </div>
           <div class="pop-section">
             <label class="sheet-row">
-              <span>문맥에 맞게 글자 보정</span>
+              <span data-i18n="labelLm">문맥에 맞게 글자 보정</span>
               <input id="sheet-lm" class="checkbox-input" type="checkbox" checked />
             </label>
-            <p class="pop-help">앞뒤 글자 조합을 함께 보고 결과를 보정합니다. 끄면 조금 빠르지만 오인식이 늘 수 있습니다.</p>
+            <p class="pop-help" data-i18n="lmHelp">앞뒤 글자 조합을 함께 보고 결과를 보정합니다. 끄면 조금 빠르지만 오인식이 늘 수 있습니다.</p>
           </div>
           <div class="pop-section">
             <div class="pop-range-head">
-              <span class="pop-label">최소 신뢰도</span>
+              <span class="pop-label" data-i18n="labelMinConf">최소 신뢰도</span>
               <span id="sheet-conf-val" class="pop-val">0.20</span>
             </div>
-            <input id="sheet-conf" class="range-input" type="range" min="0" max="0.9" step="0.05" value="0.2" aria-label="최소 신뢰도" />
+            <input id="sheet-conf" class="range-input" type="range" min="0" max="0.9" step="0.05" value="0.2" aria-label="최소 신뢰도" data-i18n-aria-label="labelMinConf" />
           </div>
-          <button id="btn-sheet-apply" type="button" class="ctrl-btn ctrl-primary sheet-apply">다시 인식</button>
+          <button id="btn-sheet-apply" type="button" class="ctrl-btn ctrl-primary sheet-apply" data-i18n="btnRerun">다시 인식</button>
         </div>
       </div>
 

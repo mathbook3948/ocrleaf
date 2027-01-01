@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { renderMarkdownView } from "./markdown";
 import type { OcrPage, OverlayLayers, Word } from "./types";
 
@@ -61,7 +62,7 @@ export function buildOverlaySvg(
       rect.setAttribute("stroke-width", String(unit));
       rect.setAttribute("stroke-dasharray", `${unit * 4} ${unit * 3}`);
       const title = document.createElementNS(SVG_NS, "title");
-      title.textContent = `표 ${index + 1} (${table.rows.length}행)`;
+      title.textContent = t("tableHeading", { n: index + 1, rows: table.rows.length });
       rect.appendChild(title);
       tablesGroup.appendChild(rect);
     });
@@ -80,7 +81,7 @@ export function buildOverlaySvg(
       rect.setAttribute("stroke-width", String(unit));
       rect.dataset["line"] = String(lineIndex);
       const title = document.createElementNS(SVG_NS, "title");
-      title.textContent = `줄 ${lineIndex + 1}`;
+      title.textContent = t("lineHeading", { n: lineIndex + 1 });
       rect.appendChild(title);
       linesGroup.appendChild(rect);
     });
@@ -131,7 +132,7 @@ export function buildPlainTextView(
   if (page.lines.length === 0) {
     const empty = document.createElement("p");
     empty.className = "empty-result";
-    empty.textContent = "인식된 텍스트가 없습니다.";
+    empty.textContent = t("noTextFound");
     container.appendChild(empty);
     return;
   }

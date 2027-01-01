@@ -3,6 +3,7 @@ import { decodeImageBlob } from "./image";
 import { SAMPLE_PREVIEWS } from "./preview-data";
 import type { SamplePreview } from "./preview-data";
 import { buildOverlaySvg, renderOutputPane } from "./render";
+import { getLocale, initI18n, onLocaleChange, setLocale, t } from "./i18n";
 import { SAMPLES } from "./samples";
 import { isWorkerResponse, optionsEqual } from "./types";
 import type {
@@ -217,12 +218,12 @@ function renderProgress(): void {
 
   if (status.stage === "loading_engine") {
     const ratio = status.totalBytes > 0 ? Math.min(1, status.loadedBytes / status.totalBytes) : 0.15;
-    elProgressText.textContent = "엔진 준비 중";
+    elProgressText.textContent = t("progressLoading");
     elProgressFill.style.width = `${Math.max(8, Math.round(ratio * 100))}%`;
     return;
   }
 
-  elProgressText.textContent = `문서 분석 중 ${(elapsedMs / 1000).toFixed(1)}s`;
+  elProgressText.textContent = t("progressAnalyzing", { s: (elapsedMs / 1000).toFixed(1) });
   const ramp = Math.min(92, 35 + Math.round((elapsedMs / 12000) * 55));
   elProgressFill.style.width = `${ramp}%`;
 }
@@ -287,7 +288,7 @@ function ensureWorker(): Worker {
     stopTimer();
     activeJobId = null;
     engineState = "error";
-    const message = event.message || "Worker 실행 중 오류가 발생했습니다.";
+    const message = event.message || t("workerError");
     status = { kind: "error", image: currentImage, message };
     terminateWorker();
     renderAll();
@@ -317,7 +318,7 @@ function applyZoom(): void {
   if (currentImage === null || zoomScale === null) {
     elImageStage.style.width = "100%";
     elImageStage.style.maxWidth = "100%";
-    elZoomFit.textContent = "맞춤";
+    elZoomFit.textContent = t("zoomFit");
     return;
   }
   const px = Math.round(currentImage.width * zoomScale);
@@ -425,16 +426,16 @@ function renderMeta(image: LoadedImage): void {
   const parts: string[] = [`${image.width}${TIMES}${image.height}`];
   if (status.kind === "done") {
     const wordCount = status.page.lines.reduce((sum, line) => sum + line.words.length, 0);
-    elWordCount.textContent = `${wordCount}단어`;
-    parts.push(`${status.page.lines.length}줄`);
+    elWordCount.textContent = t("wordCount", { n: wordCount });
+    parts.push(t("lineCount", { n: status.page.lines.length }));
     if (status.page.tables.length > 0) {
-      parts.push(`표 ${status.page.tables.length}`);
+      parts.push(t("tableCount", { n: status.page.tables.length }));
     }
     if (status.page.rotation !== 0) {
-      parts.push(`회전 ${status.page.rotation}°`);
+      parts.push(t("rotation", { n: status.page.rotation }));
     }
     if (Math.abs(status.page.skew) >= 0.1) {
-      parts.push(`기울기 ${status.page.skew.toFixed(1)}°`);
+      parts.push(t("skew", { n: status.page.skew.toFixed(1) }));
     }
     parts.push(`${(status.elapsedMs / 1000).toFixed(1)}s`);
   } else {
@@ -444,7 +445,13 @@ function renderMeta(image: LoadedImage): void {
 
   if (image.downscaled) {
     elNoticeBar.hidden = false;
-    elNoticeBar.textContent = `원본 ${image.originalWidth}${TIMES}${image.originalHeight}을 ${image.width}${TIMES}${image.height}으로 축소했습니다.`;
+    elNoticeBar.textContent = t("noticeDownscaled", {
+      ow: image.originalWidth,
+      oh: image.originalHeight,
+      w: image.width,
+      h: image.height,
+      times: TIMES,
+    });
   } else {
     elNoticeBar.hidden = true;
     elNoticeBar.textContent = "";
@@ -549,7 +556,7 @@ function renderAll(): void {
     if (!isRunning) {
       const wait = document.createElement("p");
       wait.className = "empty-result";
-      wait.textContent = "결과가 없습니다.";
+      wait.textContent = t("noResult");
       elPlainOutput.appendChild(wait);
     }
   }
@@ -630,7 +637,7 @@ function cancelActiveJob(): void {
   stopTimer();
   terminateWorker();
   if (currentImage !== null) {
-    status = { kind: "error", image: currentImage, message: "취소됨." };
+    status = { kind: "error", image: currentImage, message: t("canceled") };
   } else {
     status = { kind: "idle" };
   }
@@ -645,7 +652,7 @@ async function triggerSampleById(sampleId: string): Promise<void> {
   try {
     const res = await fetch(sample.url);
     if (!res.ok) {
-      throw new Error(`샘플을 불러오지 못했습니다 (HTTP ${res.status}).`);
+      throw new Error(t("sampleLoadError", { status: res.status }));
     }
     const blob = await res.blob();
     await handleBlob(blob, sample.fileName, sample.dpi);
@@ -659,9 +666,9 @@ async function triggerSampleById(sampleId: string): Promise<void> {
 function renderHeroPreview(preview: SamplePreview): void {
   activePreviewId = preview.id;
   elPreviewFileMeta.textContent = `${preview.fileName}${DOT_SEP}${preview.width}${TIMES}${preview.height}${DOT_SEP}${preview.dpi} DPI`;
-  elPreviewBadge.textContent = preview.badge;
+  elPreviewBadge.textContent = t(preview.badgeKey);
   elPreviewSampleImg.src = preview.url;
-  elPreviewSampleImg.alt = `${preview.fileName} 미리보기`;
+  elPreviewSampleImg.alt = t("previewAlt", { name: preview.fileName });
 
   elPreviewSampleSvg.setAttribute("viewBox", `0 0 ${preview.width} ${preview.height}`);
   elPreviewSampleSvg.replaceChildren();
@@ -722,7 +729,7 @@ function buildPreviewTabs(): void {
     btn.role = "tab";
     btn.className = "preview-tab";
     btn.dataset["previewId"] = preview.id;
-    btn.textContent = preview.tabLabel;
+    btn.textContent = t(preview.tabKey);
     btn.setAttribute("aria-selected", String(preview.id === activePreviewId));
     btn.addEventListener("click", () => renderHeroPreview(preview));
     elPreviewTabs.appendChild(btn);
@@ -746,7 +753,7 @@ function buildSampleGrid(): void {
     const img = document.createElement("img");
     img.className = "sample-img";
     img.src = sample.url;
-    img.alt = sample.label;
+    img.alt = t(sample.labelKey);
     frame.appendChild(img);
     btn.appendChild(frame);
 
@@ -754,10 +761,10 @@ function buildSampleGrid(): void {
     metaWrap.className = "sample-caption";
     const title = document.createElement("span");
     title.className = "sample-title";
-    title.textContent = sample.label;
+    title.textContent = t(sample.labelKey);
     const meta = document.createElement("span");
     meta.className = "sample-meta";
-    meta.textContent = sample.meta;
+    meta.textContent = t(sample.metaKey);
     metaWrap.appendChild(title);
     metaWrap.appendChild(meta);
     btn.appendChild(metaWrap);
@@ -782,17 +789,17 @@ async function copyCurrentText(): Promise<void> {
   }
   try {
     await navigator.clipboard.writeText(text);
-    elBtnCopyPrimary.textContent = "복사됨";
+    elBtnCopyPrimary.textContent = t("copied");
     elCopyIcon.style.display = "none";
     elCopyCheckIcon.style.display = "block";
-    showToast("복사됨");
+    showToast(t("copied"));
     window.setTimeout(() => {
-      elBtnCopyPrimary.textContent = "텍스트 복사";
+      elBtnCopyPrimary.textContent = t("btnCopyPrimary");
       elCopyIcon.style.display = "block";
       elCopyCheckIcon.style.display = "none";
     }, 1500);
   } catch {
-    showToast("복사 실패");
+    showToast(t("copyFailed"));
   }
 }
 
@@ -1008,7 +1015,35 @@ elBtnDownload.addEventListener("click", () => {
 
 elBtnRunPreview.addEventListener("click", () => void triggerSampleById(activePreviewId));
 
+function bindLocaleSwitches(): void {
+  const buttons = document.querySelectorAll<HTMLButtonElement>("[data-locale]");
+  const syncPressed = (): void => {
+    const active = getLocale();
+    buttons.forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset["locale"] === active));
+    });
+  };
+  buttons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const next = btn.dataset["locale"];
+      if (next === "ko" || next === "en") {
+        setLocale(next);
+      }
+    });
+  });
+  syncPressed();
+  onLocaleChange(syncPressed);
+}
+
+initI18n();
+bindLocaleSwitches();
 buildSampleGrid();
 buildPreviewTabs();
 syncOptionsUi();
 renderAll();
+onLocaleChange(() => {
+  buildSampleGrid();
+  buildPreviewTabs();
+  syncOptionsUi();
+  renderAll();
+});

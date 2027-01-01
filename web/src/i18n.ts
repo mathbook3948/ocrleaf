@@ -7,7 +7,7 @@ type Dict = Record<string, string>;
 const ko: Dict = {
   // Landing
   heroTitle: "ocrleaf",
-  heroLede: "문서 사진을 올리면 마크다운으로 바꿔 줍니다.",
+  heroLede: "문서 사진을 마크다운으로.",
   chooseFile: "파일 선택",
   dropHint: "PNG, JPG, WebP를 끌어다 놓거나 Ctrl+V로 붙여넣기",
   sec1Label: "미리보기",
@@ -102,7 +102,7 @@ const ko: Dict = {
 const en: Dict = {
   // Landing
   heroTitle: "ocrleaf",
-  heroLede: "Upload a document photo and get Markdown back.",
+  heroLede: "A document photo, into Markdown.",
   chooseFile: "Choose a file",
   dropHint: "Drop a PNG, JPG or WebP, or paste with Ctrl+V",
   sec1Label: "Preview",

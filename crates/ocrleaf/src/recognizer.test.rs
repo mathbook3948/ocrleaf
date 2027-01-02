@@ -1231,3 +1231,33 @@ fn a_capital_i_ranks_a_step_behind_a_small_l_that_leads_off_a_line_of_cells() {
     let behind = [('t', 0), ('l', 100_000), ('I', 900_000)];
     assert_eq!(ranked_of(&behind, false), ranked_of(&behind, true));
 }
+
+#[test]
+fn an_asterisk_set_in_the_middle_of_its_line_fits_as_well_as_a_raised_one() {
+    let recognizer = Recognizer::new().unwrap();
+    let templates = recognizer.templates();
+    let context = LineContext {
+        em: 100 * EM_SCALE as i32,
+        baseline: 1000 * EM_SCALE as i32,
+        middle: false,
+        set_in_cells: false,
+    };
+    let penalty = |c: char, offset: i32| {
+        let class = templates.class_of(c).unwrap();
+        let shape = templates.shape(class);
+        let (center, half) = (1000 - offset / 10, i32::from(shape.height) / 20);
+        let ink = InkBox {
+            x0: 0,
+            y0: center - half,
+            x1: i32::from(shape.width) / 10,
+            y1: center + half,
+        };
+        recognizer.penalty(class, Style::Merged, ink, &context)
+    };
+    let offset = |c: char| i32::from(templates.shape(templates.class_of(c).unwrap()).offset);
+    let raised = penalty('*', offset('*'));
+    let middle = penalty('*', i32::from(MIDDLE_OFFSET_MILLI));
+    assert!(middle <= raised + recognizer.rare_prior() / 20);
+    assert!(penalty('*', 100) > 20 * middle.max(1));
+    assert!(penalty('"', offset('"') - 200) > 20 * middle.max(1));
+}

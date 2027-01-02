@@ -17,7 +17,9 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 ### Fixed
 
 - An underscore under the baseline, as in `ROAD_CODE`, is no longer dropped or read together with the letter beside it.
-- An asterisk at the start of a line is less often dropped.
+- An asterisk that a font sets in the middle of the line, as Korean fonts do at the head of a note, is no longer dropped.
+- A capital such as `O`, `D`, or `T` in a name such as `ROAD_CODE` is less often read as a digit, by the width of the digits the page shows.
+- The finals of a short bold Hangul line are no longer cut off, which read `순번` as `수번`.
 - The pieces of one line in a table cell with a wide gap are read from left to right.
 
 ## 0.1.5

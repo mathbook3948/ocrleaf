@@ -12,6 +12,10 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A line is over-segmented at the valleys of its vertical projection, between kerned letters that share columns, and by forced cuts in runs too wide to be one glyph, and the lattice chooses which cuts to keep by recognition.
 - A valley that holds one thin stroke is cut at the right end of that stroke, since such a stroke is far more often the reach of the left letter, such as the arm of r or the bar of f and t, while a valley with strokes above and below, such as the inside of o, is cut at its middle so round letters split the same way whichever way up the page is read.
 - An underscore is cut from a neighbour that shares a few of its columns, as kerned letters are, since a cut at the end of the stroke took the letter before it along.
+- An underscore counts as a space to the language model on both of its sides, since it parts the words of a name such as `ROAD_CODE` and the corpus shows none.
+- A digit wider for its height than the page draws that digit pays by the square of the difference, since a font sets its digits on one narrow advance and the `O` and `D` of a narrow capital face otherwise read as `0` in a name, where the language model knows no word.
+- The page learns the width of a digit only from a number of two or more values that touches no letter and no underscore, so a name misread as digits teaches it nothing, and a narrower digit pays nothing, since a faint one loses ink.
+- A line that reads a digit beside a letter before the page has shown that digit is read again after the last line.
 - A class after an asterisk is judged as the first of a word, and the asterisk does not pay as an unseen class, since the corpus was cleaned of it as markup.
 - A piece that only a forced or kerned cut made is flagged, so a line read without joins, never reads half a character.
 - An edge of several primitives whose crop sets aside a whole end primitive as a neighbour's ink is not a glyph, so it cannot read as the shorter glyph and swallow that primitive unread.

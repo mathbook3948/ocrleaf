@@ -46,6 +46,7 @@ const CALIBRATION_EMS: usize = 15;
 const EM_SCALE: i64 = 16;
 const CALIBRATION_KEPT: usize = 2;
 const SMALL_MARK_MILLI: i16 = 400;
+const MIDDLE_OFFSET_MILLI: i16 = 380;
 const SMALL_MARK_OFFSET_RELIEF: u32 = 8;
 /// How many runs of classes are rare only inside a word.
 pub(crate) const APART_RUNS: usize = 2;
@@ -936,8 +937,15 @@ impl<'a> Matcher<'a> {
         } else {
             params.offset_weight
         };
+        let middle_of_line = self.templates.char_of(self.templates.class_of_row(class)) == '*'
+            && offset < i64::from(shape.offset + MIDDLE_OFFSET_MILLI) / 2;
+        let expected = if middle_of_line {
+            MIDDLE_OFFSET_MILLI
+        } else {
+            shape.offset
+        };
         let sigma_squared = term(height, shape.height, params.height_weight)
-            + term(offset, shape.offset, offset_weight)
+            + term(offset, expected, offset_weight)
             + term(width, shape.width, params.width_weight);
         let unit = i128::from(self.templates.unit_x256);
         let scale = i128::from(tolerance * tolerance * 256 * 256);
@@ -972,6 +980,17 @@ impl<'a> Matcher<'a> {
     /// The class of the asterisk, or `u32::MAX` when the templates lack it.
     pub(crate) fn asterisk(&self) -> u32 {
         self.class_or_none('*')
+    }
+
+    /// The class of the underscore, or `u32::MAX` when the templates lack it.
+    pub(crate) fn underscore(&self) -> u32 {
+        self.class_or_none('_')
+    }
+
+    /// The class of the digit zero. The classes are sorted by character, so the other nine
+    /// follow it.
+    pub(crate) fn zero(&self) -> u32 {
+        self.templates.lower_bound('0') as u32
     }
 
     fn class_or_none(&self, wanted: char) -> u32 {

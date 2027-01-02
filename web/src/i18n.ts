@@ -20,7 +20,7 @@ const ko: Dict = {
   sample_korean_label: "한국어 본문",
   sample_korean_meta: "300 DPI",
   sample_table_label: "논문 표",
-  sample_table_meta: "표 1 \u00b7 300 DPI",
+  sample_table_meta: "표 1, 300 DPI",
   sample_scan_label: "기울어진 스캔",
   sample_scan_meta: "200 DPI",
 
@@ -33,7 +33,6 @@ const ko: Dict = {
   previewAlt: "{name} 미리보기",
 
   backOther: "다른 이미지",
-  btnOptions: "옵션",
   btnSettings: "설정",
   settingsAria: "인식 설정",
   labelDpi: "DPI",
@@ -61,7 +60,6 @@ const ko: Dict = {
   tabPlain: "텍스트",
   tabMarkdown: "마크다운",
   btnDownload: "다운로드",
-  btnCopy: "복사",
   mobileTabsAria: "화면 전환",
   mobOriginal: "원본",
   mobOverlay: "오버레이",
@@ -124,7 +122,7 @@ const en: Dict = {
   sample_korean_label: "Korean text",
   sample_korean_meta: "300 DPI",
   sample_table_label: "Paper table",
-  sample_table_meta: "1 table \u00b7 300 DPI",
+  sample_table_meta: "1 table, 300 DPI",
   sample_scan_label: "Tilted scan",
   sample_scan_meta: "200 DPI",
 
@@ -137,7 +135,6 @@ const en: Dict = {
   previewAlt: "Preview of {name}",
 
   backOther: "Another image",
-  btnOptions: "Options",
   btnSettings: "Settings",
   settingsAria: "Recognition settings",
   labelDpi: "DPI",
@@ -165,7 +162,6 @@ const en: Dict = {
   tabPlain: "Text",
   tabMarkdown: "Markdown",
   btnDownload: "Download",
-  btnCopy: "Copy",
   mobileTabsAria: "Switch view",
   mobOriginal: "Original",
   mobOverlay: "Overlay",

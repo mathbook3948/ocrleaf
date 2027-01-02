@@ -558,8 +558,11 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
-.footer-sep::before {
-  content: "\00b7";
+.footer-sep {
+  width: 1px;
+  height: 11px;
+  background: var(--hairline-strong);
+  margin: 0 2px;
 }
 
 .footer-link {
@@ -668,6 +671,7 @@ select {
   align-items: center;
   justify-content: center;
   gap: 5px;
+  flex: none;
   transition: transform 120ms ease-out;
 }
 
@@ -706,7 +710,8 @@ select {
 .settings-popover {
   position: absolute;
   top: calc(100% + 6px);
-  left: 0;
+  right: 0;
+  left: auto;
   z-index: 40;
   width: 264px;
   max-width: calc(100vw - 24px);
@@ -1712,7 +1717,7 @@ select {
     background: var(--bg-surface);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
   }
 
   .mobile-file-name {

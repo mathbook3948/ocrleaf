@@ -18,7 +18,7 @@ import type {
   WorkerRequest,
 } from "./types";
 
-const DOT_SEP = " \u00b7 ";
+const META_SEP = ", ";
 const TIMES = "\u00d7";
 const DEFAULT_DPI = 300;
 const MIN_ZOOM = 0.05;
@@ -45,6 +45,7 @@ const elApp = getElement("app", HTMLDivElement);
 const elMobileFileName = getElement("mobile-file-name", HTMLSpanElement);
 const elBtnBackMobile = getElement("btn-back-mobile", HTMLButtonElement);
 const elBtnCancelMobile = getElement("btn-cancel-mobile", HTMLButtonElement);
+const elBtnRerunMobile = getElement("btn-rerun-mobile", HTMLButtonElement);
 const elBtnOpenSheet = getElement("btn-open-sheet", HTMLButtonElement);
 
 const elEmptyView = getElement("empty-view", HTMLElement);
@@ -72,7 +73,6 @@ const elOptConfVal = getElement("opt-conf-val", HTMLSpanElement);
 const elOptLm = getElement("opt-lm", HTMLInputElement);
 const elBtnCancel = getElement("btn-cancel", HTMLButtonElement);
 const elBtnRerun = getElement("btn-rerun", HTMLButtonElement);
-const elBtnCopyPrimary = getElement("btn-copy-primary", HTMLButtonElement);
 
 const elNoticeBar = getElement("notice-bar", HTMLDivElement);
 const elErrorBar = getElement("error-bar", HTMLDivElement);
@@ -202,6 +202,7 @@ function syncOptionsUi(): void {
 function updateRerunEmphasis(): void {
   const isDirty = lastRunOptions !== null && !optionsEqual(readOptions(), lastRunOptions);
   elBtnRerun.classList.toggle("ctrl-dirty", isDirty);
+  elBtnRerunMobile.classList.toggle("ctrl-dirty", isDirty);
 }
 
 function stopTimer(): void {
@@ -383,7 +384,6 @@ function resetCopyFeedback(): void {
 
 function syncCopyControls(): void {
   const label = copyLabelForMode(outputMode);
-  elBtnCopyPrimary.textContent = copyTimer === null ? label : t("copied");
   elBtnCopyIcon.setAttribute("aria-label", label);
   elBtnCopyIcon.setAttribute("title", label);
 }
@@ -510,7 +510,7 @@ function renderMeta(image: LoadedImage): void {
   } else {
     elWordCount.textContent = "";
   }
-  elMetaSummary.textContent = parts.join(DOT_SEP);
+  elMetaSummary.textContent = parts.join(META_SEP);
 
   if (image.downscaled) {
     elNoticeBar.hidden = false;
@@ -531,19 +531,19 @@ function positionSettingsPopover(): void {
   if (elSettingsPopover.hidden) {
     return;
   }
-  elSettingsPopover.style.left = "0px";
-  elSettingsPopover.style.right = "auto";
+  elSettingsPopover.style.left = "auto";
+  elSettingsPopover.style.right = "0px";
   const margin = 12;
   const rect = elSettingsPopover.getBoundingClientRect();
   let shift = 0;
-  if (rect.right > window.innerWidth - margin) {
-    shift = window.innerWidth - margin - rect.right;
-  }
-  if (rect.left + shift < margin) {
+  if (rect.left < margin) {
     shift = margin - rect.left;
   }
+  if (rect.right + shift > window.innerWidth - margin) {
+    shift = window.innerWidth - margin - rect.right;
+  }
   if (shift !== 0) {
-    elSettingsPopover.style.left = `${Math.round(shift)}px`;
+    elSettingsPopover.style.right = `${Math.round(-shift)}px`;
   }
 }
 
@@ -682,8 +682,8 @@ function renderAll(): void {
   elBtnCancelMobile.hidden = !isRunning;
   elBtnSheetCancel.hidden = !isRunning;
   elBtnRerun.disabled = isRunning;
+  elBtnRerunMobile.disabled = isRunning;
   elBtnSheetApply.disabled = isRunning;
-  elBtnCopyPrimary.disabled = currentPage === null;
   elBtnCopyIcon.disabled = currentPage === null;
   elBtnDownload.disabled = currentPage === null;
 
@@ -856,7 +856,7 @@ async function triggerSampleById(sampleId: string): Promise<void> {
 
 function renderHeroPreview(preview: SamplePreview): void {
   activePreviewId = preview.id;
-  elPreviewFileMeta.textContent = `${preview.fileName}${DOT_SEP}${preview.width}${TIMES}${preview.height}${DOT_SEP}${preview.dpi} DPI`;
+  elPreviewFileMeta.textContent = `${preview.fileName} (${preview.width}${TIMES}${preview.height}, ${preview.dpi} DPI)`;
   elPreviewBadge.textContent = t(preview.badgeKey);
   elPreviewSampleImg.src = preview.url;
   elPreviewSampleImg.alt = t("previewAlt", { name: preview.fileName });
@@ -984,7 +984,6 @@ async function copyCurrentText(): Promise<void> {
       window.clearTimeout(copyTimer);
       copyTimer = null;
     }
-    elBtnCopyPrimary.textContent = t("copied");
     elCopyIcon.toggleAttribute("hidden", true);
     elCopyCheckIcon.toggleAttribute("hidden", false);
     showToast(t("copied"));
@@ -1158,6 +1157,13 @@ elBtnRerun.addEventListener("click", () => {
   }
 });
 
+elBtnRerunMobile.addEventListener("click", () => {
+  closeOptionsSheet(false);
+  if (currentImage !== null) {
+    runOcr(currentImage);
+  }
+});
+
 elBtnSheetCancel.addEventListener("click", () => {
   closeOptionsSheet(true);
   cancelActiveJob();
@@ -1223,7 +1229,6 @@ document.querySelectorAll<HTMLButtonElement>("[data-mobile-tab]").forEach((btn) 
   });
 });
 
-elBtnCopyPrimary.addEventListener("click", () => void copyCurrentText());
 elBtnCopyIcon.addEventListener("click", () => void copyCurrentText());
 
 elBtnDownload.addEventListener("click", () => {

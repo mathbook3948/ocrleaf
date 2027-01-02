@@ -106,7 +106,21 @@
             </button>
             <span id="mobile-file-name" class="mobile-file-name"></span>
             <button id="btn-cancel-mobile" type="button" class="ctrl-btn ctrl-secondary" hidden data-i18n="btnCancel">취소</button>
-            <button id="btn-open-sheet" type="button" class="ctrl-btn ctrl-secondary" aria-haspopup="dialog" aria-controls="options-sheet" data-i18n="btnOptions">옵션</button>
+            <button id="btn-rerun-mobile" type="button" class="ctrl-btn ctrl-secondary" data-i18n="btnRerun">다시 인식</button>
+            <button id="btn-open-sheet" type="button" class="ctrl-btn ctrl-secondary" aria-haspopup="dialog" aria-controls="options-sheet">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="21" y1="4" x2="14" y2="4" />
+                <line x1="10" y1="4" x2="3" y2="4" />
+                <line x1="21" y1="12" x2="12" y2="12" />
+                <line x1="8" y1="12" x2="3" y2="12" />
+                <line x1="21" y1="20" x2="16" y2="20" />
+                <line x1="12" y1="20" x2="3" y2="20" />
+                <line x1="14" y1="2" x2="14" y2="6" />
+                <line x1="8" y1="10" x2="8" y2="14" />
+                <line x1="16" y1="18" x2="16" y2="22" />
+              </svg>
+              <span data-i18n="btnSettings">설정</span>
+            </button>
           </div>
 
           <div class="toolbar">
@@ -119,7 +133,11 @@
               </button>
               <span id="file-name" class="file-name"></span>
               <span id="meta-summary" class="meta-summary"></span>
+            </div>
 
+            <div class="toolbar-right">
+              <button id="btn-cancel" type="button" class="ctrl-btn ctrl-secondary" hidden data-i18n="btnCancel">취소</button>
+              <button id="btn-rerun" type="button" class="ctrl-btn ctrl-secondary" data-i18n="btnRerun">다시 인식</button>
               <div class="popover-anchor">
                 <button id="btn-settings" type="button" class="ctrl-btn ctrl-secondary" aria-expanded="false" aria-controls="settings-popover">
                   <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -173,12 +191,6 @@
                   </div>
                 </div>
               </div>
-            </div>
-
-            <div class="toolbar-right">
-              <button id="btn-cancel" type="button" class="ctrl-btn ctrl-secondary" hidden data-i18n="btnCancel">취소</button>
-              <button id="btn-rerun" type="button" class="ctrl-btn ctrl-secondary" data-i18n="btnRerun">다시 인식</button>
-              <button id="btn-copy-primary" type="button" class="ctrl-btn ctrl-primary">텍스트 복사</button>
             </div>
           </div>
 

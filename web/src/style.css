@@ -358,7 +358,6 @@ select {
 }
 
 .preview-md-list {
-  position: relative;
   min-width: 0;
   height: 204px;
   padding: 14px 18px;
@@ -370,17 +369,22 @@ select {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-}
-
-.preview-md-list::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 36px;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), var(--bg-surface));
-  pointer-events: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 calc(100% - 72px),
+    rgba(0, 0, 0, 0.35) calc(100% - 34px),
+    transparent calc(100% - 14px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 calc(100% - 72px),
+    rgba(0, 0, 0, 0.35) calc(100% - 34px),
+    transparent calc(100% - 14px),
+    transparent 100%
+  );
 }
 
 .preview-md-row {
@@ -907,14 +911,21 @@ select {
 }
 
 .progress-bar {
-  flex: none;
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  z-index: 20;
   height: 34px;
-  padding: 0 16px;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--hairline);
-  display: flex;
+  max-width: calc(100% - 32px);
+  padding: 0 12px;
+  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-float);
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  pointer-events: none;
 }
 
 .spinner {
@@ -942,8 +953,8 @@ select {
 }
 
 .progress-track {
-  flex: 1;
-  max-width: 240px;
+  width: 120px;
+  flex: none;
   height: 4px;
   background: var(--bg-muted);
   border-radius: 999px;
@@ -958,6 +969,7 @@ select {
 }
 
 .split-panes {
+  position: relative;
   flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
@@ -1733,6 +1745,19 @@ select {
 
   .toolbar {
     display: none;
+  }
+
+  .progress-bar {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .split-panes[data-mobile-tab="text"] > .progress-bar {
+    top: 56px;
+  }
+
+  .progress-track {
+    width: 96px;
   }
 
   .split-panes {

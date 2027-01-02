@@ -167,11 +167,22 @@ export function buildPlainTextView(
         const span = document.createElement("span");
         span.className = `word-chip conf-${tier}`;
         span.dataset["key"] = key;
+        span.setAttribute("role", "button");
+        span.tabIndex = 0;
+        span.setAttribute("aria-pressed", "false");
         span.textContent = word.text;
         span.title = `${Math.round(word.confidence * 100)}%`;
         span.addEventListener("mouseenter", () => callbacks.onHoverWord(key));
         span.addEventListener("mouseleave", () => callbacks.onHoverWord(null));
+        span.addEventListener("focus", () => callbacks.onHoverWord(key));
+        span.addEventListener("blur", () => callbacks.onHoverWord(null));
         span.addEventListener("click", () => callbacks.onClickWord(key));
+        span.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            callbacks.onClickWord(key);
+          }
+        });
         content.appendChild(span);
       });
     }

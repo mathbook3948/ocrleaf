@@ -129,6 +129,7 @@
               </svg>
             </button>
             <span id="mobile-file-name" class="mobile-file-name"></span>
+            <button id="btn-cancel-mobile" type="button" class="ctrl-btn ctrl-secondary" hidden data-i18n="btnCancel">취소</button>
             <button id="btn-open-sheet" type="button" class="ctrl-btn ctrl-secondary" aria-haspopup="dialog" aria-controls="options-sheet" data-i18n="btnOptions">옵션</button>
           </div>
 
@@ -188,10 +189,10 @@
                   <div class="pop-section">
                     <span class="pop-label" data-i18n="labelLayers">표시 레이어</span>
                     <div class="pop-layers">
-                      <button id="layer-words" type="button" class="pop-layer-btn" aria-pressed="true" data-i18n="layerWords">단어</button>
-                      <button id="layer-lines" type="button" class="pop-layer-btn" aria-pressed="false" data-i18n="layerLines">줄</button>
-                      <button id="layer-tables" type="button" class="pop-layer-btn" aria-pressed="true" data-i18n="layerTables">표</button>
-                      <button id="layer-rules" type="button" class="pop-layer-btn" aria-pressed="false" data-i18n="layerRules">규칙선</button>
+                      <button id="layer-words" type="button" class="pop-layer-btn" data-layer="words" aria-pressed="true" data-i18n="layerWords">단어</button>
+                      <button id="layer-lines" type="button" class="pop-layer-btn" data-layer="lines" aria-pressed="false" data-i18n="layerLines">줄</button>
+                      <button id="layer-tables" type="button" class="pop-layer-btn" data-layer="tables" aria-pressed="true" data-i18n="layerTables">표</button>
+                      <button id="layer-rules" type="button" class="pop-layer-btn" data-layer="rules" aria-pressed="false" data-i18n="layerRules">규칙선</button>
                     </div>
                   </div>
                 </div>
@@ -201,7 +202,7 @@
             <div class="toolbar-right">
               <button id="btn-cancel" type="button" class="ctrl-btn ctrl-secondary" hidden data-i18n="btnCancel">취소</button>
               <button id="btn-rerun" type="button" class="ctrl-btn ctrl-secondary" data-i18n="btnRerun">다시 인식</button>
-              <button id="btn-copy-primary" type="button" class="ctrl-btn ctrl-primary" data-i18n="btnCopyPrimary">텍스트 복사</button>
+              <button id="btn-copy-primary" type="button" class="ctrl-btn ctrl-primary">텍스트 복사</button>
             </div>
           </div>
 
@@ -224,7 +225,7 @@
               <div id="canvas-viewport" class="canvas-viewport">
                 <div id="image-stage" class="image-stage">
                   <img id="preview-img" class="preview-img" alt="문서 원본" data-i18n-alt="previewImgAlt" />
-                  <svg id="overlay-svg" class="overlay-svg" preserveAspectRatio="xMidYMid meet"></svg>
+                  <svg id="overlay-svg" class="overlay-svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
                 </div>
               </div>
 
@@ -256,7 +257,7 @@
               <div class="pane-subheader">
                 <div class="segmented" role="tablist" aria-label="결과 보기" data-i18n-aria-label="resultViewAria">
                   <button id="tab-plain" type="button" class="seg-btn active" role="tab" aria-selected="true" data-output-mode="plain" data-i18n="tabPlain">텍스트</button>
-                  <button id="tab-markdown" type="button" class="seg-btn" role="tab" aria-selected="false" data-output-mode="markdown" data-i18n="tabMarkdown">표</button>
+                  <button id="tab-markdown" type="button" class="seg-btn" role="tab" aria-selected="false" data-output-mode="markdown" data-i18n="tabMarkdown">마크다운</button>
                 </div>
 
                 <div class="subheader-right">
@@ -268,7 +269,7 @@
                       <line x1="12" y1="15" x2="12" y2="3" />
                     </svg>
                   </button>
-                  <button id="btn-copy-icon" type="button" class="icon-btn" aria-label="복사" title="복사" data-i18n-aria-label="btnCopy" data-i18n-title="btnCopy">
+                  <button id="btn-copy-icon" type="button" class="icon-btn" aria-label="텍스트 복사" title="텍스트 복사">
                     <svg id="copy-icon" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
                       <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
@@ -307,7 +308,7 @@
       </div>
 
       <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
-      <div id="options-sheet" class="options-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+      <div id="options-sheet" class="options-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1" hidden>
         <div class="sheet-head">
           <h2 id="sheet-title" class="sheet-title" data-i18n="sheetTitle">설정</h2>
           <button id="btn-close-sheet" type="button" class="icon-btn" aria-label="닫기" title="닫기" data-i18n-aria-label="btnClose" data-i18n-title="btnClose">
@@ -340,7 +341,19 @@
             </div>
             <input id="sheet-conf" class="range-input" type="range" min="0" max="0.9" step="0.05" value="0.2" aria-label="최소 신뢰도" data-i18n-aria-label="labelMinConf" />
           </div>
-          <button id="btn-sheet-apply" type="button" class="ctrl-btn ctrl-primary sheet-apply" data-i18n="btnRerun">다시 인식</button>
+          <div class="pop-section">
+            <span class="pop-label" data-i18n="labelLayers">표시 레이어</span>
+            <div class="pop-layers">
+              <button type="button" class="pop-layer-btn" data-layer="words" aria-pressed="true" data-i18n="layerWords">단어</button>
+              <button type="button" class="pop-layer-btn" data-layer="lines" aria-pressed="false" data-i18n="layerLines">줄</button>
+              <button type="button" class="pop-layer-btn" data-layer="tables" aria-pressed="true" data-i18n="layerTables">표</button>
+              <button type="button" class="pop-layer-btn" data-layer="rules" aria-pressed="false" data-i18n="layerRules">규칙선</button>
+            </div>
+          </div>
+          <div class="sheet-actions">
+            <button id="btn-sheet-cancel" type="button" class="ctrl-btn ctrl-secondary sheet-apply" hidden data-i18n="btnCancel">취소</button>
+            <button id="btn-sheet-apply" type="button" class="ctrl-btn ctrl-primary sheet-apply" data-i18n="btnRerun">다시 인식</button>
+          </div>
         </div>
       </div>
 

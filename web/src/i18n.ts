@@ -5,7 +5,6 @@ const STORAGE_KEY = "ocrleaf.locale";
 type Dict = Record<string, string>;
 
 const ko: Dict = {
-  // Landing
   heroTitle: "ocrleaf",
   heroLede: "문서 사진을 마크다운으로.",
   chooseFile: "파일 선택",
@@ -23,7 +22,6 @@ const ko: Dict = {
   samplesAria: "샘플 이미지",
   footerEngine: "Rust OCR 엔진",
 
-  // Samples
   sample_korean_label: "한국어 본문",
   sample_korean_meta: "300 DPI",
   sample_table_label: "논문 표",
@@ -31,7 +29,6 @@ const ko: Dict = {
   sample_scan_label: "기울어진 스캔",
   sample_scan_meta: "200 DPI",
 
-  // Preview data
   preview_korean_tab: "한국어",
   preview_korean_badge: "21줄",
   preview_table_tab: "표",
@@ -40,7 +37,6 @@ const ko: Dict = {
   preview_scan_badge: "9줄",
   previewAlt: "{name} 미리보기",
 
-  // Workspace
   backOther: "다른 이미지",
   btnOptions: "옵션",
   btnSettings: "설정",
@@ -56,7 +52,8 @@ const ko: Dict = {
   layerRules: "규칙선",
   btnCancel: "취소",
   btnRerun: "다시 인식",
-  btnCopyPrimary: "텍스트 복사",
+  btnCopyPlain: "텍스트 복사",
+  btnCopyMarkdown: "마크다운 복사",
   btnRetry: "다시 시도",
   previewImgAlt: "문서 원본",
   viewerToolbar: "뷰어 제어",
@@ -67,7 +64,7 @@ const ko: Dict = {
   toggleOverlay: "박스",
   resultViewAria: "결과 보기",
   tabPlain: "텍스트",
-  tabMarkdown: "표",
+  tabMarkdown: "마크다운",
   btnDownload: "다운로드",
   btnCopy: "복사",
   mobileTabsAria: "화면 전환",
@@ -78,7 +75,6 @@ const ko: Dict = {
   sheetTitle: "설정",
   btnClose: "닫기",
 
-  // Dynamic messages
   progressLoading: "엔진 준비 중",
   progressAnalyzing: "문서 분석 중 {s}s",
   workerError: "Worker 실행 중 오류가 발생했습니다.",
@@ -118,7 +114,6 @@ const ko: Dict = {
 };
 
 const en: Dict = {
-  // Landing
   heroTitle: "ocrleaf",
   heroLede: "A document photo, into Markdown.",
   chooseFile: "Choose a file",
@@ -136,24 +131,21 @@ const en: Dict = {
   samplesAria: "Sample images",
   footerEngine: "Rust OCR engine",
 
-  // Samples
   sample_korean_label: "Korean text",
   sample_korean_meta: "300 DPI",
   sample_table_label: "Paper table",
-  sample_table_meta: "Table 1 \u00b7 300 DPI",
+  sample_table_meta: "1 table \u00b7 300 DPI",
   sample_scan_label: "Tilted scan",
   sample_scan_meta: "200 DPI",
 
-  // Preview data
   preview_korean_tab: "Korean",
   preview_korean_badge: "21 lines",
   preview_table_tab: "Table",
-  preview_table_badge: "Table 1 / 9 rows",
+  preview_table_badge: "1 table / 9 rows",
   preview_scan_tab: "Scan",
   preview_scan_badge: "9 lines",
   previewAlt: "Preview of {name}",
 
-  // Workspace
   backOther: "Another image",
   btnOptions: "Options",
   btnSettings: "Settings",
@@ -169,7 +161,8 @@ const en: Dict = {
   layerRules: "Rules",
   btnCancel: "Cancel",
   btnRerun: "Run again",
-  btnCopyPrimary: "Copy text",
+  btnCopyPlain: "Copy text",
+  btnCopyMarkdown: "Copy Markdown",
   btnRetry: "Try again",
   previewImgAlt: "Original document",
   viewerToolbar: "Viewer controls",
@@ -180,7 +173,7 @@ const en: Dict = {
   toggleOverlay: "Boxes",
   resultViewAria: "Output view",
   tabPlain: "Text",
-  tabMarkdown: "Table",
+  tabMarkdown: "Markdown",
   btnDownload: "Download",
   btnCopy: "Copy",
   mobileTabsAria: "Switch view",
@@ -191,7 +184,6 @@ const en: Dict = {
   sheetTitle: "Settings",
   btnClose: "Close",
 
-  // Dynamic messages
   progressLoading: "Preparing the engine",
   progressAnalyzing: "Analyzing document {s}s",
   workerError: "Something went wrong while running the worker.",
@@ -205,7 +197,7 @@ const en: Dict = {
   skew: "skewed {n}°",
   noticeDownscaled: "The original {ow}{times}{oh} was scaled down to {w}{times}{h}.",
   noResult: "No result.",
-  canceled: "Cancelled.",
+  canceled: "Canceled.",
   sampleLoadError: "Could not load the sample (HTTP {status}).",
   copied: "Copied",
   copyFailed: "Copy failed",
@@ -246,7 +238,6 @@ function detectLocale(): Locale {
       return saved;
     }
   } catch {
-    // Storage can be unavailable; fall back to the browser language.
   }
   return navigator.language.toLowerCase().startsWith("ko") ? "ko" : "en";
 }
@@ -312,7 +303,6 @@ export function setLocale(locale: Locale): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, locale);
   } catch {
-    // Ignore when storage is unavailable.
   }
   applyTranslations();
   listeners.forEach((listener) => listener());

@@ -24,7 +24,7 @@ const TIMES = "\u00d7";
 function getElement<T extends HTMLElement>(id: string, ctor: new () => T): T {
   const el = document.getElementById(id);
   if (el === null || !(el instanceof ctor)) {
-    throw new Error(`필수 요소를 찾을 수 없습니다: ${id}`);
+    throw new Error(`Missing required element: ${id}`);
   }
   return el;
 }
@@ -32,7 +32,7 @@ function getElement<T extends HTMLElement>(id: string, ctor: new () => T): T {
 function getSvgElement(id: string): SVGSVGElement {
   const el = document.getElementById(id);
   if (!(el instanceof SVGSVGElement)) {
-    throw new Error(`필수 SVG 요소를 찾을 수 없습니다: ${id}`);
+    throw new Error(`Missing required SVG element: ${id}`);
   }
   return el;
 }
@@ -40,6 +40,7 @@ function getSvgElement(id: string): SVGSVGElement {
 const elApp = getElement("app", HTMLDivElement);
 const elMobileFileName = getElement("mobile-file-name", HTMLSpanElement);
 const elBtnBackMobile = getElement("btn-back-mobile", HTMLButtonElement);
+const elBtnCancelMobile = getElement("btn-cancel-mobile", HTMLButtonElement);
 const elBtnOpenSheet = getElement("btn-open-sheet", HTMLButtonElement);
 
 const elEmptyView = getElement("empty-view", HTMLElement);
@@ -80,10 +81,6 @@ const elProgressTrack = getElement("progress-track", HTMLDivElement);
 const elProgressFill = getElement("progress-fill", HTMLDivElement);
 
 const elSplitPanes = getElement("split-panes", HTMLDivElement);
-const elLayerWords = getElement("layer-words", HTMLButtonElement);
-const elLayerLines = getElement("layer-lines", HTMLButtonElement);
-const elLayerTables = getElement("layer-tables", HTMLButtonElement);
-const elLayerRules = getElement("layer-rules", HTMLButtonElement);
 const elZoomOut = getElement("zoom-out", HTMLButtonElement);
 const elZoomFit = getElement("zoom-fit", HTMLButtonElement);
 const elZoomIn = getElement("zoom-in", HTMLButtonElement);
@@ -108,8 +105,12 @@ const elBtnCloseSheet = getElement("btn-close-sheet", HTMLButtonElement);
 const elSheetLm = getElement("sheet-lm", HTMLInputElement);
 const elSheetConf = getElement("sheet-conf", HTMLInputElement);
 const elSheetConfVal = getElement("sheet-conf-val", HTMLSpanElement);
+const elBtnSheetCancel = getElement("btn-sheet-cancel", HTMLButtonElement);
 const elBtnSheetApply = getElement("btn-sheet-apply", HTMLButtonElement);
 const elToast = getElement("toast", HTMLDivElement);
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 let status: AppStatus = { kind: "idle" };
 let engineState: EngineState = "idle";
@@ -124,6 +125,7 @@ let lockedKey: string | null = null;
 let activeWorker: Worker | null = null;
 let nextJobId = 1;
 let activeJobId: number | null = null;
+let loadSeq = 0;
 let currentImage: LoadedImage | null = null;
 let currentPage: OcrPage | null = null;
 let lastRunOptions: OcrOptions | null = null;
@@ -132,6 +134,7 @@ let toastTimer: number | null = null;
 let copyTimer: number | null = null;
 let dragDepth = 0;
 let activePreviewId = "table";
+let sheetReturnFocus: HTMLElement | null = null;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -326,6 +329,42 @@ function applyZoom(): void {
   elZoomFit.textContent = `${Math.round(zoomScale * 100)}%`;
 }
 
+function isOverlayLayerKey(value: string | undefined): value is keyof OverlayLayers {
+  return value === "words" || value === "lines" || value === "tables" || value === "rules";
+}
+
+function nextLoadSeq(): number {
+  loadSeq += 1;
+  return loadSeq;
+}
+
+function copyLabelForMode(mode: OutputMode): string {
+  return t(mode === "plain" ? "btnCopyPlain" : "btnCopyMarkdown");
+}
+
+function resetCopyFeedback(): void {
+  if (copyTimer !== null) {
+    window.clearTimeout(copyTimer);
+    copyTimer = null;
+  }
+  elCopyIcon.toggleAttribute("hidden", false);
+  elCopyCheckIcon.toggleAttribute("hidden", true);
+  syncCopyControls();
+}
+
+function syncCopyControls(): void {
+  const label = copyLabelForMode(outputMode);
+  elBtnCopyPrimary.textContent = copyTimer === null ? label : t("copied");
+  elBtnCopyIcon.setAttribute("aria-label", label);
+  elBtnCopyIcon.setAttribute("title", label);
+}
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => !el.hidden && el.offsetParent !== null,
+  );
+}
+
 function applyHighlight(): void {
   const activeKey = hoveredKey ?? lockedKey;
   const boxes = elOverlaySvg.querySelectorAll<SVGRectElement>("rect[data-key]");
@@ -334,7 +373,9 @@ function applyHighlight(): void {
   });
   const chips = elPlainOutput.querySelectorAll<HTMLSpanElement>("span[data-key]");
   chips.forEach((chip) => {
-    chip.classList.toggle("active", activeKey !== null && chip.dataset["key"] === activeKey);
+    const key = chip.dataset["key"];
+    chip.classList.toggle("active", activeKey !== null && key === activeKey);
+    chip.setAttribute("aria-pressed", String(lockedKey !== null && key === lockedKey));
   });
 }
 
@@ -371,11 +412,14 @@ const highlightCallbacks = {
 };
 
 function syncLayerButtons(): void {
-  elLayerWords.setAttribute("aria-pressed", String(layers.words));
-  elLayerLines.setAttribute("aria-pressed", String(layers.lines));
-  elLayerTables.setAttribute("aria-pressed", String(layers.tables));
-  elLayerRules.setAttribute("aria-pressed", String(layers.rules));
+  document.querySelectorAll<HTMLButtonElement>("[data-layer]").forEach((btn) => {
+    const key = btn.dataset["layer"];
+    if (isOverlayLayerKey(key)) {
+      btn.setAttribute("aria-pressed", String(layers[key]));
+    }
+  });
   elToggleOverlay.checked = showOverlay;
+  elOverlaySvg.toggleAttribute("hidden", !showOverlay);
 }
 
 function renderOverlay(): void {
@@ -384,8 +428,6 @@ function renderOverlay(): void {
     elOverlaySvg.replaceChildren();
     return;
   }
-  const hidden = !showOverlay || mobileTab === "original";
-  elOverlaySvg.style.display = hidden ? "none" : "block";
   buildOverlaySvg(
     elOverlaySvg,
     currentPage,
@@ -405,6 +447,7 @@ function setOutputMode(mode: OutputMode): void {
   elTabMarkdown.setAttribute("aria-selected", String(mode === "markdown"));
   elPlainOutput.hidden = mode !== "plain";
   elMarkdownOutput.hidden = mode !== "markdown";
+  syncCopyControls();
 }
 
 function setMobileTab(tab: MobileTab): void {
@@ -415,8 +458,6 @@ function setMobileTab(tab: MobileTab): void {
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-selected", String(active));
   });
-  const hidden = !showOverlay || tab === "original";
-  elOverlaySvg.style.display = hidden ? "none" : "block";
 }
 
 function renderMeta(image: LoadedImage): void {
@@ -457,39 +498,92 @@ function renderMeta(image: LoadedImage): void {
   }
 }
 
-function closePopover(): void {
+function positionSettingsPopover(): void {
+  if (elSettingsPopover.hidden) {
+    return;
+  }
+  elSettingsPopover.style.left = "0px";
+  elSettingsPopover.style.right = "auto";
+  const margin = 12;
+  const rect = elSettingsPopover.getBoundingClientRect();
+  let shift = 0;
+  if (rect.right > window.innerWidth - margin) {
+    shift = window.innerWidth - margin - rect.right;
+  }
+  if (rect.left + shift < margin) {
+    shift = margin - rect.left;
+  }
+  if (shift !== 0) {
+    elSettingsPopover.style.left = `${Math.round(shift)}px`;
+  }
+}
+
+function closePopover(restoreFocus = false): void {
+  if (elSettingsPopover.hidden) {
+    return;
+  }
   elSettingsPopover.hidden = true;
+  elSettingsPopover.style.left = "";
+  elSettingsPopover.style.right = "";
   elBtnSettings.setAttribute("aria-expanded", "false");
+  if (restoreFocus) {
+    elBtnSettings.focus();
+  }
 }
 
 function togglePopover(): void {
-  const nextHidden = !elSettingsPopover.hidden;
-  elSettingsPopover.hidden = nextHidden;
-  elBtnSettings.setAttribute("aria-expanded", String(!nextHidden));
+  if (!elSettingsPopover.hidden) {
+    closePopover(false);
+    return;
+  }
+  elSettingsPopover.hidden = false;
+  elBtnSettings.setAttribute("aria-expanded", "true");
+  positionSettingsPopover();
 }
 
 function openOptionsSheet(): void {
+  if (!elOptionsSheet.hidden) {
+    return;
+  }
+  sheetReturnFocus =
+    document.activeElement instanceof HTMLElement ? document.activeElement : elBtnOpenSheet;
   elSheetBackdrop.hidden = false;
   elOptionsSheet.hidden = false;
   elSheetBackdrop.classList.add("open");
   elOptionsSheet.classList.add("open");
+  const focusables = getFocusableElements(elOptionsSheet);
+  (focusables[0] ?? elOptionsSheet).focus();
 }
 
-function closeOptionsSheet(): void {
+function closeOptionsSheet(restoreFocus = true): void {
+  if (elOptionsSheet.hidden) {
+    return;
+  }
   elSheetBackdrop.classList.remove("open");
   elOptionsSheet.classList.remove("open");
   elSheetBackdrop.hidden = true;
   elOptionsSheet.hidden = true;
+  const target = sheetReturnFocus;
+  sheetReturnFocus = null;
+  if (restoreFocus) {
+    if (target !== null && target.isConnected && target.offsetParent !== null) {
+      target.focus();
+    } else if (elBtnOpenSheet.offsetParent !== null) {
+      elBtnOpenSheet.focus();
+    }
+  }
 }
 
 function returnToEmpty(): void {
+  nextLoadSeq();
   if (activeJobId !== null) {
     activeJobId = null;
     stopTimer();
     terminateWorker();
   }
-  closePopover();
-  closeOptionsSheet();
+  resetCopyFeedback();
+  closePopover(false);
+  closeOptionsSheet(false);
   revokePreviousImage(null);
   currentPage = null;
   lastRunOptions = null;
@@ -507,11 +601,14 @@ function renderAll(): void {
   elWorkspaceView.hidden = !showWorkspace;
 
   updateRerunEmphasis();
+  syncCopyControls();
 
   if (!showWorkspace) {
-    closePopover();
-    closeOptionsSheet();
+    closePopover(false);
+    closeOptionsSheet(false);
     elBtnCancel.hidden = true;
+    elBtnCancelMobile.hidden = true;
+    elBtnSheetCancel.hidden = true;
     elEmptyError.hidden = status.kind !== "error";
     elEmptyError.textContent = status.kind === "error" ? status.message : "";
     return;
@@ -528,6 +625,8 @@ function renderAll(): void {
 
   const isRunning = status.kind === "running";
   elBtnCancel.hidden = !isRunning;
+  elBtnCancelMobile.hidden = !isRunning;
+  elBtnSheetCancel.hidden = !isRunning;
   elBtnRerun.disabled = isRunning;
   elBtnSheetApply.disabled = isRunning;
   elBtnCopyPrimary.disabled = currentPage === null;
@@ -565,6 +664,8 @@ function renderAll(): void {
 }
 
 function runOcr(image: LoadedImage): void {
+  nextLoadSeq();
+  resetCopyFeedback();
   const jobId = nextJobId;
   nextJobId += 1;
   activeJobId = jobId;
@@ -604,7 +705,12 @@ function runOcr(image: LoadedImage): void {
   worker.postMessage(message, [copy.buffer]);
 }
 
-async function handleBlob(blob: Blob, name: string, suggestedDpi: number | null): Promise<void> {
+async function decodeAndRunBlob(
+  blob: Blob,
+  name: string,
+  suggestedDpi: number | null,
+  seq: number,
+): Promise<void> {
   if (activeJobId !== null) {
     activeJobId = null;
     stopTimer();
@@ -615,6 +721,10 @@ async function handleBlob(blob: Blob, name: string, suggestedDpi: number | null)
 
   try {
     const image = await decodeImageBlob(blob, name);
+    if (seq !== loadSeq) {
+      URL.revokeObjectURL(image.previewUrl);
+      return;
+    }
     revokePreviousImage(image);
     zoomScale = null;
     if (suggestedDpi !== null) {
@@ -623,10 +733,18 @@ async function handleBlob(blob: Blob, name: string, suggestedDpi: number | null)
     }
     runOcr(image);
   } catch (err: unknown) {
+    if (seq !== loadSeq) {
+      return;
+    }
     const message = err instanceof Error ? err.message : String(err);
     status = { kind: "error", image: null, message };
     renderAll();
   }
+}
+
+async function handleBlob(blob: Blob, name: string, suggestedDpi: number | null): Promise<void> {
+  const seq = nextLoadSeq();
+  await decodeAndRunBlob(blob, name, suggestedDpi, seq);
 }
 
 function cancelActiveJob(): void {
@@ -649,14 +767,31 @@ async function triggerSampleById(sampleId: string): Promise<void> {
   if (sample === undefined) {
     return;
   }
+  const seq = nextLoadSeq();
+  if (activeJobId !== null) {
+    activeJobId = null;
+    stopTimer();
+    terminateWorker();
+  }
+  status = { kind: "decoding", name: sample.fileName };
+  elEmptyError.hidden = true;
   try {
     const res = await fetch(sample.url);
+    if (seq !== loadSeq) {
+      return;
+    }
     if (!res.ok) {
       throw new Error(t("sampleLoadError", { status: res.status }));
     }
     const blob = await res.blob();
-    await handleBlob(blob, sample.fileName, sample.dpi);
+    if (seq !== loadSeq) {
+      return;
+    }
+    await decodeAndRunBlob(blob, sample.fileName, sample.dpi, seq);
   } catch (err: unknown) {
+    if (seq !== loadSeq) {
+      return;
+    }
     const message = err instanceof Error ? err.message : String(err);
     status = { kind: "error", image: null, message };
     renderAll();
@@ -798,10 +933,10 @@ async function copyCurrentText(): Promise<void> {
     elCopyCheckIcon.toggleAttribute("hidden", false);
     showToast(t("copied"));
     copyTimer = window.setTimeout(() => {
-      elBtnCopyPrimary.textContent = t("btnCopyPrimary");
+      copyTimer = null;
       elCopyIcon.toggleAttribute("hidden", false);
       elCopyCheckIcon.toggleAttribute("hidden", true);
-      copyTimer = null;
+      syncCopyControls();
     }, 1500);
   } catch {
     showToast(t("copyFailed"));
@@ -874,19 +1009,60 @@ document.addEventListener("click", (event) => {
   }
   const target = event.target;
   if (target instanceof Node && !elSettingsPopover.contains(target) && !elBtnSettings.contains(target)) {
-    closePopover();
+    closePopover(false);
+  }
+});
+
+window.addEventListener("resize", () => {
+  if (window.innerWidth < 768) {
+    closePopover(false);
+  } else {
+    closeOptionsSheet(false);
+    positionSettingsPopover();
   }
 });
 
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
-    closePopover();
-    closeOptionsSheet();
+    if (!elOptionsSheet.hidden) {
+      event.preventDefault();
+      closeOptionsSheet(true);
+      return;
+    }
+    if (!elSettingsPopover.hidden) {
+      event.preventDefault();
+      closePopover(true);
+    }
+    return;
+  }
+  if (event.key === "Tab" && !elOptionsSheet.hidden) {
+    const focusables = getFocusableElements(elOptionsSheet);
+    if (focusables.length === 0) {
+      event.preventDefault();
+      elOptionsSheet.focus();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (first === undefined || last === undefined) {
+      return;
+    }
+    const active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || !(active instanceof Node) || !elOptionsSheet.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !(active instanceof Node) || !elOptionsSheet.contains(active)) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 });
 
 elBtnBack.addEventListener("click", returnToEmpty);
 elBtnBackMobile.addEventListener("click", returnToEmpty);
+elBtnCancelMobile.addEventListener("click", cancelActiveJob);
 
 elOptLm.addEventListener("change", () => {
   languageModel = elOptLm.checked;
@@ -916,18 +1092,23 @@ elSheetConf.addEventListener("input", () => {
 
 elBtnSettings.addEventListener("click", togglePopover);
 elBtnOpenSheet.addEventListener("click", openOptionsSheet);
-elBtnCloseSheet.addEventListener("click", closeOptionsSheet);
-elSheetBackdrop.addEventListener("click", closeOptionsSheet);
+elBtnCloseSheet.addEventListener("click", () => closeOptionsSheet(true));
+elSheetBackdrop.addEventListener("click", () => closeOptionsSheet(true));
 
 elBtnRerun.addEventListener("click", () => {
-  closePopover();
+  closePopover(false);
   if (currentImage !== null) {
     runOcr(currentImage);
   }
 });
 
+elBtnSheetCancel.addEventListener("click", () => {
+  closeOptionsSheet(true);
+  cancelActiveJob();
+});
+
 elBtnSheetApply.addEventListener("click", () => {
-  closeOptionsSheet();
+  closeOptionsSheet(true);
   if (currentImage !== null) {
     runOcr(currentImage);
   }
@@ -940,17 +1121,15 @@ elBtnRetry.addEventListener("click", () => {
   }
 });
 
-function bindLayerToggle(btn: HTMLButtonElement, key: keyof OverlayLayers): void {
+document.querySelectorAll<HTMLButtonElement>("[data-layer]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    layers = { ...layers, [key]: !layers[key] };
-    renderOverlay();
+    const key = btn.dataset["layer"];
+    if (isOverlayLayerKey(key)) {
+      layers = { ...layers, [key]: !layers[key] };
+      renderOverlay();
+    }
   });
-}
-
-bindLayerToggle(elLayerWords, "words");
-bindLayerToggle(elLayerLines, "lines");
-bindLayerToggle(elLayerTables, "tables");
-bindLayerToggle(elLayerRules, "rules");
+});
 
 elToggleOverlay.addEventListener("change", () => {
   showOverlay = elToggleOverlay.checked;

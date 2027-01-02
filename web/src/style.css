@@ -1461,20 +1461,6 @@ select {
   color: var(--text-tertiary);
 }
 
-.hint-touch {
-  display: none;
-}
-
-@media (hover: none) and (pointer: coarse) {
-  .hint-mouse {
-    display: none;
-  }
-
-  .hint-touch {
-    display: inline;
-  }
-}
-
 .upload-icon {
   color: var(--text-tertiary);
 }

@@ -32,6 +32,10 @@ const MIN_LINE_PIXELS: u32 = 12;
 const MIN_LINE_HEIGHT_PERCENT: f32 = 40.0;
 const MIN_WIDE_LINE_PERCENT: f32 = 300.0;
 const MIN_MEAN_PIECE_PERMILLE: f32 = 20.0;
+const LOW_STROKE_HEIGHT_PERCENT: f32 = 20.0;
+const LOW_STROKE_WIDTH_PERCENT: (f32, f32) = (30.0, 120.0);
+const LOW_STROKE_DROP_PERCENT: f32 = 30.0;
+const LOW_STROKE_SLACK_PERCENT: f32 = 20.0;
 const RAGGED_PERCENT: u64 = 190;
 const SOLID_FILL_PERCENT: u64 = 85;
 
@@ -234,6 +238,32 @@ fn is_split_band(a: &FloatBox, b: &FloatBox, em: f32) -> bool {
         && a.union(b).height() <= em * SPLIT_BAND_PERCENT / 100.0
 }
 
+fn is_underscore_after(line: &FloatBox, stroke: &FloatBox) -> bool {
+    let share = |part: f32| part * 100.0 / line.height().max(1.0);
+    let width = stroke.x1 - stroke.x0;
+    let (narrow, wide) = LOW_STROKE_WIDTH_PERCENT;
+    share(stroke.height()) <= LOW_STROKE_HEIGHT_PERCENT
+        && (narrow..=wide).contains(&share(width))
+        && stroke.y0 >= line.y0 + line.height() / 2.0
+        && share(stroke.y0 - line.y1) <= LOW_STROKE_DROP_PERCENT
+        && line.x1 <= stroke.x0 + width * LOW_STROKE_SLACK_PERCENT / 100.0
+}
+
+fn is_under_a_glyph(
+    stroke: &FloatBox,
+    later: &[usize],
+    items: &[(FloatBox, Mass)],
+    reach: f32,
+) -> bool {
+    let end = stroke.x1 - (stroke.x1 - stroke.x0) * LOW_STROKE_SLACK_PERCENT / 100.0;
+    later
+        .iter()
+        .map(|&index| items[index].0)
+        .take_while(|item| item.x0 < end)
+        .inspect(|_| work::add(1))
+        .any(|item| item.y0 < stroke.y0 && item.y1 > stroke.y0 - reach)
+}
+
 fn group(
     items: &[(FloatBox, Mass)],
     rules: &RuleIndex,
@@ -249,7 +279,8 @@ fn group(
     let mut alive: Vec<bool> = Vec::new();
     let mut buckets: BTreeMap<i32, Vec<u32>> = BTreeMap::new();
     let mut matches: Vec<(u32, f32)> = Vec::new();
-    for index in sorted_by_left(items) {
+    let order = sorted_by_left(items);
+    for (at, &index) in order.iter().enumerate() {
         work::add(1);
         let (item, mass) = items[index];
         let key = (((item.y0 + item.y1) / 2.0) / bucket).floor() as i32;
@@ -287,7 +318,14 @@ fn group(
                             && larger > smaller * MAX_SIZE_RATIO
                             && small_letters >= MIN_WORD_LETTERS)
                 });
-                if ((ratio >= MIN_OVERLAP && !stacked) || compact) && !blocked {
+                let underscore = is_underscore_after(&fragment.frame_box, &item)
+                    && !is_under_a_glyph(
+                        &item,
+                        &order[at + 1..],
+                        items,
+                        fragment.frame_box.height(),
+                    );
+                if ((ratio >= MIN_OVERLAP && !stacked) || compact || underscore) && !blocked {
                     matches.push((id, ratio));
                 }
             }

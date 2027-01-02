@@ -1213,3 +1213,73 @@ fn the_text_is_the_same_for_every_number_of_threads() {
     assert_eq!(Options::default().threads(3).thread_count(), 3);
     assert!(Options::default().thread_count() >= 1);
 }
+
+fn shrunk(page: &str, dpi: u32) -> (GrayImage, String) {
+    let clean = find_case(page, "clean").load_clean(&pages_dir()).unwrap();
+    let small = Degradation::Downscale { dpi }.apply(&clean, 1);
+    (small.image, clean.truth.text())
+}
+
+#[test]
+fn a_screenshot_of_unknown_resolution_reads_like_one_of_a_known_one() {
+    let options = Options::default();
+    for page in ["ko-tables", "en-report"] {
+        let (image, truth) = shrunk(page, 96);
+        let error = |text: Text| char_error_rate(&truth, &text.to_plain_string());
+        let unknown = read_gray(image.width, image.height, None, &image.pixels, &options).unwrap();
+        for line in &unknown.lines {
+            assert!(line.bounds.x1 <= image.width as f32 + 1.0);
+            assert!(line.bounds.y1 <= image.height as f32 + 1.0);
+        }
+        assert!(error(unknown) < 0.025, "{page}");
+        let as_300 = error(read_image(&image, 300, &options).unwrap());
+        let mut reader = Reader::new(image.width, image.height, None, &options).unwrap();
+        for row in image.pixels.chunks_exact(image.width) {
+            reader.push_row(row).unwrap();
+        }
+        let streamed = error(reader.finish().unwrap());
+        assert!(streamed * 2.0 < as_300, "{page} {streamed} {as_300}");
+    }
+}
+
+#[test]
+fn small_text_is_enlarged_within_the_memory_limit_or_not_at_all() {
+    let (image, _) = shrunk("ko-tables", 96);
+    for bytes in [5 << 20, 8 << 20, 20 << 20] {
+        let options = Options::default().threads(1).limits(Limits {
+            max_memory_bytes: bytes,
+            ..Limits::default()
+        });
+        let baseline = ALLOCATOR.thread_current();
+        ALLOCATOR.reset_thread_peak();
+        let outcome = read_gray(image.width, image.height, None, &image.pixels, &options);
+        assert!(ALLOCATOR.thread_peak() - baseline <= bytes as isize);
+        if let Err(error) = outcome {
+            assert_eq!(error.kind(), ErrorKind::LimitExceeded);
+        }
+    }
+}
+
+#[test]
+fn text_is_enlarged_only_when_small_and_no_further_than_a_page_may_grow() {
+    let scale = |width, height| {
+        let (input_width, input_height) = (width, height);
+        Scale {
+            input_width,
+            input_height,
+            width,
+            height,
+            dpi: UNKNOWN_DPI,
+        }
+    };
+    assert_eq!(dpi_of_text(12, scale(700, 700)), Some(90));
+    for height in [0, 5, 24, 40, 200] {
+        assert_eq!(dpi_of_text(height, scale(700, 700)), None);
+    }
+    assert_eq!(dpi_of_text(12, scale(6400, 6300)), None);
+    for (width, height) in [(3000, 3000), (30_000, 40), (40, 30_000)] {
+        let dpi = dpi_of_text(12, scale(width, height)).unwrap();
+        assert!(dpi > 90);
+        assert!(Intake::new(PageSpec { width, height, dpi }).is_ok());
+    }
+}

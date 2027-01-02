@@ -621,6 +621,7 @@ impl<'a> Engine<'a> {
             apart: self.recognizer.apart(),
             rare: self.recognizer.rare_prior(),
             dashes: self.recognizer.dashes(),
+            asterisk: self.recognizer.asterisk(),
             above: None,
         };
         let mut words = Vec::new();
@@ -697,6 +698,7 @@ impl<'a> Engine<'a> {
             apart: self.recognizer.apart(),
             rare: self.recognizer.rare_prior(),
             dashes: self.recognizer.dashes(),
+            asterisk: self.recognizer.asterisk(),
             above: options.above,
         }
     }

@@ -243,6 +243,7 @@ fn linker_with<'a>(
         apart: [(0, 0); crate::recognizer::APART_RUNS],
         rare: 0,
         dashes: [u32::MAX; 2],
+        asterisk: u32::MAX,
         above: None,
     }
 }
@@ -645,6 +646,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         apart: [(0, 0); crate::recognizer::APART_RUNS],
         rare: 0,
         dashes: [u32::MAX; 2],
+        asterisk: u32::MAX,
         above: None,
     }
 }
@@ -2272,6 +2274,7 @@ fn jamo_cost(candidates: &[(u32, i32)], word_gap: i32) -> i64 {
         apart: [(1, 2), (0, 0)],
         rare: 40,
         dashes: [u32::MAX; 2],
+        asterisk: u32::MAX,
         ..linker(None, Some(word_gap))
     };
     let (reading, cost) = beam_with_cost(&weights(), &linker, &items, items.len());
@@ -2543,4 +2546,18 @@ fn a_number_in_three_parts_with_dashes_between_them_is_a_serial() {
     let version = tight(vec![digit(), period(), digit(), period(), digit()]);
     assert!(!holds_a_serial(&version));
     assert!(!holds_a_serial(&[]));
+}
+
+#[test]
+fn the_class_after_an_asterisk_reads_as_the_first_of_a_word() {
+    let bytes = bigrams(&[(0, 1, 15), (4, 1, 2)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let plain = linker(Some(&model), Some(8));
+    let marked = Linker {
+        asterisk: 0,
+        ..plain
+    };
+    assert!(marked.link(0, 1, 0).0 < plain.link(0, 1, 0).0);
+    assert_eq!(marked.link(0, 1, 0).0, plain.start(1));
+    assert_eq!(marked.link(2, 1, 0), plain.link(2, 1, 0));
 }

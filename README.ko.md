@@ -30,8 +30,8 @@ Table 1: Explanation of the CSV output files from BCAWT. (Abbreviations)
 | CSV file name | Description |
 | --- | --- |
 | ATCG | contains ; gene id, GC, GCI, GC2, GC3, GC12, AT, AT3 A3, T3, C3, G3, GRAVY, AROMO and, Gene Length |
-| CA RSCU | contains ; each RSCU result for each codon in each genes |
-| CA RSCUcodons | contains ; correspondence analysis first 4 axis for each codon |
+| CA_RSCU | contains ; each RSCU result for each codon in each genes |
+| CA_RSCUcodons | contains ; correspondence analysis first 4 axis for each codon |
 | CA_RSCUgenes | contains ; correspondence analysis first 4 axis for each gene |
 | CAI | contains ; gene id and CAl index |
 | ENc | contains ; gene id and ENc index. |
@@ -99,7 +99,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-해상도 자리에 `None`을 넘기면 300 dpi로 보고 읽습니다. 위치는 넘긴 이미지의 픽셀 좌표입니다. `Text`에는 줄 말고도 표 테두리나 밑줄 같은 페이지의 직선, 행과 열로 다시 짠 표, 페이지를 바로 세우는 회전 각도, 줄의 기울기가 들어 있습니다. `to_markdown`을 쓰면 표가 Markdown 표로 들어간 페이지 텍스트를 받습니다.
+해상도 자리에 `None`을 넘기면 300 dpi로 보고 읽되, 화면 캡처처럼 글씨가 작으면 먼저 키워서 읽습니다. 위치는 넘긴 이미지의 픽셀 좌표입니다. `Text`에는 줄 말고도 표 테두리나 밑줄 같은 페이지의 직선, 행과 열로 다시 짠 표, 페이지를 바로 세우는 회전 각도, 줄의 기울기가 들어 있습니다. `to_markdown`을 쓰면 표가 Markdown 표로 들어간 페이지 텍스트를 받습니다.
 
 메모리를 더 아끼려면 페이지를 위에서부터 한 행씩 넘기면 됩니다. 이렇게 하면 ocrleaf가 그레이 페이지 전체를 메모리에 올리지 않습니다. `push_row`는 8비트 그레이 행을, `push_bits`는 PDF 이미지나 팩스 디코더가 내놓는 1비트 행을 받습니다.
 

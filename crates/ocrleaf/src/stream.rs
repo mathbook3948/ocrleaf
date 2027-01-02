@@ -2,6 +2,8 @@ use crate::bitmap::BitPage;
 use crate::budget::Governor;
 use crate::error::Error;
 use crate::error::Result;
+use crate::input::MAX_PIXELS;
+use crate::input::MAX_SIDE;
 use crate::input::PageSpec;
 use crate::input::Scale;
 use crate::options::Options;
@@ -9,10 +11,27 @@ use crate::pipeline::Intake;
 use crate::reader::Engine;
 use crate::reader::ReadOptions;
 use crate::reader::page::read_bits_with;
+use crate::reader::page::text_height;
 use crate::text::Text;
 
 const UNKNOWN_DPI: u32 = 300;
 const COLUMN_BYTES: usize = 64;
+const SMALL_TEXT: std::ops::Range<u32> = 6..24;
+const BODY_TEXT: u32 = 40;
+
+fn dpi_of_text(height: u32, scale: Scale) -> Option<u32> {
+    if !SMALL_TEXT.contains(&height) {
+        return None;
+    }
+    let pixels = scale.width as f64 * scale.height as f64;
+    let side = scale.width.max(scale.height) as f64;
+    let fits = (pixels / MAX_PIXELS as f64)
+        .sqrt()
+        .max(side / MAX_SIDE as f64);
+    let least = (f64::from(UNKNOWN_DPI) * fits).ceil() as u32 + 1;
+    let dpi = (UNKNOWN_DPI * height / BODY_TEXT).max(least);
+    (dpi < UNKNOWN_DPI).then_some(dpi)
+}
 
 fn page_bytes(scale: Scale) -> usize {
     scale
@@ -55,6 +74,7 @@ pub struct Reader {
     intake: Option<Intake>,
     governor: Governor,
     working: usize,
+    sized_by_text: bool,
     failed: Option<Error>,
 }
 
@@ -63,10 +83,11 @@ impl Reader {
     ///
     /// The resolution sets the size of the glyphs ocrleaf expects, so pass the one the image
     /// has when it is known, such as from the page's transformation matrix in a PDF. When it
-    /// is `None`, the image is read as 300 dpi, which suits a page scanned or rendered at a normal
-    /// resolution and reads a small picture of text, such as a screenshot, poorly. Estimating
-    /// the resolution from the text would need the whole image first, which streaming rows
-    /// cannot offer. A resolution of `Some(0)` is an error.
+    /// is `None`, the image is read as 300 dpi unless its text turns out much smaller than print
+    /// is at that resolution, as in a screenshot, and is then enlarged by the height of the text.
+    /// A reader enlarges the 1-bit page, since the gray rows are gone by then, so a small gray
+    /// picture that is already in memory reads better with [`read_gray`]. A resolution of
+    /// `Some(0)` is an error.
     ///
     /// This fails with [`ErrorKind::InvalidInput`](crate::ErrorKind::InvalidInput) for a size
     /// of zero, and with [`ErrorKind::LimitExceeded`](crate::ErrorKind::LimitExceeded) when the
@@ -74,6 +95,7 @@ impl Reader {
     /// than ocrleaf reads, or cannot be read within
     /// [`Limits::max_memory_bytes`](crate::Limits::max_memory_bytes).
     pub fn new(width: usize, height: usize, dpi: Option<u32>, options: &Options) -> Result<Self> {
+        let sized_by_text = dpi.is_none();
         let dpi = dpi.unwrap_or(UNKNOWN_DPI);
         if width == 0 || height == 0 || dpi == 0 {
             return Err(Error::invalid("the page has no pixels or no resolution"));
@@ -94,6 +116,7 @@ impl Reader {
             intake: Some(intake),
             governor,
             working,
+            sized_by_text,
             failed: None,
         })
     }
@@ -149,10 +172,10 @@ impl Reader {
     /// rows arrived than the height, and with
     /// [`ErrorKind::LimitExceeded`](crate::ErrorKind::LimitExceeded) when a limit is passed.
     pub fn finish(mut self) -> Result<Text> {
-        self.finish_in_place()
+        self.finish_in_place(None)
     }
 
-    fn finish_in_place(&mut self) -> Result<Text> {
+    fn finish_in_place(&mut self, gray: Option<&[u8]>) -> Result<Text> {
         if let Some(error) = self.failed.take() {
             return Err(error);
         }
@@ -162,7 +185,51 @@ impl Reader {
         self.governor.begin();
         let (bits, scale) = intake.finish()?;
         self.governor.release(self.working);
+        if self.sized_by_text {
+            let most = self.options.limits.max_components;
+            let height = text_height(&bits, scale, most, &mut self.governor)?;
+            if let Some(dpi) = dpi_of_text(height, scale)
+                && let Some((page, larger)) = self.enlarged(&bits, scale, dpi, gray)?
+            {
+                drop(bits);
+                self.governor.release(page_bytes(scale));
+                return self.read(&page, larger);
+            }
+        }
         self.read(&bits, scale)
+    }
+
+    fn enlarged(
+        &mut self,
+        bits: &BitPage,
+        scale: Scale,
+        dpi: u32,
+        gray: Option<&[u8]>,
+    ) -> Result<Option<(BitPage, Scale)>> {
+        let (width, height) = (scale.width, scale.height);
+        let mut intake = Intake::new(PageSpec { width, height, dpi })?;
+        let working = working_bytes(intake.scale());
+        let bytes = page_bytes(intake.scale()).saturating_add(working);
+        let engine = Engine::embedded_bytes()?;
+        if self.governor.available() < bytes.saturating_add(engine) {
+            return Ok(None);
+        }
+        self.governor.charge(bytes)?;
+        let mut unpacked = vec![0; if gray.is_some() { 0 } else { width }];
+        for y in 0..height {
+            if let Some(gray) = gray {
+                intake.push_gray(&gray[y * width..(y + 1) * width])?;
+            } else {
+                for (x, slot) in unpacked.iter_mut().enumerate() {
+                    *slot = if bits.get(x, y) { 0 } else { 255 };
+                }
+                intake.push_gray(&unpacked)?;
+            }
+            self.governor.spend()?;
+        }
+        let page = intake.finish()?;
+        self.governor.release(working);
+        Ok(Some(page))
     }
 
     fn read(&mut self, bits: &BitPage, scale: Scale) -> Result<Text> {
@@ -189,7 +256,8 @@ impl Reader {
 /// Reads a page of 8-bit gray pixels held in one slice, row after row from the top, where 0 is
 /// black and 255 is white.
 ///
-/// This is [`Reader`] fed every row of `pixels`, and it fails like it. `pixels` must be
+/// This is [`Reader`] fed every row of `pixels`, and it fails like it, except that the small text
+/// of a page of unknown resolution is enlarged from its gray pixels. `pixels` must be
 /// `width * height` bytes long, or the call fails with
 /// [`ErrorKind::InvalidInput`](crate::ErrorKind::InvalidInput). Prefer [`Reader`] when the rows
 /// come from a decoder, since a whole gray page costs `width * height` bytes that no limit here
@@ -218,7 +286,7 @@ pub fn read_gray(
     for row in pixels.chunks_exact(width) {
         reader.push_row(row)?;
     }
-    reader.finish()
+    reader.finish_in_place(Some(pixels))
 }
 
 #[cfg(test)]

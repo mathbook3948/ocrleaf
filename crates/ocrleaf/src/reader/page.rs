@@ -23,6 +23,7 @@ use crate::rules;
 use crate::script::Systems;
 use crate::script::Tally;
 use crate::shapes::FloatBox;
+use crate::stats::weighted_median;
 use crate::tables;
 use crate::tables::Placed;
 use crate::tables::Segment;
@@ -98,6 +99,7 @@ fn segment_in_frame(rule: &rules::Rule, found_in: Frame, frame: Frame, scale: Sc
             at: (ay + by) / 2.0,
             from: ax.min(bx),
             to: ax.max(bx),
+            art: rule.art,
         }
     } else {
         Segment {
@@ -105,6 +107,7 @@ fn segment_in_frame(rule: &rules::Rule, found_in: Frame, frame: Frame, scale: Sc
             at: (ax + bx) / 2.0,
             from: ay.min(by),
             to: ay.max(by),
+            art: rule.art,
         }
     }
 }
@@ -219,6 +222,50 @@ fn page_line(
     Ok(Some((built, boxes)))
 }
 
+fn components_within(
+    bits: &BitPage,
+    scale: Scale,
+    max_components: usize,
+    governor: &mut Governor,
+) -> Result<(rules::Split, usize), Exceeded> {
+    let sweep = scale.width.saturating_mul(SWEEP_COLUMN_BYTES);
+    governor.charge(sweep)?;
+    let affordable = governor.available() / COMPONENT_BYTES;
+    if affordable == 0 && max_components > 0 {
+        return Err(Exceeded::Memory);
+    }
+    let limit = max_components.min(affordable);
+    let phase = limit * COMPONENT_BYTES;
+    governor.charge(phase)?;
+    let split = pipeline::find_components_within(bits, scale, limit);
+    governor.release(sweep);
+    governor.spend()?;
+    Ok((split, phase))
+}
+
+/// The height of the text of a packed page in its own pixels, where half of the text by width
+/// stands in lines no taller, or zero for a page that shows no line.
+pub(crate) fn text_height(
+    bits: &BitPage,
+    scale: Scale,
+    max_components: usize,
+    governor: &mut Governor,
+) -> Result<u32, Exceeded> {
+    let (split, phase) = components_within(bits, scale, max_components, governor)?;
+    let layout = pipeline::layout_of(bits, &split, scale, 0, lines::Bands::Join);
+    let sizes = layout.lines.iter().map(|line| {
+        let frame_box = line.frame_box;
+        (
+            frame_box.height().round() as u32,
+            (frame_box.x1 - frame_box.x0) as u32,
+        )
+    });
+    let height = weighted_median(sizes);
+    governor.release(phase);
+    governor.spend()?;
+    Ok(height)
+}
+
 /// Reads the packed page and returns its text. `governor` is charged for the stages as they run
 /// and fails the read when a limit is passed. The bytes charged at the start are the ones the
 /// page and the engine already hold.
@@ -231,18 +278,7 @@ pub(crate) fn read_bits_with(
 ) -> Result<Text, ReadError> {
     let mut budget = PageBudget::new();
     governor.spend()?;
-    let sweep = scale.width.saturating_mul(SWEEP_COLUMN_BYTES);
-    governor.charge(sweep)?;
-    let affordable = governor.available() / COMPONENT_BYTES;
-    if affordable == 0 && options.max_components > 0 {
-        return Err(ReadError::Limit(Exceeded::Memory));
-    }
-    let limit = options.max_components.min(affordable);
-    let phase = limit * COMPONENT_BYTES;
-    governor.charge(phase)?;
-    let split = pipeline::find_components_within(bits, scale, limit);
-    governor.release(sweep);
-    governor.spend()?;
+    let (split, phase) = components_within(bits, scale, options.max_components, governor)?;
     let layout = if options.orientation {
         engine.choose_orientation(governor, bits, &split, scale)?.1
     } else {

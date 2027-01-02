@@ -20,7 +20,7 @@ import type {
 
 const DOT_SEP = " \u00b7 ";
 const TIMES = "\u00d7";
-const DEFAULT_DPI = 300;
+const AUTO_DPI = "auto";
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 1.25;
@@ -119,7 +119,7 @@ const FOCUSABLE_SELECTOR =
 
 let status: AppStatus = { kind: "idle" };
 let engineState: EngineState = "idle";
-let selectedDpi = DEFAULT_DPI;
+let selectedDpi: number | null = null;
 let workspaceLoadError: string | null = null;
 let languageModel = true;
 let outputMode: OutputMode = "plain";
@@ -190,7 +190,7 @@ function syncOptionsUi(): void {
   elOptLm.checked = languageModel;
   elSheetLm.checked = languageModel;
   document.querySelectorAll<HTMLButtonElement>("[data-dpi]").forEach((btn) => {
-    const active = Number(btn.dataset["dpi"]) === selectedDpi;
+    const active = btn.dataset["dpi"] === (selectedDpi === null ? AUTO_DPI : String(selectedDpi));
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-pressed", String(active));
   });
@@ -619,7 +619,7 @@ function returnToEmpty(): void {
   workspaceLoadError = null;
   hoveredKey = null;
   lockedKey = null;
-  selectedDpi = DEFAULT_DPI;
+  selectedDpi = null;
   syncOptionsUi();
   status = { kind: "idle" };
   renderAll();
@@ -778,7 +778,7 @@ async function decodeAndRunBlob(
     workspaceLoadError = null;
     revokePreviousImage(image);
     zoomScale = null;
-    selectedDpi = suggestedDpi ?? DEFAULT_DPI;
+    selectedDpi = suggestedDpi;
     syncOptionsUi();
     runOcr(image);
   } catch (err: unknown) {
@@ -1132,8 +1132,9 @@ elSheetLm.addEventListener("change", () => {
 
 document.querySelectorAll<HTMLButtonElement>("[data-dpi]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    const val = Number(btn.dataset["dpi"]);
-    if (Number.isFinite(val)) {
+    const picked = btn.dataset["dpi"];
+    const val = picked === AUTO_DPI ? null : Number(picked);
+    if (val === null || Number.isFinite(val)) {
       selectedDpi = val;
       syncOptionsUi();
     }

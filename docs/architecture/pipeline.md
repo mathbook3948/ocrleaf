@@ -29,6 +29,9 @@ A page is read in stages that each hold less than the whole page in memory and d
 - The orientation is judged on lines grouped without that join, since the join also rebuilds sideways glyphs from their strokes.
 - Lines are ordered by a recursive XY cut, columns first, then bands, then left to right, with a fixed depth bound so work stays linear.
 - A column cut needs white gaps that no horizontal rule spans, so a table of short cells reads row by row and text columns read column by column.
+- A short flat stroke just under a line joins it as an underscore only when no glyph stands over it, since a glyph over it makes it an underline.
+- A blank as long as a rule parts a rule in two, so a merged cell is told from a break of a faint scan.
+- Cells of a ruled table with no rule between them are one merged cell, and its text stands in the first row and column it covers, with the other cells empty, since a table of plain rows has no place for a span.
 - A table is found in the deskewed frame after the page is read, from a stack of rules or from a run of rows of cells that the reading order takes side by side.
 - Every stage type is crate-internal, and work is counted by a crate-internal counter that tests use to check linear growth.
 

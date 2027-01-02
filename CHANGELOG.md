@@ -4,6 +4,8 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 ## Unreleased
 
+## 0.1.6
+
 ### Added
 
 - A browser WebAssembly demo in `web/` with a `crates/ocrleaf-wasm` wrapper crate.

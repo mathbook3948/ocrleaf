@@ -1273,6 +1273,8 @@ fn text_is_enlarged_only_when_small_and_no_further_than_a_page_may_grow() {
         }
     };
     assert_eq!(dpi_of_text(12, scale(700, 700)), Some(90));
+    assert_eq!(dpi_of_text(6, scale(700, 700)), Some(45));
+    assert_eq!(dpi_of_text(23, scale(700, 700)), Some(172));
     for height in [0, 5, 24, 40, 200] {
         assert_eq!(dpi_of_text(height, scale(700, 700)), None);
     }

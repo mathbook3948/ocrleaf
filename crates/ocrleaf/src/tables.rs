@@ -201,8 +201,10 @@ struct Merged {
 }
 
 impl Merged {
-    fn owner(&self, mut slot: usize) -> usize {
+    fn owner(&mut self, mut slot: usize) -> usize {
         while self.owners[slot] != slot {
+            work::add(1);
+            self.owners[slot] = self.owners[self.owners[slot]];
             slot = self.owners[slot];
         }
         slot
@@ -210,10 +212,7 @@ impl Merged {
 
     fn join(&mut self, one: usize, other: usize) {
         let (one, other) = (self.owner(one), self.owner(other));
-        let columns = self.columns;
-        let top = (one / columns).min(other / columns);
-        let left = (one % columns).min(other % columns);
-        let corner = self.owner(top * columns + left);
+        let corner = one.min(other);
         self.owners[one] = corner;
         self.owners[other] = corner;
     }
@@ -295,7 +294,7 @@ fn cell_by_cell(
     held: &[(usize, &Placed)],
     edges: &[f32],
     bands: &[f32],
-    merged: &Merged,
+    mut merged: Merged,
 ) -> Vec<Vec<String>> {
     let columns = merged.columns;
     let mut cells: Vec<Vec<Fragment>> = merged.owners.iter().map(|_| Vec::new()).collect();
@@ -436,7 +435,7 @@ pub(crate) fn find_tables(lines: &[Placed], rules: &[Segment], height: f32) -> V
             .collect();
         let rows = if walled {
             let merged = merged_cells(&region, rules, &edges, &bands, height);
-            cell_by_cell(&held, &edges, &bands, &merged)
+            cell_by_cell(&held, &edges, &bands, merged)
         } else {
             row_by_row(&held, &edges, &bands)
         };

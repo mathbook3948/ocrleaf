@@ -262,6 +262,24 @@ fn a_cell_merged_over_columns_holds_its_text_in_its_first_column() {
 }
 
 #[test]
+fn a_cell_that_merged_ones_bend_around_keeps_its_own_text() {
+    let lines = vec![
+        placed(vec![word(10.0, 10.0, "own"), word(210.0, 10.0, "b")]),
+        placed(vec![word(10.0, 60.0, "c"), word(210.0, 60.0, "d")]),
+        placed(vec![word(10.0, 110.0, "e"), word(210.0, 110.0, "f")]),
+    ];
+    let mut rules = grid_rules(140.0, &[0.0, 600.0]);
+    rules.extend([down(200.0, 0.0, 45.0), down(200.0, 95.0, 140.0)]);
+    rules.push(across(95.0));
+    rules.push(Segment {
+        to: 200.0,
+        ..across(45.0)
+    });
+    let found = find_tables(&lines, &rules, HEIGHT);
+    assert_eq!(found[0].rows, vec![vec!["own", "b c d"], vec!["e", "f"]]);
+}
+
+#[test]
 fn the_pieces_of_a_line_in_a_cell_read_from_left_to_right() {
     let lines = vec![
         placed(vec![word(10.0, 10.0, "a"), word(110.0, 10.0, "b")]),

@@ -231,10 +231,12 @@ fn is_split_band(a: &FloatBox, b: &FloatBox, em: f32) -> bool {
     let narrower = (a.x1 - a.x0).min(b.x1 - b.x0);
     let part = em * SPLIT_PART_PERCENT / 100.0;
     let least = em * SPLIT_PART_MIN_PERCENT / 100.0;
+    let nested = a.vertical_overlap(b) > 0.0;
+    let is_band = |height: f32| height >= least && (height < part || nested);
     gap_y <= em * COMPACT_GAP_PERCENT / 100.0
         && shared_x * 2.0 >= narrower
-        && (least..part).contains(&a.height())
-        && (least..part).contains(&b.height())
+        && is_band(a.height())
+        && is_band(b.height())
         && a.union(b).height() <= em * SPLIT_BAND_PERCENT / 100.0
 }
 

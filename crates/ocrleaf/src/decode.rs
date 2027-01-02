@@ -1,5 +1,7 @@
 use crate::bigram_file::Bigrams;
 use crate::bigram_file::DecodeParams;
+use crate::decode::digits::DIGITS;
+use crate::decode::digits::DigitWidths;
 use crate::decode::spacing::MARK_HEIGHT_PERCENT;
 use crate::decode::spacing::Measure;
 use crate::decode::spacing::Spacing;
@@ -22,6 +24,7 @@ use crate::template_file::Bearings;
 use crate::template_file::REACH_LEN;
 use crate::work;
 
+pub(crate) mod digits;
 pub(crate) mod spacing;
 
 /// How many partial readings of a line the beam search keeps at every cut position.
@@ -265,6 +268,12 @@ pub(crate) struct Linker<'a> {
     pub(crate) dashes: [u32; 2],
     /// The class of the asterisk.
     pub(crate) asterisk: u32,
+    /// The class of the underscore, which parts the words of a name.
+    pub(crate) underscore: u32,
+    /// The class of each digit by its value.
+    pub(crate) numerals: [u32; DIGITS],
+    /// How wide the page draws its digits.
+    pub(crate) digits: DigitWidths,
     /// The class the line above ended with, when the line may go on with its last word.
     pub(crate) above: Option<u32>,
 }
@@ -299,6 +308,13 @@ impl Linker<'_> {
         } else {
             candidate.distance
         }
+    }
+
+    fn digit_cost(&self, class: u32, recognition: Option<&Recognition>) -> i64 {
+        let value = self.numerals.iter().position(|&held| held == class);
+        value
+            .zip(recognition)
+            .map_or(0, |(digit, found)| self.digits.cost(digit, found.ink))
     }
 
     fn stands_apart(&self, class: u32) -> bool {
@@ -339,11 +355,10 @@ impl Linker<'_> {
 
     fn lm(&self, first: u32, second: u32) -> i64 {
         self.bigrams.map_or(0, |bigrams| {
-            let first = if first == self.asterisk {
-                bigrams.space()
-            } else {
-                first
-            };
+            let parts = [self.asterisk, self.underscore].contains(&first);
+            let first = if parts { bigrams.space() } else { first };
+            let ends = second == self.underscore;
+            let second = if ends { bigrams.space() } else { second };
             i64::from(bigrams.cost(first, second)) * i64::from(self.lambda) / 16
         })
     }
@@ -629,7 +644,7 @@ pub(crate) fn beam_with_cost(
                         linker.shape_distance(candidate, &item.ranked)
                     } else {
                         candidate.distance
-                    });
+                    }) + linker.digit_cost(candidate.class, item.recognition.as_ref());
                     let apart = linker.stands_apart(candidate.class);
                     let prior = weights.distance(linker.rare) * i64::from(apart);
                     if own - prior > weights.reject()

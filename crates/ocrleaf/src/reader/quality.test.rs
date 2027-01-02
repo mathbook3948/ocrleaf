@@ -459,6 +459,7 @@ fn read_pair(reader: &mut Engine, case: &EvalCase) -> Pair {
     let mut systems = crate::script::Systems::default();
     let mut shown = crate::script::Tally::default();
     let mut ended = None;
+    reader.gaps = PageGaps::default();
     for line in &layout.lines {
         let above = reader.above(ended, &line.frame_box);
         let Some((segmented, mut scored)) =
@@ -473,6 +474,7 @@ fn read_pair(reader: &mut Engine, case: &EvalCase) -> Pair {
                 script_prior: shown.prior(PAGE_SCRIPT_MASS),
                 systems_seen: systems.prior(1, PAGE_SCRIPT_MASS),
                 above,
+                page_digits: reader.gaps.digits,
                 ..ReadOptions::default()
             };
             slot.push(reader.decode_line(&segmented, &mut scored, options));

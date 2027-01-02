@@ -26,6 +26,7 @@ A page is read in stages that each hold less than the whole page in memory and d
 - Rules are found inside line art in the deskewed frame and traced on the packed page for their true extent.
 - Lines are grown in the deskewed frame by vertical overlap, a gap limit relative to the typical glyph height, and rules across the gap, and are never grown across a union far taller than a glyph, so a crest or a logotype cannot chain lines into one block.
 - Two short groups stacked over the same columns join into one line, so a short Hangul line whose syllables all carry a final does not split into two.
+- Each of the two groups is shorter than a glyph unless they reach into each other's rows, which two lines do not and the finals under a bold syllable with a long vowel do.
 - The orientation is judged on lines grouped without that join, since the join also rebuilds sideways glyphs from their strokes.
 - Lines are ordered by a recursive XY cut, columns first, then bands, then left to right, with a fixed depth bound so work stays linear.
 - A column cut needs white gaps that no horizontal rule spans, so a table of short cells reads row by row and text columns read column by column.

@@ -315,7 +315,7 @@ pub(crate) fn read_bits_with(
     let mut systems = Systems::default();
     let mut reads: Vec<LineRead> = Vec::with_capacity(layout.lines.len());
     let mut owners: Vec<usize> = Vec::with_capacity(layout.lines.len());
-    let mut waiting: Vec<(usize, &Line)> = Vec::new();
+    let mut waiting: Vec<(usize, &Line, Option<u32>)> = Vec::new();
     engine.gaps = PageGaps::default();
     let mut ended: Option<(FloatBox, u32)> = None;
     for line in &layout.lines {
@@ -333,8 +333,10 @@ pub(crate) fn read_bits_with(
         options.script_prior = shown.prior(PAGE_SCRIPT_MASS);
         options.systems_seen = systems.prior(FULL_PERMILLE, PAGE_SCRIPT_MASS);
         options.page_gap = engine.gaps.shown.mean();
+        options.page_digits = engine.gaps.digits;
         options.page_pitch = engine.gaps.pitches.mean();
         options.page_syllable_pitch = engine.gaps.syllables.mean();
+        let above = options.above;
         ended = words.last().map(|(word, _)| (line.frame_box, word.last));
         let undecided = engine.gaps.waiting;
         let Some((built, boxes)) =
@@ -344,14 +346,14 @@ pub(crate) fn read_bits_with(
         };
         owners.push(reads.len() - 1);
         if undecided {
-            waiting.push((lines.len(), line));
+            waiting.push((lines.len(), line, above));
         }
         lines.push(built);
         placed.push((line.frame_box, boxes));
     }
-    options.above = None;
-    if options.page_gap > 0 {
-        for (at, line) in waiting {
+    if options.page_gap > 0 || options.page_digits.any() {
+        for (at, line, above) in waiting {
+            options.above = above;
             let (words, held) =
                 engine.read_line_words(governor, &mut budget, sheet, line, options)?;
             governor.spend()?;

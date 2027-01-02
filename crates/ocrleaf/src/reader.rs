@@ -15,6 +15,8 @@ use crate::decode::Linker;
 use crate::decode::Reading;
 use crate::decode::Scored;
 use crate::decode::Weights;
+use crate::decode::digits::DigitWidths;
+use crate::decode::digits::digit_widths;
 use crate::decode::spacing::PageSpacing;
 use crate::decode::spacing::Spacing;
 use crate::decode::spacing::Tail;
@@ -104,6 +106,8 @@ pub(crate) struct ReadOptions {
     pub(crate) page_pitch: i32,
     /// The mean pitch of the syllables the page has shown, in thousandths of a line height.
     pub(crate) page_syllable_pitch: i32,
+    /// How wide the page has drawn its digits.
+    pub(crate) page_digits: DigitWidths,
     /// The class the line above ended with, when the line may go on with its last word.
     pub(crate) above: Option<u32>,
 }
@@ -120,6 +124,7 @@ impl Default for ReadOptions {
             page_gap: 0,
             page_pitch: 0,
             page_syllable_pitch: 0,
+            page_digits: DigitWidths::default(),
             above: None,
         }
     }
@@ -170,6 +175,7 @@ struct PageGaps {
     shown: WordGaps,
     pitches: WordGaps,
     syllables: WordGaps,
+    digits: DigitWidths,
     waiting: bool,
 }
 
@@ -552,11 +558,12 @@ impl<'a> Engine<'a> {
                 }
             };
             let (reading, spacing) = self.read_scored(&window, &mut scored, options);
+            let doubtful = self.take_digits(&reading, &scored, &options);
             drop(scored);
             self.gaps.shown.add(spacing.words);
             self.gaps.pitches.add(spacing.pitches);
             self.gaps.syllables.add(spacing.syllables);
-            self.gaps.waiting |= spacing.undecided;
+            self.gaps.waiting |= spacing.undecided || doubtful;
             governor.release(window_bytes + edge_bytes);
             governor.spend()?;
             let mut piece = Piece {
@@ -576,6 +583,15 @@ impl<'a> Engine<'a> {
             held = Some((piece, end as u32));
             start += window_size - overlap;
         }
+    }
+
+    fn take_digits(&mut self, reading: &Reading, scored: &[Scored], options: &ReadOptions) -> bool {
+        let numerals = self.recognizer.numerals();
+        let classes = (&numerals, self.recognizer.underscore());
+        let known = &options.page_digits;
+        let (shown, doubtful) = digit_widths(reading, scored, &self.kinds, classes, known);
+        self.gaps.digits.add(&shown);
+        doubtful
     }
 
     fn append(
@@ -622,6 +638,9 @@ impl<'a> Engine<'a> {
             rare: self.recognizer.rare_prior(),
             dashes: self.recognizer.dashes(),
             asterisk: self.recognizer.asterisk(),
+            underscore: self.recognizer.underscore(),
+            numerals: self.recognizer.numerals(),
+            digits: DigitWidths::default(),
             above: None,
         };
         let mut words = Vec::new();
@@ -699,6 +718,9 @@ impl<'a> Engine<'a> {
             rare: self.recognizer.rare_prior(),
             dashes: self.recognizer.dashes(),
             asterisk: self.recognizer.asterisk(),
+            underscore: self.recognizer.underscore(),
+            numerals: self.recognizer.numerals(),
+            digits: options.page_digits,
             above: options.above,
         }
     }
@@ -731,12 +753,13 @@ impl<'a> Engine<'a> {
     #[cfg(test)]
     /// Decodes the scored edges of a line.
     pub(crate) fn decode_line(
-        &self,
+        &mut self,
         segmented: &lattice::Segmented,
         scored: &mut [Scored],
         options: ReadOptions,
     ) -> String {
         let (reading, spacing) = self.read_scored(segmented, scored, options);
+        self.take_digits(&reading, scored, &options);
         let linker = self.linker(spacing, options);
         let templates = self.recognizer.templates();
         decode::text_of(&reading, &linker, &|class| {

@@ -244,6 +244,9 @@ fn linker_with<'a>(
         rare: 0,
         dashes: [u32::MAX; 2],
         asterisk: u32::MAX,
+        underscore: u32::MAX,
+        numerals: [u32::MAX; DIGITS],
+        digits: DigitWidths::default(),
         above: None,
     }
 }
@@ -647,6 +650,9 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         rare: 0,
         dashes: [u32::MAX; 2],
         asterisk: u32::MAX,
+        underscore: u32::MAX,
+        numerals: [u32::MAX; DIGITS],
+        digits: DigitWidths::default(),
         above: None,
     }
 }
@@ -2560,4 +2566,36 @@ fn the_class_after_an_asterisk_reads_as_the_first_of_a_word() {
     assert!(marked.link(0, 1, 0).0 < plain.link(0, 1, 0).0);
     assert_eq!(marked.link(0, 1, 0).0, plain.start(1));
     assert_eq!(marked.link(2, 1, 0), plain.link(2, 1, 0));
+}
+
+#[test]
+fn an_underscore_parts_the_words_of_a_name_as_a_space_does() {
+    let bytes = bigrams(&[(0, 1, 15), (1, 0, 15), (4, 1, 2), (1, 4, 3)]);
+    let model = Bigrams::parse(&bytes, "abcd").unwrap();
+    let plain = linker(Some(&model), Some(8));
+    let named = Linker {
+        underscore: 0,
+        ..plain
+    };
+    assert_eq!(named.link(0, 1, 0), (plain.start(1), false));
+    assert_eq!(named.link(1, 0, 0), (plain.end(1), false));
+    assert!(named.link(1, 0, 0).0 < plain.link(1, 0, 0).0);
+}
+
+#[test]
+fn a_letter_as_wide_as_no_digit_of_the_page_is_not_read_as_one() {
+    let mut item = scored(0, 1, 0, HEIGHT * 7 / 10, &[(0, 100), (1, 110)]);
+    if let Some(found) = item.recognition.as_mut() {
+        found.ink = item.edge.region();
+    }
+    let mut digits = DigitWidths::default();
+    let plain = Linker {
+        kinds: &[Kind::AsciiDigit, Kind::AsciiLetter],
+        numerals: [0; DIGITS],
+        ..linker(None, None)
+    };
+    assert_eq!(beam(&weights(), &plain, &[item], 1).chars[0].0, 0);
+    digits.show(0, 400);
+    let paged = Linker { digits, ..plain };
+    assert_eq!(beam(&weights(), &paged, &[item], 1).chars[0].0, 1);
 }

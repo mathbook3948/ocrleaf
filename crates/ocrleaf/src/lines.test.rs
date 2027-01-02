@@ -594,3 +594,34 @@ fn an_underline_under_a_letter_does_not_join_its_line() {
     let lines = build(&parts, &[]);
     assert_eq!(lines[0].frame_box.y1, 444.0);
 }
+
+#[test]
+fn finals_that_reach_into_the_tall_syllables_above_them_stay_in_their_line() {
+    let word = |x: u32, y: u32| {
+        vec![
+            component(x, y, x + 33, y + 14),
+            component(x - 3, y + 20, x + 36, y + 33),
+            component(x + 40, y, x + 77, y + 30),
+            component(x, y + 30, x + 34, y + 41),
+            component(x + 44, y + 31, x + 77, y + 41),
+        ]
+    };
+    let mut parts = word(403, 223);
+    parts.extend((0..6).map(|at| component(700 + at * 42, 223, 736 + at * 42, 264)));
+    let lines = build(&parts, &[]);
+    let first = lines.iter().find(|line| line.bounds.x0 < 500.0).unwrap();
+    assert_eq!((first.bounds.y0, first.bounds.y1), (223.0, 264.0));
+    assert_eq!(lines.iter().filter(|l| l.bounds.x0 < 500.0).count(), 1);
+}
+
+#[test]
+fn two_lines_of_a_cell_set_solid_stay_two_lines() {
+    let mut parts = Vec::new();
+    for row in 0..2 {
+        parts.extend((0..3).map(|at| {
+            let (x, y) = (403 + at * 42, 223 + row * 43);
+            component(x, y, x + 36, y + 41)
+        }));
+    }
+    assert_eq!(build(&parts, &[]).len(), 2);
+}

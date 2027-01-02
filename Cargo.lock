@@ -171,14 +171,14 @@ dependencies = [
 
 [[package]]
 name = "ocrleaf"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "corpus",
 ]
 
 [[package]]
 name = "ocrleaf-wasm"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "ocrleaf",
  "serde",

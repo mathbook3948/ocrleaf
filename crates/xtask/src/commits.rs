@@ -8,7 +8,8 @@ const TYPES: [&str; 11] = [
 ];
 const UNCHECKED_PREFIXES: [&str; 3] = ["Merge ", "fixup! ", "squash! "];
 const CHANGELOG: &str = "CHANGELOG.md";
-const UNPUBLISHED: [&str; 8] = [
+const UNPUBLISHED: [&str; 11] = [
+    "crates/ocrleaf-wasm/",
     "crates/xtask/",
     "fuzz/",
     "docs/",
@@ -17,6 +18,8 @@ const UNPUBLISHED: [&str; 8] = [
     ".agents/",
     ".github/",
     "mise.toml",
+    "web/",
+    "wrangler.jsonc",
 ];
 
 fn changes_the_published_crate(changed_files: &[&str]) -> bool {

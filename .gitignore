@@ -3,3 +3,7 @@
 /.claude/worktrees
 __pycache__/
 /.cache/
+/web/node_modules
+/web/dist
+/web/src/wasm
+/web/.wrangler

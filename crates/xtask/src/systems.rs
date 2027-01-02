@@ -32,7 +32,7 @@ const SYSTEM_MATH: [&str; 22] = [
 const BUILD_SCRIPT_CONDITION: &str = "CARGO_CFG_";
 const DECIDES_THE_SYSTEMS: [&str; 2] =
     [".github/workflows/check.yml", "crates/xtask/src/systems.rs"];
-const SAME_ON_EVERY_SYSTEM: [&str; 7] = [
+const SAME_ON_EVERY_SYSTEM: [&str; 9] = [
     ".agents/",
     ".github/",
     "crates/",
@@ -40,6 +40,8 @@ const SAME_ON_EVERY_SYSTEM: [&str; 7] = [
     "eval/",
     "guard-tests/",
     "guards/",
+    "web/",
+    "wrangler.jsonc",
 ];
 const BUILD_FILES: [&str; 3] = ["Cargo.toml", "Cargo.lock", "build.rs"];
 const TOO_MANY_TO_LIST: usize = 3000;

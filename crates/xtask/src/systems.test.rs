@@ -149,6 +149,9 @@ fn a_file_every_system_reads_alike_stays_on_linux() {
         ".github/workflows/release.yml",
         "crates/reader/README.md",
         "crates/reader/tests/fixtures/page.bin",
+        "web/index.html",
+        "web/src/main.ts",
+        "wrangler.jsonc",
     ] {
         assert!(!needs_every_system(&[path], &plain()), "{path}");
     }

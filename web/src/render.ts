@@ -1,4 +1,4 @@
-import { t } from "./i18n";
+import { t, tCount } from "./i18n";
 import { renderMarkdownView } from "./markdown";
 import type { OcrPage, OverlayLayers, Word } from "./types";
 
@@ -62,7 +62,10 @@ export function buildOverlaySvg(
       rect.setAttribute("stroke-width", String(unit));
       rect.setAttribute("stroke-dasharray", `${unit * 4} ${unit * 3}`);
       const title = document.createElementNS(SVG_NS, "title");
-      title.textContent = t("tableHeading", { n: index + 1, rows: table.rows.length });
+      title.textContent = tCount("tableHeadingOne", "tableHeading", table.rows.length, {
+        n: index + 1,
+        rows: table.rows.length,
+      });
       rect.appendChild(title);
       tablesGroup.appendChild(rect);
     });

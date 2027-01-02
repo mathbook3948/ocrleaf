@@ -1432,11 +1432,6 @@ select {
     color: var(--text-primary);
   }
 
-  .preview-run-btn:hover {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
   .footer-link:hover {
     color: var(--text-primary);
     text-decoration-color: var(--accent);
@@ -1973,7 +1968,7 @@ select {
     background: var(--accent-hover);
   }
 
-  .preview-tab:hover {
+  .preview-tab:not(.active):hover {
     color: var(--text-primary);
   }
 
@@ -2085,8 +2080,10 @@ select {
   }
 
   .preview-footer-bar {
-    height: 56px;
-    padding: 0 10px;
+    height: auto;
+    min-height: 56px;
+    padding: 10px;
+    flex-wrap: wrap;
   }
 
   .sample-grid {

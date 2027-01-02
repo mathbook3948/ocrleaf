@@ -82,8 +82,11 @@ const ko: Dict = {
   progressLoading: "엔진 준비 중",
   progressAnalyzing: "문서 분석 중 {s}s",
   workerError: "Worker 실행 중 오류가 발생했습니다.",
+  wordCountOne: "1단어",
   wordCount: "{n}단어",
+  lineCountOne: "1줄",
   lineCount: "{n}줄",
+  tableCountOne: "표 1",
   tableCount: "표 {n}",
   rotation: "회전 {n}°",
   skew: "기울기 {n}°",
@@ -93,8 +96,10 @@ const ko: Dict = {
   sampleLoadError: "샘플을 불러오지 못했습니다 (HTTP {status}).",
   copied: "복사됨",
   copyFailed: "복사 실패",
+  tableHeadingOne: "표 {n} (1행)",
   tableHeading: "표 {n} ({rows}행)",
   lineHeading: "줄 {n}",
+  tableDetectedOne: "감지된 표 1개",
   tableDetected: "감지된 표 {n}개",
   noTextFound: "인식된 텍스트가 없습니다.",
   langSwitchAria: "언어",
@@ -190,8 +195,11 @@ const en: Dict = {
   progressLoading: "Preparing the engine",
   progressAnalyzing: "Analyzing document {s}s",
   workerError: "Something went wrong while running the worker.",
+  wordCountOne: "1 word",
   wordCount: "{n} words",
+  lineCountOne: "1 line",
   lineCount: "{n} lines",
+  tableCountOne: "1 table",
   tableCount: "{n} tables",
   rotation: "rotated {n}°",
   skew: "skewed {n}°",
@@ -201,8 +209,10 @@ const en: Dict = {
   sampleLoadError: "Could not load the sample (HTTP {status}).",
   copied: "Copied",
   copyFailed: "Copy failed",
+  tableHeadingOne: "Table {n} (1 row)",
   tableHeading: "Table {n} ({rows} rows)",
   lineHeading: "Line {n}",
+  tableDetectedOne: "1 table detected",
   tableDetected: "{n} tables detected",
   noTextFound: "No text was recognized.",
   langSwitchAria: "Language",
@@ -256,6 +266,19 @@ export function t(key: string, params?: Record<string, string | number>): string
   return text;
 }
 
+export function tCount(
+  oneKey: string,
+  otherKey: string,
+  count: number,
+  params?: Record<string, string | number>,
+): string {
+  return t(count === 1 ? oneKey : otherKey, params);
+}
+
+export function setWorkerLocale(locale: Locale): void {
+  current = locale;
+}
+
 export function applyTranslations(root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>("[data-i18n]").forEach((el) => {
     const key = el.dataset["i18n"];
@@ -273,6 +296,12 @@ export function applyTranslations(root: ParentNode = document): void {
     const key = el.dataset["i18nTitle"];
     if (key !== undefined) {
       el.setAttribute("title", t(key));
+    }
+  });
+  root.querySelectorAll<HTMLElement>("[data-i18n-alt]").forEach((el) => {
+    const key = el.dataset["i18nAlt"];
+    if (key !== undefined) {
+      el.setAttribute("alt", t(key));
     }
   });
 }

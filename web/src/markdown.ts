@@ -1,4 +1,4 @@
-import { t } from "./i18n";
+import { t, tCount } from "./i18n";
 import type { OcrPage, Table } from "./types";
 
 function renderTableElement(table: Table): HTMLTableElement {
@@ -41,7 +41,9 @@ export function renderMarkdownView(container: HTMLElement, page: OcrPage): void 
 
     const previewLabel = document.createElement("h2");
     previewLabel.className = "md-section-label";
-    previewLabel.textContent = t("tableDetected", { n: page.tables.length });
+    previewLabel.textContent = tCount("tableDetectedOne", "tableDetected", page.tables.length, {
+      n: page.tables.length,
+    });
     previewSection.appendChild(previewLabel);
 
     const owner = new Map<number, number>();

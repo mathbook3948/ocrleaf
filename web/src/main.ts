@@ -3,7 +3,7 @@ import { decodeImageBlob } from "./image";
 import { SAMPLE_PREVIEWS } from "./preview-data";
 import type { SamplePreview } from "./preview-data";
 import { buildOverlaySvg, renderOutputPane } from "./render";
-import { getLocale, initI18n, onLocaleChange, setLocale, t } from "./i18n";
+import { getLocale, initI18n, onLocaleChange, setLocale, t, tCount } from "./i18n";
 import { SAMPLES } from "./samples";
 import { isWorkerResponse, optionsEqual } from "./types";
 import type {
@@ -129,6 +129,7 @@ let currentPage: OcrPage | null = null;
 let lastRunOptions: OcrOptions | null = null;
 let timerHandle: number | null = null;
 let toastTimer: number | null = null;
+let copyTimer: number | null = null;
 let dragDepth = 0;
 let activePreviewId = "table";
 
@@ -301,8 +302,6 @@ function terminateWorker(): void {
   if (activeWorker !== null) {
     activeWorker.terminate();
     activeWorker = null;
-  }
-  if (engineState === "loading") {
     engineState = "idle";
   }
 }
@@ -426,10 +425,10 @@ function renderMeta(image: LoadedImage): void {
   const parts: string[] = [`${image.width}${TIMES}${image.height}`];
   if (status.kind === "done") {
     const wordCount = status.page.lines.reduce((sum, line) => sum + line.words.length, 0);
-    elWordCount.textContent = t("wordCount", { n: wordCount });
-    parts.push(t("lineCount", { n: status.page.lines.length }));
+    elWordCount.textContent = tCount("wordCountOne", "wordCount", wordCount, { n: wordCount });
+    parts.push(tCount("lineCountOne", "lineCount", status.page.lines.length, { n: status.page.lines.length }));
     if (status.page.tables.length > 0) {
-      parts.push(t("tableCount", { n: status.page.tables.length }));
+      parts.push(tCount("tableCountOne", "tableCount", status.page.tables.length, { n: status.page.tables.length }));
     }
     if (status.page.rotation !== 0) {
       parts.push(t("rotation", { n: status.page.rotation }));
@@ -596,6 +595,7 @@ function runOcr(image: LoadedImage): void {
   const message: WorkerRequest = {
     kind: "run",
     jobId,
+    locale: getLocale(),
     width: image.width,
     height: image.height,
     pixels: copy.buffer,
@@ -789,14 +789,19 @@ async function copyCurrentText(): Promise<void> {
   }
   try {
     await navigator.clipboard.writeText(text);
+    if (copyTimer !== null) {
+      window.clearTimeout(copyTimer);
+      copyTimer = null;
+    }
     elBtnCopyPrimary.textContent = t("copied");
-    elCopyIcon.style.display = "none";
-    elCopyCheckIcon.style.display = "block";
+    elCopyIcon.toggleAttribute("hidden", true);
+    elCopyCheckIcon.toggleAttribute("hidden", false);
     showToast(t("copied"));
-    window.setTimeout(() => {
+    copyTimer = window.setTimeout(() => {
       elBtnCopyPrimary.textContent = t("btnCopyPrimary");
-      elCopyIcon.style.display = "block";
-      elCopyCheckIcon.style.display = "none";
+      elCopyIcon.toggleAttribute("hidden", false);
+      elCopyCheckIcon.toggleAttribute("hidden", true);
+      copyTimer = null;
     }, 1500);
   } catch {
     showToast(t("copyFailed"));

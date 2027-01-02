@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import type { Locale } from "./i18n";
 
 export interface Rect {
   readonly x0: number;
@@ -53,6 +54,7 @@ export type WorkerStage = "loading_engine" | "recognizing";
 export type WorkerRequest = {
   readonly kind: "run";
   readonly jobId: number;
+  readonly locale: Locale;
   readonly width: number;
   readonly height: number;
   readonly pixels: ArrayBuffer;

@@ -1,4 +1,4 @@
-import { t } from "./i18n";
+import { setWorkerLocale, t } from "./i18n";
 import wasmUrl from "./wasm/ocrleaf_wasm_bg.wasm?url";
 import { parseOcrPage } from "./types";
 import type { WorkerRequest, WorkerResponse } from "./types";
@@ -104,6 +104,8 @@ function isWorkerRequest(value: unknown): value is WorkerRequest {
     value.kind === "run" &&
     "jobId" in value &&
     typeof value.jobId === "number" &&
+    "locale" in value &&
+    (value.locale === "ko" || value.locale === "en") &&
     "width" in value &&
     typeof value.width === "number" &&
     "height" in value &&
@@ -122,7 +124,8 @@ self.onmessage = async (event: MessageEvent<unknown>) => {
     return;
   }
 
-  const { jobId, width, height, pixels, options } = data;
+  const { jobId, locale, width, height, pixels, options } = data;
+  setWorkerLocale(locale);
   try {
     if (cachedModule === null) {
       post({ kind: "stage", jobId, stage: "loading_engine", loadedBytes: 0, totalBytes: ESTIMATED_WASM_BYTES });

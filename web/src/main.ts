@@ -20,6 +20,10 @@ import type {
 
 const DOT_SEP = " \u00b7 ";
 const TIMES = "\u00d7";
+const DEFAULT_DPI = 300;
+const MIN_ZOOM = 0.05;
+const MAX_ZOOM = 4;
+const ZOOM_STEP = 1.25;
 
 function getElement<T extends HTMLElement>(id: string, ctor: new () => T): T {
   const el = document.getElementById(id);
@@ -74,6 +78,7 @@ const elNoticeBar = getElement("notice-bar", HTMLDivElement);
 const elErrorBar = getElement("error-bar", HTMLDivElement);
 const elErrorText = getElement("error-text", HTMLSpanElement);
 const elBtnRetry = getElement("btn-retry", HTMLButtonElement);
+const elBtnDismissError = getElement("btn-dismiss-error", HTMLButtonElement);
 const elProgressBar = getElement("progress-bar", HTMLDivElement);
 const elProgressSpinner = getElement("progress-spinner", HTMLSpanElement);
 const elProgressText = getElement("progress-text", HTMLSpanElement);
@@ -114,7 +119,8 @@ const FOCUSABLE_SELECTOR =
 
 let status: AppStatus = { kind: "idle" };
 let engineState: EngineState = "idle";
-let selectedDpi = 300;
+let selectedDpi = DEFAULT_DPI;
+let workspaceLoadError: string | null = null;
 let languageModel = true;
 let outputMode: OutputMode = "plain";
 let mobileTab: MobileTab = "overlay";
@@ -316,6 +322,29 @@ function revokePreviousImage(next: LoadedImage | null): void {
   currentImage = next;
 }
 
+function effectiveZoomScale(image: LoadedImage): number {
+  if (zoomScale !== null) {
+    return zoomScale;
+  }
+  const renderedWidth = elImageStage.getBoundingClientRect().width;
+  if (renderedWidth > 0 && image.width > 0) {
+    return renderedWidth / image.width;
+  }
+  return 1;
+}
+
+function stepZoom(direction: -1 | 1): void {
+  if (currentImage === null) {
+    return;
+  }
+  const base = effectiveZoomScale(currentImage);
+  const next = direction > 0 ? base * ZOOM_STEP : base / ZOOM_STEP;
+  const minScale = Math.min(MIN_ZOOM, base);
+  const maxScale = Math.max(MAX_ZOOM, base);
+  zoomScale = Math.min(maxScale, Math.max(minScale, next));
+  applyZoom();
+}
+
 function applyZoom(): void {
   if (currentImage === null || zoomScale === null) {
     elImageStage.style.width = "100%";
@@ -323,10 +352,10 @@ function applyZoom(): void {
     elZoomFit.textContent = t("zoomFit");
     return;
   }
-  const px = Math.round(currentImage.width * zoomScale);
+  const px = Math.max(1, Math.round(currentImage.width * zoomScale));
   elImageStage.style.width = `${px}px`;
   elImageStage.style.maxWidth = "none";
-  elZoomFit.textContent = `${Math.round(zoomScale * 100)}%`;
+  elZoomFit.textContent = `${Math.max(1, Math.round(zoomScale * 100))}%`;
 }
 
 function isOverlayLayerKey(value: string | undefined): value is keyof OverlayLayers {
@@ -587,10 +616,34 @@ function returnToEmpty(): void {
   revokePreviousImage(null);
   currentPage = null;
   lastRunOptions = null;
+  workspaceLoadError = null;
   hoveredKey = null;
   lockedKey = null;
+  selectedDpi = DEFAULT_DPI;
+  syncOptionsUi();
   status = { kind: "idle" };
   renderAll();
+}
+
+function renderErrorBar(): void {
+  if (workspaceLoadError !== null) {
+    elErrorBar.hidden = false;
+    elErrorText.textContent = workspaceLoadError;
+    elBtnRetry.hidden = true;
+    elBtnDismissError.hidden = false;
+    return;
+  }
+  if (status.kind === "error" && status.image !== null) {
+    elErrorBar.hidden = false;
+    elErrorText.textContent = status.message;
+    elBtnRetry.hidden = false;
+    elBtnDismissError.hidden = true;
+    return;
+  }
+  elErrorBar.hidden = true;
+  elErrorText.textContent = "";
+  elBtnRetry.hidden = true;
+  elBtnDismissError.hidden = true;
 }
 
 function renderAll(): void {
@@ -609,6 +662,7 @@ function renderAll(): void {
     elBtnCancel.hidden = true;
     elBtnCancelMobile.hidden = true;
     elBtnSheetCancel.hidden = true;
+    renderErrorBar();
     elEmptyError.hidden = status.kind !== "error";
     elEmptyError.textContent = status.kind === "error" ? status.message : "";
     return;
@@ -634,14 +688,7 @@ function renderAll(): void {
   elBtnDownload.disabled = currentPage === null;
 
   renderProgress();
-
-  if (status.kind === "error") {
-    elErrorBar.hidden = false;
-    elErrorText.textContent = status.message;
-  } else {
-    elErrorBar.hidden = true;
-    elErrorText.textContent = "";
-  }
+  renderErrorBar();
 
   if (status.kind === "done" && currentPage !== null) {
     renderOutputPane(elPlainOutput, elMarkdownOutput, currentPage, highlightCallbacks);
@@ -669,6 +716,7 @@ function runOcr(image: LoadedImage): void {
   const jobId = nextJobId;
   nextJobId += 1;
   activeJobId = jobId;
+  workspaceLoadError = null;
   hoveredKey = null;
   lockedKey = null;
   currentPage = null;
@@ -711,13 +759,10 @@ async function decodeAndRunBlob(
   suggestedDpi: number | null,
   seq: number,
 ): Promise<void> {
-  if (activeJobId !== null) {
-    activeJobId = null;
-    stopTimer();
-    terminateWorker();
+  if (currentImage === null) {
+    status = { kind: "decoding", name };
+    elEmptyError.hidden = true;
   }
-  status = { kind: "decoding", name };
-  elEmptyError.hidden = true;
 
   try {
     const image = await decodeImageBlob(blob, name);
@@ -725,18 +770,27 @@ async function decodeAndRunBlob(
       URL.revokeObjectURL(image.previewUrl);
       return;
     }
+    if (activeJobId !== null) {
+      activeJobId = null;
+      stopTimer();
+      terminateWorker();
+    }
+    workspaceLoadError = null;
     revokePreviousImage(image);
     zoomScale = null;
-    if (suggestedDpi !== null) {
-      selectedDpi = suggestedDpi;
-      syncOptionsUi();
-    }
+    selectedDpi = suggestedDpi ?? DEFAULT_DPI;
+    syncOptionsUi();
     runOcr(image);
   } catch (err: unknown) {
     if (seq !== loadSeq) {
       return;
     }
     const message = err instanceof Error ? err.message : String(err);
+    if (currentImage !== null) {
+      workspaceLoadError = message;
+      renderErrorBar();
+      return;
+    }
     status = { kind: "error", image: null, message };
     renderAll();
   }
@@ -768,13 +822,10 @@ async function triggerSampleById(sampleId: string): Promise<void> {
     return;
   }
   const seq = nextLoadSeq();
-  if (activeJobId !== null) {
-    activeJobId = null;
-    stopTimer();
-    terminateWorker();
+  if (currentImage === null) {
+    status = { kind: "decoding", name: sample.fileName };
+    elEmptyError.hidden = true;
   }
-  status = { kind: "decoding", name: sample.fileName };
-  elEmptyError.hidden = true;
   try {
     const res = await fetch(sample.url);
     if (seq !== loadSeq) {
@@ -793,6 +844,11 @@ async function triggerSampleById(sampleId: string): Promise<void> {
       return;
     }
     const message = err instanceof Error ? err.message : String(err);
+    if (currentImage !== null) {
+      workspaceLoadError = message;
+      renderErrorBar();
+      return;
+    }
     status = { kind: "error", image: null, message };
     renderAll();
   }
@@ -1121,6 +1177,11 @@ elBtnRetry.addEventListener("click", () => {
   }
 });
 
+elBtnDismissError.addEventListener("click", () => {
+  workspaceLoadError = null;
+  renderErrorBar();
+});
+
 document.querySelectorAll<HTMLButtonElement>("[data-layer]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const key = btn.dataset["layer"];
@@ -1136,23 +1197,9 @@ elToggleOverlay.addEventListener("change", () => {
   renderOverlay();
 });
 
-elZoomOut.addEventListener("click", () => {
-  if (currentImage === null) {
-    return;
-  }
-  const base = zoomScale ?? 0.5;
-  zoomScale = Math.max(0.2, Math.round((base - 0.2) * 10) / 10);
-  applyZoom();
-});
+elZoomOut.addEventListener("click", () => stepZoom(-1));
 
-elZoomIn.addEventListener("click", () => {
-  if (currentImage === null) {
-    return;
-  }
-  const base = zoomScale ?? 0.5;
-  zoomScale = Math.min(3, Math.round((base + 0.2) * 10) / 10);
-  applyZoom();
-});
+elZoomIn.addEventListener("click", () => stepZoom(1));
 
 elZoomFit.addEventListener("click", () => {
   zoomScale = null;

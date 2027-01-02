@@ -294,6 +294,7 @@ select {
 
 .preview-meta {
   grid-column: 1 / -1;
+  min-width: 0;
   height: 42px;
   padding: 0 18px;
   border-bottom: 1px solid var(--hairline);
@@ -392,6 +393,7 @@ select {
 
 .preview-footer-bar {
   grid-column: 1 / -1;
+  min-width: 0;
   height: 60px;
   padding: 0 16px;
   border-top: 1px solid var(--hairline);
@@ -405,6 +407,8 @@ select {
 .preview-tabs {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 4px;
 }
 
@@ -1637,7 +1641,7 @@ select {
   }
 
   .hero-preview {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     border-radius: 12px;
   }
 

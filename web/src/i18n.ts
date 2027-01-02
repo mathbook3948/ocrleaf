@@ -42,7 +42,6 @@ const ko: Dict = {
 
   // Workspace
   backOther: "다른 이미지",
-  btnOptions: "옵션",
   btnSettings: "설정",
   settingsAria: "인식 설정",
   labelDpi: "DPI",
@@ -150,7 +149,6 @@ const en: Dict = {
 
   // Workspace
   backOther: "Another image",
-  btnOptions: "Options",
   btnSettings: "Settings",
   settingsAria: "Recognition settings",
   labelDpi: "DPI",

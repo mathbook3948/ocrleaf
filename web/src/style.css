@@ -644,6 +644,7 @@ select {
 .file-name {
   font-size: 13px;
   font-weight: 500;
+  line-height: normal;
   color: var(--text-primary);
   min-width: 0;
   overflow: hidden;
@@ -655,6 +656,7 @@ select {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 12px;
+  line-height: normal;
   color: var(--text-tertiary);
   white-space: nowrap;
   flex: none;
@@ -708,6 +710,8 @@ select {
 
 .popover-anchor {
   position: relative;
+  display: flex;
+  align-items: center;
   flex: none;
 }
 
@@ -1227,6 +1231,7 @@ select {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 12px;
+  line-height: normal;
   color: var(--text-tertiary);
   margin-right: 4px;
   white-space: nowrap;
@@ -1736,6 +1741,7 @@ select {
     flex: 1;
     font-size: 13px;
     font-weight: 500;
+    line-height: normal;
     color: var(--text-primary);
     min-width: 0;
     overflow: hidden;

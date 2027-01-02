@@ -8,11 +8,11 @@ use crate::script::Kind;
 pub(crate) const DIGITS: usize = 10;
 const WIDTH_WEIGHT: i64 = 50_000;
 
-/// How wide a page draws each digit, in thousandths of its height, from the numbers it has shown.
+/// The widest a page draws each digit, in thousandths of its height, from the numbers it has
+/// shown.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DigitWidths {
-    sums: [i64; DIGITS],
-    counts: [i64; DIGITS],
+    widest: [Option<i64>; DIGITS],
 }
 
 fn width_of(ink: InkBox) -> i64 {
@@ -21,36 +21,34 @@ fn width_of(ink: InkBox) -> i64 {
 
 impl DigitWidths {
     pub(crate) fn add(&mut self, other: &Self) {
-        for digit in 0..DIGITS {
-            self.sums[digit] += other.sums[digit];
-            self.counts[digit] += other.counts[digit];
+        for (held, other) in self.widest.iter_mut().zip(other.widest) {
+            *held = (*held).max(other);
         }
     }
 
     /// Takes one more digit of this value, as wide as `width` thousandths of its height.
     pub(crate) fn show(&mut self, digit: usize, width: i64) {
-        self.sums[digit] += width;
-        self.counts[digit] += 1;
-    }
-
-    fn mean(&self, digit: usize) -> Option<i64> {
-        let count = self.counts.get(digit).copied().filter(|&count| count > 0)?;
-        Some(self.sums[digit] / count)
+        self.widest[digit] = self.widest[digit].max(Some(width));
     }
 
     /// Whether the page has shown any digit.
     pub(crate) fn any(&self) -> bool {
-        self.counts.iter().any(|&count| count > 0)
+        self.widest.iter().any(Option::is_some)
     }
 
     /// The cost of reading `ink` as the digit of this value, which grows with the square of how
-    /// much wider it stands than the page draws that digit. A digit the page has not shown costs
-    /// nothing, and neither does a narrower one, which may have lost ink.
+    /// much wider it stands than any the page has shown, so the scatter of a blurred page costs
+    /// nothing. A digit the page has not shown costs nothing, and neither does a narrower one,
+    /// which may have lost ink.
     pub(crate) fn cost(&self, digit: usize, ink: InkBox) -> i64 {
-        self.mean(digit).map_or(0, |mean| {
-            let over = (width_of(ink) - mean).max(0);
-            WIDTH_WEIGHT * over * over / 1_000_000
-        })
+        self.widest
+            .get(digit)
+            .copied()
+            .flatten()
+            .map_or(0, |widest| {
+                let over = (width_of(ink) - widest).max(0);
+                WIDTH_WEIGHT * over * over / 1_000_000
+            })
     }
 }
 
@@ -90,7 +88,7 @@ pub(crate) fn digit_widths(
                 continue;
             };
             if named {
-                doubtful |= known.mean(digit).is_none();
+                doubtful |= known.widest[digit].is_none();
                 continue;
             }
             let ink = reading

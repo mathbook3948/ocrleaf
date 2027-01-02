@@ -60,13 +60,13 @@ fn read(text: &[(char, i32)], known: &DigitWidths) -> (DigitWidths, bool) {
 }
 
 #[test]
-fn a_digit_wider_than_the_page_draws_it_costs_by_the_square_of_the_difference() {
+fn a_digit_wider_than_any_the_page_draws_costs_by_the_square_of_the_difference() {
     let (shown, _) = read(&[('2', 52), ('0', 50), ('0', 54)], &DigitWidths::default());
     assert!(shown.any());
-    assert_eq!(shown.cost(0, ink(52)), 0);
+    assert_eq!(shown.cost(0, ink(54)), 0);
     assert_eq!(shown.cost(0, ink(30)), 0);
-    assert_eq!(shown.cost(0, ink(62)) * 4, shown.cost(0, ink(72)));
-    assert!(shown.cost(0, ink(62)) > 0);
+    assert_eq!(shown.cost(0, ink(64)) * 4, shown.cost(0, ink(74)));
+    assert!(shown.cost(0, ink(64)) > 0);
     assert_eq!(shown.cost(7, ink(90)), 0);
     assert_eq!(shown.cost(10, ink(90)), 0);
 }
@@ -85,7 +85,10 @@ fn only_a_number_of_two_values_away_from_letters_shows_widths() {
     let mut page = none;
     page.add(&read(&[('1', 20), ('0', 50)], &none).0);
     page.add(&read(&[('2', 50), ('0', 60)], &none).0);
-    assert_eq!(page.mean(0), Some(550));
+    assert_eq!(page.widest[0], Some(600));
+    let once = page;
+    page.add(&once);
+    assert_eq!(page, once);
 }
 
 #[test]

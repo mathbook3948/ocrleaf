@@ -1795,6 +1795,7 @@ select {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  justify-content: flex-start;
   gap: 16px;
 }
 
@@ -1998,7 +1999,7 @@ select {
 
 @media (max-width: 767px) {
   .empty-view {
-    padding: 0 20px 28px;
+    padding: 0 20px calc(28px + env(safe-area-inset-bottom));
   }
 
   .site-header {
@@ -2064,7 +2065,7 @@ select {
   }
 
   .hero-preview {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     border-radius: 12px;
   }
 

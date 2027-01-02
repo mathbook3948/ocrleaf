@@ -245,6 +245,10 @@ export function getLocale(): Locale {
   return current;
 }
 
+export function useLocale(locale: Locale): void {
+  current = locale;
+}
+
 export function t(key: string, params?: Record<string, string | number>): string {
   const table = DICT[current] ?? DICT.ko;
   let text = table[key] ?? DICT.ko[key] ?? key;

@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import type { Locale } from "./i18n";
 
 export interface Rect {
   readonly x0: number;
@@ -57,6 +58,7 @@ export type WorkerRequest = {
   readonly height: number;
   readonly pixels: ArrayBuffer;
   readonly options: OcrOptions;
+  readonly locale: Locale;
 };
 
 export type WorkerResponse =

@@ -40,6 +40,7 @@ function getSvgElement(id: string): SVGSVGElement {
 const elApp = getElement("app", HTMLDivElement);
 const elMobileFileName = getElement("mobile-file-name", HTMLSpanElement);
 const elBtnBackMobile = getElement("btn-back-mobile", HTMLButtonElement);
+const elBtnCancelMobile = getElement("btn-cancel-mobile", HTMLButtonElement);
 const elBtnOpenSheet = getElement("btn-open-sheet", HTMLButtonElement);
 
 const elEmptyView = getElement("empty-view", HTMLElement);
@@ -114,6 +115,8 @@ const elToast = getElement("toast", HTMLDivElement);
 let status: AppStatus = { kind: "idle" };
 let engineState: EngineState = "idle";
 let selectedDpi = 300;
+let uploadDpi = 300;
+let latestIntake = 0;
 let languageModel = true;
 let outputMode: OutputMode = "plain";
 let mobileTab: MobileTab = "overlay";
@@ -314,6 +317,15 @@ function revokePreviousImage(next: LoadedImage | null): void {
   currentImage = next;
 }
 
+function zoomBy(step: number): void {
+  if (currentImage === null) {
+    return;
+  }
+  const shown = zoomScale ?? elImageStage.clientWidth / currentImage.width;
+  zoomScale = Math.min(3, Math.max(0.05, shown * step));
+  applyZoom();
+}
+
 function applyZoom(): void {
   if (currentImage === null || zoomScale === null) {
     elImageStage.style.width = "100%";
@@ -484,6 +496,7 @@ function closeOptionsSheet(): void {
 }
 
 function returnToEmpty(): void {
+  startIntake();
   if (activeJobId !== null) {
     activeJobId = null;
     stopTimer();
@@ -513,6 +526,7 @@ function renderAll(): void {
     closePopover();
     closeOptionsSheet();
     elBtnCancel.hidden = true;
+    elBtnCancelMobile.hidden = true;
     elEmptyError.hidden = status.kind !== "error";
     elEmptyError.textContent = status.kind === "error" ? status.message : "";
     return;
@@ -529,6 +543,8 @@ function renderAll(): void {
 
   const isRunning = status.kind === "running";
   elBtnCancel.hidden = !isRunning;
+  elBtnCancelMobile.hidden = !isRunning;
+  elBtnOpenSheet.hidden = isRunning;
   elBtnRerun.disabled = isRunning;
   elBtnSheetApply.disabled = isRunning;
   elBtnCopyPrimary.disabled = currentPage === null;
@@ -600,11 +616,17 @@ function runOcr(image: LoadedImage): void {
     height: image.height,
     pixels: copy.buffer,
     options,
+    locale: getLocale(),
   };
   worker.postMessage(message, [copy.buffer]);
 }
 
-async function handleBlob(blob: Blob, name: string, suggestedDpi: number | null): Promise<void> {
+async function handleBlob(
+  blob: Blob,
+  name: string,
+  suggestedDpi: number | null,
+  intake: number = startIntake(),
+): Promise<void> {
   if (activeJobId !== null) {
     activeJobId = null;
     stopTimer();
@@ -615,18 +637,28 @@ async function handleBlob(blob: Blob, name: string, suggestedDpi: number | null)
 
   try {
     const image = await decodeImageBlob(blob, name);
+    if (intake !== latestIntake) {
+      URL.revokeObjectURL(image.previewUrl);
+      return;
+    }
     revokePreviousImage(image);
     zoomScale = null;
-    if (suggestedDpi !== null) {
-      selectedDpi = suggestedDpi;
-      syncOptionsUi();
-    }
+    selectedDpi = suggestedDpi ?? uploadDpi;
+    syncOptionsUi();
     runOcr(image);
   } catch (err: unknown) {
+    if (intake !== latestIntake) {
+      return;
+    }
     const message = err instanceof Error ? err.message : String(err);
-    status = { kind: "error", image: null, message };
+    status = { kind: "error", image: currentImage, message };
     renderAll();
   }
+}
+
+function startIntake(): number {
+  latestIntake += 1;
+  return latestIntake;
 }
 
 function cancelActiveJob(): void {
@@ -649,14 +681,21 @@ async function triggerSampleById(sampleId: string): Promise<void> {
   if (sample === undefined) {
     return;
   }
+  const intake = startIntake();
   try {
     const res = await fetch(sample.url);
     if (!res.ok) {
       throw new Error(t("sampleLoadError", { status: res.status }));
     }
     const blob = await res.blob();
-    await handleBlob(blob, sample.fileName, sample.dpi);
+    if (intake !== latestIntake) {
+      return;
+    }
+    await handleBlob(blob, sample.fileName, sample.dpi, intake);
   } catch (err: unknown) {
+    if (intake !== latestIntake) {
+      return;
+    }
     const message = err instanceof Error ? err.message : String(err);
     status = { kind: "error", image: null, message };
     renderAll();
@@ -898,6 +937,7 @@ document.querySelectorAll<HTMLButtonElement>("[data-dpi]").forEach((btn) => {
     const val = Number(btn.dataset["dpi"]);
     if (Number.isFinite(val)) {
       selectedDpi = val;
+      uploadDpi = val;
       syncOptionsUi();
     }
   });
@@ -929,6 +969,7 @@ elBtnSheetApply.addEventListener("click", () => {
 });
 
 elBtnCancel.addEventListener("click", cancelActiveJob);
+elBtnCancelMobile.addEventListener("click", cancelActiveJob);
 elBtnRetry.addEventListener("click", () => {
   if (currentImage !== null) {
     runOcr(currentImage);
@@ -952,23 +993,8 @@ elToggleOverlay.addEventListener("change", () => {
   renderOverlay();
 });
 
-elZoomOut.addEventListener("click", () => {
-  if (currentImage === null) {
-    return;
-  }
-  const base = zoomScale ?? 0.5;
-  zoomScale = Math.max(0.2, Math.round((base - 0.2) * 10) / 10);
-  applyZoom();
-});
-
-elZoomIn.addEventListener("click", () => {
-  if (currentImage === null) {
-    return;
-  }
-  const base = zoomScale ?? 0.5;
-  zoomScale = Math.min(3, Math.round((base + 0.2) * 10) / 10);
-  applyZoom();
-});
+elZoomOut.addEventListener("click", () => zoomBy(1 / 1.25));
+elZoomIn.addEventListener("click", () => zoomBy(1.25));
 
 elZoomFit.addEventListener("click", () => {
   zoomScale = null;

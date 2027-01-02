@@ -170,3 +170,25 @@ fn a_box_around_a_word_is_line_art_and_not_a_glyph() {
     assert_eq!(split.line_art, vec![frame]);
     assert!(split.text.is_empty());
 }
+
+fn rows_of(gap: std::ops::Range<usize>) -> Vec<(i32, i32)> {
+    let bits = bits_from(700, 300, |x, y| {
+        let row = |at: usize| (at..at + 3).contains(&y) && (50..650).contains(&x);
+        let side = (50..53).contains(&x) || (647..650).contains(&x);
+        row(50) || row(250) || (row(150) && !gap.contains(&x)) || (side && (50..253).contains(&y))
+    });
+    let all = components::extract(&bits, 0, 1000);
+    let scale = scale_300(700, 300);
+    let split = split(&all, scale);
+    find_rules(&bits, &split.text, &split.line_art, Frame::new(0), scale)
+        .iter()
+        .filter(|rule| rule.horizontal && rule.position == 151)
+        .map(|rule| (rule.start, rule.end))
+        .collect()
+}
+
+#[test]
+fn a_merged_cell_parts_a_rule_and_a_break_of_a_scan_does_not() {
+    assert_eq!(rows_of(250..450), vec![(50, 249), (450, 649)]);
+    assert_eq!(rows_of(300..330), vec![(50, 649)]);
+}

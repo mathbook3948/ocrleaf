@@ -27,6 +27,8 @@ pub(crate) struct Rule {
     pub(crate) start: i32,
     /// The last coordinate along the rule.
     pub(crate) end: i32,
+    /// Which piece of line art the rule was found in, such as one whole table grid.
+    pub(crate) art: u32,
 }
 
 const MIN_PIXELS_AT_TARGET_SQUARED: u64 = 4;
@@ -113,6 +115,32 @@ fn ink_at(bits: &BitPage, x: i64, y: i64) -> bool {
 
 const GAP_TOLERANCE: i64 = 2;
 
+#[derive(Debug, Default)]
+struct Runs {
+    found: Vec<(i64, i64)>,
+    ink_since: i64,
+}
+
+impl Runs {
+    fn close(&mut self, (start, end, ink): (i64, i64, i64), min_length: i64) {
+        if end - start < min_length - 1 {
+            self.ink_since += ink;
+            return;
+        }
+        match self.found.last_mut() {
+            Some((_, last)) if !is_parted(start - *last - 1, self.ink_since, min_length) => {
+                *last = end;
+            }
+            _ => self.found.push((start, end)),
+        }
+        self.ink_since = 0;
+    }
+}
+
+fn is_parted(gap: i64, ink: i64, min_length: i64) -> bool {
+    gap >= min_length && 2 * ink <= gap
+}
+
 fn trace(
     bits: &BitPage,
     frame_cos_sin: (i64, i64),
@@ -120,16 +148,10 @@ fn trace(
     position: i64,
     span: (i64, i64),
     min_length: i64,
-) -> Option<(i32, i32)> {
+) -> Vec<(i32, i32)> {
     let (cos, sin) = frame_cos_sin;
-    let mut found: Option<(i64, i64)> = None;
-    let mut run_start: Option<i64> = None;
-    let mut last_ink = 0i64;
-    let close = |start: i64, end: i64, found: &mut Option<(i64, i64)>| {
-        if end - start + 1 >= min_length {
-            *found = Some(found.map_or((start, end), |(first, _)| (first.min(start), end)));
-        }
-    };
+    let mut runs = Runs::default();
+    let mut open: Option<(i64, i64, i64)> = None;
     for step in span.0..=span.1 {
         work::add(1);
         let (along, across) = if horizontal {
@@ -140,17 +162,20 @@ fn trace(
         let x = (along * cos - across * sin + 32_768) >> 16;
         let y = (along * sin + across * cos + 32_768) >> 16;
         if ink_at(bits, x, y) {
-            run_start.get_or_insert(step);
-            last_ink = step;
-        } else if let Some(start) = run_start.filter(|_| step - last_ink > GAP_TOLERANCE) {
-            close(start, last_ink, &mut found);
-            run_start = None;
+            let (start, _, ink) = open.unwrap_or((step, step, 0));
+            open = Some((start, step, ink + 1));
+        } else if let Some(run) = open.filter(|&(_, last, _)| step - last > GAP_TOLERANCE) {
+            runs.close(run, min_length);
+            open = None;
         }
     }
-    if let Some(start) = run_start {
-        close(start, last_ink, &mut found);
+    if let Some(run) = open {
+        runs.close(run, min_length);
     }
-    found.map(|(start, end)| (start as i32, end as i32))
+    runs.found
+        .into_iter()
+        .map(|(start, end)| (start as i32, end as i32))
+        .collect()
 }
 
 const CELL_AT_TARGET: u32 = 256;
@@ -303,7 +328,8 @@ pub(crate) fn find_rules(
     let threshold = scale.pixels(RULE_LENGTH);
     let grid = Grid::new(text, scale);
     let mut rules = Vec::new();
-    for component in line_art {
+    for (art, component) in line_art.iter().enumerate() {
+        let art = art as u32;
         let corners = [
             (component.x0, component.y0),
             (component.x1, component.y0),
@@ -338,7 +364,7 @@ pub(crate) fn find_rules(
         let across_span = (i64::from(y_min), i64::from(y_max));
         for index in groups(&histograms.rows, threshold) {
             let position = i64::from(y_min) + index;
-            if let Some((start, end)) = trace(
+            for (start, end) in trace(
                 bits,
                 (cos, sin),
                 true,
@@ -351,12 +377,13 @@ pub(crate) fn find_rules(
                     position: position as i32,
                     start,
                     end,
+                    art,
                 });
             }
         }
         for index in groups(&histograms.columns, threshold) {
             let position = i64::from(x_min) + index;
-            if let Some((start, end)) = trace(
+            for (start, end) in trace(
                 bits,
                 (cos, sin),
                 false,
@@ -369,6 +396,7 @@ pub(crate) fn find_rules(
                     position: position as i32,
                     start,
                     end,
+                    art,
                 });
             }
         }

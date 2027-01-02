@@ -11,6 +11,8 @@ Characters touch, break into pieces, and stand beside noise, so one glyph image 
 - A line is cut in its deskewed frame by looking up the page through the frame, never by turning pixels.
 - A line is over-segmented at the valleys of its vertical projection, between kerned letters that share columns, and by forced cuts in runs too wide to be one glyph, and the lattice chooses which cuts to keep by recognition.
 - A valley that holds one thin stroke is cut at the right end of that stroke, since such a stroke is far more often the reach of the left letter, such as the arm of r or the bar of f and t, while a valley with strokes above and below, such as the inside of o, is cut at its middle so round letters split the same way whichever way up the page is read.
+- An underscore is cut from a neighbour that shares a few of its columns, as kerned letters are, since a cut at the end of the stroke took the letter before it along.
+- A class after an asterisk is judged as the first of a word, and the asterisk does not pay as an unseen class, since the corpus was cleaned of it as markup.
 - A piece that only a forced or kerned cut made is flagged, so a line read without joins, never reads half a character.
 - An edge of several primitives whose crop sets aside a whole end primitive as a neighbour's ink is not a glyph, so it cannot read as the shorter glyph and swallow that primitive unread.
 - Noise costs the rejection threshold for every primitive it spans, so a run of unreadable primitives never beats the characters inside it.

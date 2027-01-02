@@ -966,14 +966,21 @@ impl<'a> Matcher<'a> {
     /// The classes of the hyphen and of the en dash, which one stroke draws at two lengths, or
     /// `u32::MAX` for one the templates lack.
     pub(crate) fn dashes(&self) -> [u32; 2] {
-        DASHES.map(|dash| {
-            let class = self.templates.lower_bound(dash);
-            if class < self.templates.classes && self.templates.char_of(class) == dash {
-                class as u32
-            } else {
-                u32::MAX
-            }
-        })
+        DASHES.map(|dash| self.class_or_none(dash))
+    }
+
+    /// The class of the asterisk, or `u32::MAX` when the templates lack it.
+    pub(crate) fn asterisk(&self) -> u32 {
+        self.class_or_none('*')
+    }
+
+    fn class_or_none(&self, wanted: char) -> u32 {
+        let class = self.templates.lower_bound(wanted);
+        if class < self.templates.classes && self.templates.char_of(class) == wanted {
+            class as u32
+        } else {
+            u32::MAX
+        }
     }
 
     /// The distance a rare class stands behind its look-alikes.

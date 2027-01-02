@@ -30,8 +30,8 @@ Table 1: Explanation of the CSV output files from BCAWT. (Abbreviations)
 | CSV file name | Description |
 | --- | --- |
 | ATCG | contains ; gene id, GC, GCI, GC2, GC3, GC12, AT, AT3 A3, T3, C3, G3, GRAVY, AROMO and, Gene Length |
-| CA RSCU | contains ; each RSCU result for each codon in each genes |
-| CA RSCUcodons | contains ; correspondence analysis first 4 axis for each codon |
+| CA_RSCU | contains ; each RSCU result for each codon in each genes |
+| CA_RSCUcodons | contains ; correspondence analysis first 4 axis for each codon |
 | CA_RSCUgenes | contains ; correspondence analysis first 4 axis for each gene |
 | CAI | contains ; gene id and CAl index |
 | ENc | contains ; gene id and ENc index. |
@@ -99,7 +99,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The resolution may be `None`, which reads the page as 300 dpi. Boxes are in pixels of your image. Besides the lines, `Text` holds the straight rules of the page, such as table borders and underlines, its tables rebuilt into rows and columns, the turn that makes the page upright, and the skew of its lines. `to_markdown` gives the page with each such table as a Markdown table.
+The resolution may be `None`, which reads the page as 300 dpi and enlarges it first when its text is small, as in a screenshot. Boxes are in pixels of your image. Besides the lines, `Text` holds the straight rules of the page, such as table borders and underlines, its tables rebuilt into rows and columns, the turn that makes the page upright, and the skew of its lines. `to_markdown` gives the page with each such table as a Markdown table.
 
 To keep memory low, hand the page over a row at a time from the top instead, and ocrleaf never holds the gray page. `push_row` takes 8-bit gray rows, and `push_bits` takes packed 1-bit rows as PDF images and fax decoders give them:
 

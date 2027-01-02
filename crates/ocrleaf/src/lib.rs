@@ -39,7 +39,8 @@
 //! hostile image fails with an error or yields what can be read, and never panics.
 //!
 //! The recognizer works at 300 dpi, and a page above that is averaged down while a page below it
-//! is enlarged. Pass the resolution of the image when it is known.
+//! is enlarged. Pass the resolution of the image when it is known, and pass `None` for a picture
+//! such as a screenshot, whose small text is then enlarged by its height.
 
 #![warn(missing_docs)]
 

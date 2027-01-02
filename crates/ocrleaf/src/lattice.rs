@@ -26,6 +26,7 @@ const LABEL_SEGMENTS: usize = (LABEL_WIDTH.div_ceil(2) + 1) * LABEL_ROWS;
 const GLYPH_HEIGHT_PERCENT: i32 = 40;
 const MAX_KERN_PERCENT: i32 = 25;
 const LOW_PERCENT: u32 = 150;
+const LOW_STROKE_PERCENT: i32 = 20;
 
 /// One run of columns of the line in the deskewed frame, with the rows its ink spans.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -258,6 +259,14 @@ impl Labeler {
         at
     }
 
+    fn stands_apart(&self, glyphs: usize, x0: i32, x1: i32) -> bool {
+        work::add(glyphs as u64);
+        self.tall[..glyphs].iter().all(|&(from, to)| {
+            let overlap = x1.min(to) - x0.max(from);
+            overlap * 100 <= (x1 - x0).min(to - from) * MAX_KERN_PERCENT
+        })
+    }
+
     fn join(&mut self, a: u32, b: u32) {
         let (a, b) = (self.root(a), self.root(b));
         if a != b {
@@ -346,6 +355,17 @@ fn kerned_cuts(
             && (y1 - y0) * step * 100 >= height * GLYPH_HEIGHT_PERCENT
             && (x1 - x0) * step >= min_width
         {
+            labeler.tall.push((x0, x1));
+        }
+    }
+    let glyphs = labeler.tall.len();
+    for id in 0..labeler.parent.len() {
+        let [x0, x1, y0, y1] = labeler.boxes[id];
+        let low_stroke = labeler.parent[id] == id as u32
+            && (y1 - y0) * step * 100 <= height * LOW_STROKE_PERCENT
+            && y0 * step * 2 >= height
+            && (x1 - x0) * step >= min_width;
+        if low_stroke && labeler.stands_apart(glyphs, x0, x1) {
             labeler.tall.push((x0, x1));
         }
     }

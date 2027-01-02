@@ -8,6 +8,18 @@ All notable changes to `ocrleaf` are recorded here. The format follows [Keep a C
 
 - A browser WebAssembly demo in `web/` with a `crates/ocrleaf-wasm` wrapper crate.
 
+### Changed
+
+- A page of unknown resolution whose text is small, such as a screenshot, is enlarged by the height of its text before it is read, where it was read as 300 dpi and lost letters and table columns. The web demo now leaves the resolution unknown unless one is picked.
+- A cell merged over several rows or columns of a ruled table holds its whole text in its first row and column, where each of its lines went to the row it stood beside.
+- `Text::rules` gives a rule that a merged cell interrupts as two rules.
+
+### Fixed
+
+- An underscore under the baseline, as in `ROAD_CODE`, is no longer dropped or read together with the letter beside it.
+- An asterisk at the start of a line is less often dropped.
+- The pieces of one line in a table cell with a wide gap are read from left to right.
+
 ## 0.1.5
 
 ### Added

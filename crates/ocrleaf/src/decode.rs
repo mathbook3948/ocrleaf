@@ -263,6 +263,8 @@ pub(crate) struct Linker<'a> {
     pub(crate) rare: u32,
     /// The classes of the hyphen and of the en dash.
     pub(crate) dashes: [u32; 2],
+    /// The class of the asterisk.
+    pub(crate) asterisk: u32,
     /// The class the line above ended with, when the line may go on with its last word.
     pub(crate) above: Option<u32>,
 }
@@ -325,7 +327,10 @@ impl Linker<'_> {
 
     pub(crate) fn script_cost(&self, class: u32) -> i64 {
         let kind = kind_at(self.kinds, class);
-        let unseen = self.bigrams.is_some_and(|bigrams| bigrams.is_unseen(class)) as i64
+        let unseen = self
+            .bigrams
+            .is_some_and(|bigrams| bigrams.is_unseen(class) && class != self.asterisk)
+            as i64
             * i64::from(self.unseen_weight);
         let systems = usize::from(self.systems_of(class));
         let script = self.spacing.script[kind.index()] + self.spacing.system[systems];
@@ -334,6 +339,11 @@ impl Linker<'_> {
 
     fn lm(&self, first: u32, second: u32) -> i64 {
         self.bigrams.map_or(0, |bigrams| {
+            let first = if first == self.asterisk {
+                bigrams.space()
+            } else {
+                first
+            };
             i64::from(bigrams.cost(first, second)) * i64::from(self.lambda) / 16
         })
     }

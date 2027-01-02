@@ -296,3 +296,24 @@ fn a_thin_stroke_that_joins_two_letters_stays_with_the_letter_on_its_left() {
     assert_eq!(found.primitives[0].x1, 21);
     assert_eq!(found.primitives[1].x0, 21);
 }
+
+#[test]
+fn an_underscore_whose_ends_lie_under_its_neighbours_is_a_part_of_its_own() {
+    let found = read(
+        &[
+            (10, 12, 30, 36),
+            (27, 39, 45, 41),
+            (42, 12, 62, 15),
+            (50, 15, 54, 36),
+        ],
+        80,
+    );
+    let parts: Vec<(i32, i32)> = found.primitives.iter().map(|p| (p.x0, p.x1)).collect();
+    assert!(
+        found.primitives.len() >= 3
+            && parts
+                .iter()
+                .any(|&(x0, x1)| (27..=30).contains(&x0) && (42..=45).contains(&x1)),
+        "{parts:?}"
+    );
+}

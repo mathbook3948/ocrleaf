@@ -28,6 +28,7 @@ fn across(at: f32) -> Segment {
         at,
         from: 0.0,
         to: 600.0,
+        art: 0,
     }
 }
 
@@ -37,6 +38,7 @@ fn down(at: f32, from: f32, to: f32) -> Segment {
         at,
         from,
         to,
+        art: 0,
     }
 }
 
@@ -111,6 +113,7 @@ fn rules_that_do_not_overlap_make_no_stack() {
     };
     let right = Segment {
         from: 400.0,
+        art: 1,
         ..across(140.0)
     };
     assert!(find_tables(&booktabs(), &[left, right], HEIGHT).is_empty());
@@ -181,4 +184,114 @@ fn two_text_columns_between_rules_read_column_by_column_are_no_table() {
         placed(vec![word(300.0, 60.0, "right"), word(360.0, 60.0, "three")]),
     ];
     assert!(find_tables(&lines, &[across(0.0), across(100.0)], HEIGHT).is_empty());
+}
+
+fn grid_rules(height: f32, columns: &[f32]) -> Vec<Segment> {
+    let mut rules = vec![across(0.0), across(height)];
+    rules.extend(columns.iter().map(|&at| down(at, 0.0, height)));
+    rules
+}
+
+#[test]
+fn a_cell_merged_over_rows_holds_its_text_in_its_first_row() {
+    let lines = vec![
+        placed(vec![word(10.0, 10.0, "kind"), word(210.0, 10.0, "name")]),
+        placed(vec![word(210.0, 60.0, "a")]),
+        placed(vec![word(10.0, 85.0, "two")]),
+        placed(vec![word(10.0, 110.0, "lines")]),
+        placed(vec![word(210.0, 135.0, "b")]),
+        placed(vec![word(10.0, 180.0, "one"), word(210.0, 180.0, "c")]),
+    ];
+    let mut rules = grid_rules(220.0, &[0.0, 200.0, 600.0]);
+    rules.extend([across(40.0), across(160.0)]);
+    rules.push(Segment {
+        from: 200.0,
+        ..across(105.0)
+    });
+    let found = find_tables(&lines, &rules, HEIGHT);
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        found[0].rows,
+        vec![
+            vec!["kind", "name"],
+            vec!["two lines", "a"],
+            vec!["", "b"],
+            vec!["one", "c"],
+        ]
+    );
+}
+
+#[test]
+fn a_cell_merged_between_ruled_ones_is_not_cut_by_the_rules_beside_it() {
+    let lines = vec![
+        placed(vec![word(10.0, 10.0, "a"), word(410.0, 10.0, "b")]),
+        placed(vec![word(210.0, 30.0, "both")]),
+        placed(vec![word(210.0, 55.0, "rows")]),
+        placed(vec![word(10.0, 60.0, "c"), word(410.0, 60.0, "d")]),
+    ];
+    let mut rules = grid_rules(90.0, &[0.0, 200.0, 400.0, 600.0]);
+    rules.push(Segment {
+        to: 200.0,
+        ..across(45.0)
+    });
+    rules.push(Segment {
+        from: 400.0,
+        ..across(45.0)
+    });
+    let found = find_tables(&lines, &rules, HEIGHT);
+    assert_eq!(
+        found[0].rows,
+        vec![vec!["a", "both rows", "b"], vec!["c", "", "d"]]
+    );
+}
+
+#[test]
+fn a_cell_merged_over_columns_holds_its_text_in_its_first_column() {
+    let lines = vec![
+        placed(vec![word(150.0, 10.0, "wide"), word(210.0, 10.0, "title")]),
+        placed(vec![word(10.0, 60.0, "a"), word(210.0, 60.0, "b")]),
+        placed(vec![word(10.0, 110.0, "c"), word(210.0, 110.0, "d")]),
+    ];
+    let mut rules = grid_rules(140.0, &[0.0, 600.0]);
+    rules.extend([across(45.0), across(95.0), down(200.0, 45.0, 140.0)]);
+    let found = find_tables(&lines, &rules, HEIGHT);
+    assert_eq!(
+        found[0].rows,
+        vec![vec!["wide title", ""], vec!["a", "b"], vec!["c", "d"]]
+    );
+}
+
+#[test]
+fn a_cell_that_merged_ones_bend_around_keeps_its_own_text() {
+    let lines = vec![
+        placed(vec![word(10.0, 10.0, "own"), word(210.0, 10.0, "b")]),
+        placed(vec![word(10.0, 60.0, "c"), word(210.0, 60.0, "d")]),
+        placed(vec![word(10.0, 110.0, "e"), word(210.0, 110.0, "f")]),
+    ];
+    let mut rules = grid_rules(140.0, &[0.0, 600.0]);
+    rules.extend([down(200.0, 0.0, 45.0), down(200.0, 95.0, 140.0)]);
+    rules.push(across(95.0));
+    rules.push(Segment {
+        to: 200.0,
+        ..across(45.0)
+    });
+    let found = find_tables(&lines, &rules, HEIGHT);
+    assert_eq!(found[0].rows, vec![vec!["own", "b c d"], vec!["e", "f"]]);
+}
+
+#[test]
+fn the_pieces_of_a_line_in_a_cell_read_from_left_to_right() {
+    let lines = vec![
+        placed(vec![word(10.0, 10.0, "a"), word(110.0, 10.0, "b")]),
+        placed(vec![word(300.0, 59.0, "gap")]),
+        placed(vec![word(10.0, 60.0, "c"), word(110.0, 60.0, "wide")]),
+        placed(vec![word(110.0, 85.0, "below")]),
+    ];
+    let mut rules = grid_rules(120.0, &[0.0, 100.0, 600.0]);
+    rules.push(across(40.0));
+    let found = find_tables(&lines, &rules, HEIGHT);
+    assert_eq!(
+        found[0].rows,
+        vec![vec!["a", "b"], vec!["c", "wide gap below"]]
+    );
 }

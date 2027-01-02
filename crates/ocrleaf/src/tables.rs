@@ -5,6 +5,8 @@ const MIN_RULE_OVERLAP: f32 = 0.5;
 const MIN_COLUMN_GAP_HEIGHTS: f32 = 1.0;
 const MIN_COLUMN_RULE_SHARE: f32 = 0.5;
 const MIN_UNRULED_ROWS: usize = 3;
+const MIN_BORDER_SHARE: f32 = 0.5;
+const SAME_RULE: f32 = 1.5;
 
 /// A line of text in the deskewed frame, with the box of each of its words.
 pub(crate) struct Placed<'a> {
@@ -13,13 +15,14 @@ pub(crate) struct Placed<'a> {
 }
 
 /// A rule in the deskewed frame: along the lines when `horizontal`, across them otherwise, at
-/// `at` across its length and from `from` to `to` along it.
+/// `at` across its length and from `from` to `to` along it, in the piece `art` of line art.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Segment {
     pub(crate) horizontal: bool,
     pub(crate) at: f32,
     pub(crate) from: f32,
     pub(crate) to: f32,
+    pub(crate) art: u32,
 }
 
 /// A table found among the lines: its box in the deskewed frame, the lines it holds by index,
@@ -36,6 +39,30 @@ fn overlap(a: &Segment, b: &Segment) -> f32 {
     shared / (a.to - a.from).min(b.to - b.from).max(1.0)
 }
 
+fn joined(rules: &[Segment]) -> Vec<Segment> {
+    let mut parts = rules.to_vec();
+    parts.sort_by(|a, b| {
+        (a.horizontal, a.art)
+            .cmp(&(b.horizontal, b.art))
+            .then(a.at.total_cmp(&b.at))
+            .then(a.from.total_cmp(&b.from))
+    });
+    let mut whole: Vec<Segment> = Vec::with_capacity(parts.len());
+    for part in parts {
+        match whole.last_mut() {
+            Some(last)
+                if (last.horizontal, last.art) == (part.horizontal, part.art)
+                    && part.at - last.at <= SAME_RULE =>
+            {
+                last.from = last.from.min(part.from);
+                last.to = last.to.max(part.to);
+            }
+            _ => whole.push(part),
+        }
+    }
+    whole
+}
+
 fn stacks(rules: &[Segment]) -> Vec<Vec<Segment>> {
     let mut across: Vec<Segment> = rules.iter().copied().filter(|r| r.horizontal).collect();
     across.sort_by(|a, b| a.at.total_cmp(&b.at));
@@ -43,9 +70,9 @@ fn stacks(rules: &[Segment]) -> Vec<Vec<Segment>> {
     for rule in across {
         work::add(stacks.len() as u64 + 1);
         match stacks.iter_mut().find(|stack| {
-            stack
-                .last()
-                .is_some_and(|last| overlap(last, &rule) >= MIN_RULE_OVERLAP)
+            stack.last().is_some_and(|last| {
+                last.art == rule.art || overlap(last, &rule) >= MIN_RULE_OVERLAP
+            })
         }) {
             Some(stack) => stack.push(rule),
             None => stacks.push(vec![rule]),
@@ -101,50 +128,190 @@ fn column_of(edges: &[f32], x: f32) -> usize {
     edges.iter().take_while(|&&edge| edge < x).count()
 }
 
-fn grid(held: &[(usize, &Placed)], edges: &[f32], bands: &[f32], walled: bool) -> Vec<Vec<String>> {
+fn row_by_row(held: &[(usize, &Placed)], edges: &[f32], bands: &[f32]) -> Vec<Vec<String>> {
     let columns = edges.len() + 1;
-    let mut fragments: Vec<(f32, usize, usize, String)> = Vec::new();
-    for (_, line) in held {
-        let mut parts: Vec<Vec<&str>> = vec![Vec::new(); columns];
-        for (bounds, word) in &line.words {
-            parts[column_of(edges, center(bounds).0)].push(word);
-        }
-        let y = center(&line.bounds).1;
-        let band = column_of(bands, y);
-        for (column, words) in parts.into_iter().enumerate() {
-            if !words.is_empty() {
-                fragments.push((line.bounds.y0, band, column, words.join(" ")));
-            }
-        }
-    }
-    fragments.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)));
+    let mut fragments = fragments(held, edges, bands);
+    fragments.sort_by(|a, b| {
+        let (left, right) = (a.bounds.y0, b.bounds.y0);
+        left.total_cmp(&right).then(a.column.cmp(&b.column))
+    });
     let mut rows: Vec<Vec<String>> = Vec::new();
     let mut band_of_row = usize::MAX;
-    for (_, band, column, text) in fragments {
-        let new_band = band != band_of_row;
-        let new_row = new_band
-            || (!walled
-                && column == 0
-                && rows
-                    .last()
-                    .is_some_and(|row| row.iter().any(|cell| !cell.is_empty())));
-        if new_row {
+    for fragment in fragments {
+        let starts_again = fragment.column == 0
+            && rows
+                .last()
+                .is_some_and(|row| row.iter().any(|cell| !cell.is_empty()));
+        if fragment.band != band_of_row || starts_again {
             rows.push(vec![String::new(); columns]);
-            band_of_row = band;
+            band_of_row = fragment.band;
         }
-        if let Some(cell) = rows.last_mut().map(|row| &mut row[column]) {
-            if !cell.is_empty() {
-                cell.push(' ');
-            }
-            cell.push_str(&text);
+        if let Some(cell) = rows.last_mut().map(|row| &mut row[fragment.column]) {
+            append(cell, &fragment.text);
         }
     }
     rows
 }
 
+struct Fragment {
+    bounds: FloatBox,
+    band: usize,
+    column: usize,
+    text: String,
+}
+
+fn fragments(held: &[(usize, &Placed)], edges: &[f32], bands: &[f32]) -> Vec<Fragment> {
+    let mut found = Vec::new();
+    for (_, line) in held {
+        let band = column_of(bands, center(&line.bounds).1);
+        let mut parts: Vec<(FloatBox, Vec<&str>)> =
+            vec![(line.bounds, Vec::new()); edges.len() + 1];
+        for (bounds, word) in &line.words {
+            let (part, words) = &mut parts[column_of(edges, center(bounds).0)];
+            if words.is_empty() {
+                part.x0 = bounds.x0;
+            }
+            part.x1 = bounds.x1;
+            words.push(word);
+        }
+        for (column, (bounds, words)) in parts.into_iter().enumerate() {
+            if !words.is_empty() {
+                found.push(Fragment {
+                    bounds,
+                    band,
+                    column,
+                    text: words.join(" "),
+                });
+            }
+        }
+    }
+    found
+}
+
+fn append(cell: &mut String, text: &str) {
+    if !cell.is_empty() {
+        cell.push(' ');
+    }
+    cell.push_str(text);
+}
+
+struct Merged {
+    columns: usize,
+    owners: Vec<usize>,
+}
+
+impl Merged {
+    fn owner(&mut self, mut slot: usize) -> usize {
+        while self.owners[slot] != slot {
+            work::add(1);
+            self.owners[slot] = self.owners[self.owners[slot]];
+            slot = self.owners[slot];
+        }
+        slot
+    }
+
+    fn join(&mut self, one: usize, other: usize) {
+        let (one, other) = (self.owner(one), self.owner(other));
+        let corner = one.min(other);
+        self.owners[one] = corner;
+        self.owners[other] = corner;
+    }
+}
+
+fn is_bordered(rules: &[Segment], horizontal: bool, at: f32, span: (f32, f32), slack: f32) -> bool {
+    work::add(rules.len() as u64);
+    let drawn: f32 = rules
+        .iter()
+        .filter(|rule| rule.horizontal == horizontal && (rule.at - at).abs() <= slack)
+        .map(|rule| (rule.to.min(span.1) - rule.from.max(span.0)).max(0.0))
+        .sum();
+    drawn >= (span.1 - span.0) * MIN_BORDER_SHARE
+}
+
+fn merged_cells(
+    region: &FloatBox,
+    rules: &[Segment],
+    edges: &[f32],
+    bands: &[f32],
+    height: f32,
+) -> Merged {
+    let bounds = |from: f32, cuts: &[f32], to: f32| {
+        let mut all = vec![from];
+        all.extend_from_slice(cuts);
+        all.push(to);
+        all
+    };
+    let across = bounds(region.x0, edges, region.x1);
+    let down = bounds(region.y0, bands, region.y1);
+    let (columns, rows) = (edges.len() + 1, bands.len() + 1);
+    let mut merged = Merged {
+        columns,
+        owners: (0..columns * rows).collect(),
+    };
+    for row in 0..rows {
+        for column in 0..columns {
+            let slot = row * columns + column;
+            let (wide, tall) = (
+                (across[column], across[column + 1]),
+                (down[row], down[row + 1]),
+            );
+            if column + 1 < columns && !is_bordered(rules, false, wide.1, tall, height) {
+                merged.join(slot, slot + 1);
+            }
+            if row + 1 < rows && !is_bordered(rules, true, tall.1, wide, height / 2.0) {
+                merged.join(slot, slot + columns);
+            }
+        }
+    }
+    merged
+}
+
+fn cell_text(mut parts: Vec<Fragment>) -> String {
+    parts.sort_by(|a, b| center(&a.bounds).1.total_cmp(&center(&b.bounds).1));
+    let mut text = String::new();
+    let mut rest = parts.as_mut_slice();
+    while let Some(first) = rest.first().map(|part| part.bounds) {
+        let beside = rest
+            .iter()
+            .take_while(|part| is_beside(&first, &part.bounds))
+            .count()
+            .max(1);
+        let (line, below) = rest.split_at_mut(beside);
+        line.sort_by(|a, b| a.bounds.x0.total_cmp(&b.bounds.x0));
+        for part in line.iter() {
+            append(&mut text, &part.text);
+        }
+        rest = below;
+    }
+    text
+}
+
+fn is_beside(one: &FloatBox, other: &FloatBox) -> bool {
+    one.vertical_overlap(other) * 2.0 >= one.height().min(other.height())
+}
+
+fn cell_by_cell(
+    held: &[(usize, &Placed)],
+    edges: &[f32],
+    bands: &[f32],
+    mut merged: Merged,
+) -> Vec<Vec<String>> {
+    let columns = merged.columns;
+    let mut cells: Vec<Vec<Fragment>> = merged.owners.iter().map(|_| Vec::new()).collect();
+    for fragment in fragments(held, edges, bands) {
+        let slot = fragment.band * columns + fragment.column;
+        cells[merged.owner(slot)].push(fragment);
+    }
+    let texts: Vec<String> = cells.into_iter().map(cell_text).collect();
+    texts
+        .chunks(columns)
+        .filter(|row| row.iter().any(|cell| !cell.is_empty()))
+        .map(<[String]>::to_vec)
+        .collect()
+}
+
 fn side_by_side(left: &FloatBox, right: &FloatBox) -> bool {
-    let shared = left.y1.min(right.y1) - left.y0.max(right.y0);
-    shared * 2.0 >= left.height().min(right.height()) && right.x0 >= left.x1
+    is_beside(left, right) && right.x0 >= left.x1
 }
 
 fn rows_of_cells(lines: &[Placed], taken: &[bool]) -> Vec<Vec<usize>> {
@@ -228,12 +395,15 @@ fn unruled(lines: &[Placed], taken: &[bool], height: f32) -> Vec<Found> {
 /// along the lines, where the text between them falls into at least two columns and two rows.
 /// Its columns are cut at the rules across the lines when it has them and at the white gaps that
 /// no word of the table crosses otherwise, and its rows at the rules along the lines and, inside
-/// a table without rules across them, where a line starts again in the first column. A table
+/// a table without rules across them, where a line starts again in the first column. Cells of a
+/// table with rules across the lines that no rule parts are one merged cell, whose text stands in
+/// its top left one. A table
 /// without rules is a run of at least three rows of cells, each row lines that follow one
 /// another in reading order side by side, whose cells fall into the same white-gap columns.
 pub(crate) fn find_tables(lines: &[Placed], rules: &[Segment], height: f32) -> Vec<Found> {
     let mut found = Vec::new();
-    for stack in stacks(rules) {
+    let whole = joined(rules);
+    for stack in stacks(&whole) {
         let region = FloatBox {
             x0: stack
                 .iter()
@@ -255,7 +425,7 @@ pub(crate) fn find_tables(lines: &[Placed], rules: &[Segment], height: f32) -> V
                 x > region.x0 && x < region.x1 && y > region.y0 && y < region.y1
             })
             .collect();
-        let (edges, walled) = column_edges(&region, &held, rules, height);
+        let (edges, walled) = column_edges(&region, &held, &whole, height);
         if edges.is_empty() || (!walled && !read_row_by_row(lines, &held)) {
             continue;
         }
@@ -263,7 +433,12 @@ pub(crate) fn find_tables(lines: &[Placed], rules: &[Segment], height: f32) -> V
             .iter()
             .map(|rule| rule.at)
             .collect();
-        let rows = grid(&held, &edges, &bands, walled);
+        let rows = if walled {
+            let merged = merged_cells(&region, rules, &edges, &bands, height);
+            cell_by_cell(&held, &edges, &bands, merged)
+        } else {
+            row_by_row(&held, &edges, &bands)
+        };
         if rows.len() < 2 {
             continue;
         }

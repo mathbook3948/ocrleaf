@@ -90,6 +90,7 @@ fn a_vertical_rule_splits_a_line_that_the_gap_alone_would_join() {
         position: 240 + 4 * 46 + 12,
         start: 380,
         end: 460,
+        art: 0,
     };
     assert_eq!(build(&parts, &[rule]).len(), 2);
     let elsewhere = Rule {
@@ -114,6 +115,7 @@ fn a_table_reads_row_by_row_because_rules_cross_its_column_gaps() {
             position: 400 + row * 90,
             start: 235,
             end: 2300,
+            art: 0,
         })
         .collect();
     let lines = build(&parts, &rules);
@@ -172,6 +174,7 @@ fn a_rule_that_only_touches_the_edge_of_a_column_does_not_join_the_columns() {
         position: 700,
         start: 1298,
         end: 2200,
+        art: 0,
     };
     let lines = build(&columns_below(word(240, 300, 20), 6), &[touching]);
     assert!(lines[1..7].iter().all(|l| l.bounds.x0 < 300.0));
@@ -571,4 +574,23 @@ fn two_lines_of_small_print_stay_two_lines() {
     }
     let lines = build(&parts, &[]);
     assert_eq!(lines.len(), 5);
+}
+
+#[test]
+fn an_underscore_under_the_baseline_joins_the_name_it_stands_in() {
+    let mut parts = word(240, 400, 3);
+    parts.push(component(374, 448, 400, 451));
+    parts.extend(word(404, 400, 3));
+    let lines = build(&parts, &[]);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].frame_box.y1, 451.0);
+}
+
+#[test]
+fn an_underline_under_a_letter_does_not_join_its_line() {
+    let mut parts = word(240, 400, 3);
+    parts.extend(word(404, 400, 3));
+    parts.push(component(402, 448, 446, 451));
+    let lines = build(&parts, &[]);
+    assert_eq!(lines[0].frame_box.y1, 444.0);
 }

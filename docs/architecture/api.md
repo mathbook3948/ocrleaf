@@ -11,7 +11,10 @@ Document readers call it with pages decoded row by row from PDF image streams an
 - The API is one streaming type, `Reader`, and `read_gray` for a page that is already one slice, and everything else is input and output data, `Options` with `Limits`, and `Error` with `ErrorKind`.
 - Every output type is `non_exhaustive` with public fields, so the API grows without breaking callers.
 - `push_bits` takes packed 1-bit rows in the polarity that PDF 1-bit images, CCITT, and JBIG2 decode to, so a caller passes decoded rows as they are.
-- An unknown resolution reads as 300 dpi and is not estimated from the text, since that needs the whole image, which a streaming input does not hold.
+- A page of unknown resolution reads as 300 dpi unless the height of its text shows a small picture such as a screenshot, and is then enlarged to the height of body text, since a declared resolution is seldom known for a picture and small text read as it is loses whole columns.
+- Body text counts as 40 pixels tall, about the height of a line of 10 point print at 300 dpi, and text from 24 pixels up, which is about 6 point print there, is left as it is, since print that small exists and a picture of it read as a screenshot would be enlarged for nothing.
+- A resolution the caller gives is never overruled by the height of the text.
+- `read_gray` enlarges such a page from its gray pixels and `Reader` from the packed page, since a stream is gone by then and the packed page still reads far better enlarged than not.
 - The first error ends the page, and every later call returns that error.
 - The recognizer and the language model are built only in `finish`, so a reader holds only the rows it needs while rows arrive.
 - Boxes are in pixels of the input image, and rules are traced on the pixels of the page itself, so they are found on a turned page too.
@@ -28,5 +31,5 @@ Document readers call it with pages decoded row by row from PDF image streams an
 
 - A cooperative cancellation hook, which no caller has asked for.
 - Turning off the search for the page orientation, for callers that know it.
-- Estimating the resolution of a picture from the height of its text.
+- Shrinking a page of unknown resolution whose text is much larger than print.
 - Packed rows for a PDF image with Decode [1 0], which the caller inverts before it passes them.

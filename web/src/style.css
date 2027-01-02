@@ -105,7 +105,7 @@ select {
 .empty-view {
   flex: 1;
   width: 100%;
-  max-width: 1040px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 0 32px 32px;
   display: flex;
@@ -162,33 +162,40 @@ select {
 }
 
 .hero {
-  max-width: 780px;
-  padding: 84px 0 96px;
+  display: grid;
+  grid-template-columns: minmax(300px, 0.78fr) minmax(0, 1.22fr);
+  align-items: center;
+  gap: 48px;
+  padding: 36px 0 72px;
+}
+
+.hero-copy {
+  min-width: 0;
 }
 
 .hero-title {
-  margin: 0 0 24px;
-  font-size: 88px;
+  margin: 0 0 20px;
+  font-size: 72px;
   font-weight: 800;
-  line-height: 1.04;
-  letter-spacing: -0.05em;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
   color: var(--text-primary);
   text-wrap: balance;
 }
 
 .hero-lede {
-  margin: 0 0 36px;
-  font-size: 20px;
-  line-height: 1.6;
+  margin: 0 0 32px;
+  font-size: 19px;
+  line-height: 1.55;
   color: var(--text-secondary);
   text-wrap: pretty;
 }
 
 .upload-bar {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
 }
 
 .btn-upload {
@@ -235,68 +242,59 @@ select {
 }
 
 .landing-section {
-  padding-top: 72px;
+  padding-top: 64px;
   border-top: 1px solid var(--hairline);
 }
 
 .landing-section + .landing-section {
-  margin-top: 88px;
+  margin-top: 72px;
 }
 
 .section-head {
   max-width: 620px;
-  margin-bottom: 36px;
+  margin-bottom: 32px;
 }
 
 .section-eyebrow {
-  margin: 0 0 16px;
-  display: flex;
-  gap: 8px;
+  margin: 0 0 12px;
   font-size: 13px;
   font-weight: 600;
   color: var(--accent);
 }
 
 .section-title {
-  margin: 0 0 16px;
-  font-size: 42px;
+  margin: 0 0 12px;
+  font-size: 34px;
   font-weight: 700;
-  line-height: 1.16;
-  letter-spacing: -0.035em;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
   color: var(--text-primary);
   text-wrap: balance;
 }
 
 .section-desc {
   margin: 0;
-  font-size: 17px;
-  line-height: 1.65;
+  font-size: 16px;
+  line-height: 1.6;
   color: var(--text-secondary);
   text-wrap: pretty;
 }
 
-.product-frame {
-  padding: 20px;
-  border-radius: 24px;
-  background: var(--bg-canvas);
-}
-
 .hero-preview {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   border: 1px solid var(--hairline);
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--bg-surface);
   overflow: hidden;
   min-width: 0;
-  box-shadow: 0 16px 32px -30px rgba(24, 24, 23, 0.45);
+  box-shadow: 0 1px 2px rgba(24, 24, 23, 0.04);
 }
 
 .preview-meta {
-  grid-column: 1 / -1;
   min-width: 0;
-  height: 42px;
-  padding: 0 18px;
+  height: 40px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--hairline);
   display: flex;
   align-items: center;
@@ -322,9 +320,10 @@ select {
 }
 
 .preview-image-well {
-  height: 340px;
-  padding: 20px;
-  border-right: 1px solid var(--hairline);
+  min-width: 0;
+  height: 260px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--hairline);
   background: var(--bg-surface);
   display: flex;
   align-items: center;
@@ -338,14 +337,13 @@ select {
   max-width: 100%;
   max-height: 100%;
   background: #ffffff;
-  border: 1px solid var(--hairline);
   line-height: 0;
 }
 
 .preview-sample-img {
   display: block;
   max-width: 100%;
-  max-height: 300px;
+  max-height: 232px;
   width: auto;
   height: auto;
   object-fit: contain;
@@ -360,16 +358,33 @@ select {
 }
 
 .preview-md-list {
-  height: 340px;
-  padding: 20px 22px;
+  min-width: 0;
+  height: 204px;
+  padding: 14px 18px;
   background: var(--bg-surface);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 12px;
-  line-height: 1.7;
+  line-height: 1.65;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 calc(100% - 72px),
+    rgba(0, 0, 0, 0.35) calc(100% - 34px),
+    transparent calc(100% - 14px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 calc(100% - 72px),
+    rgba(0, 0, 0, 0.35) calc(100% - 34px),
+    transparent calc(100% - 14px),
+    transparent 100%
+  );
 }
 
 .preview-md-row {
@@ -392,15 +407,15 @@ select {
 }
 
 .preview-footer-bar {
-  grid-column: 1 / -1;
   min-width: 0;
-  height: 60px;
-  padding: 0 16px;
+  min-height: 54px;
+  padding: 8px 14px;
   border-top: 1px solid var(--hairline);
   background: var(--bg-surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -547,8 +562,11 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
-.footer-sep::before {
-  content: "\00b7";
+.footer-sep {
+  width: 1px;
+  height: 11px;
+  background: var(--hairline-strong);
+  margin: 0 2px;
 }
 
 .footer-link {
@@ -657,6 +675,7 @@ select {
   align-items: center;
   justify-content: center;
   gap: 5px;
+  flex: none;
   transition: transform 120ms ease-out;
 }
 
@@ -695,7 +714,8 @@ select {
 .settings-popover {
   position: absolute;
   top: calc(100% + 6px);
-  left: 0;
+  right: 0;
+  left: auto;
   z-index: 40;
   width: 264px;
   max-width: calc(100vw - 24px);
@@ -891,14 +911,21 @@ select {
 }
 
 .progress-bar {
-  flex: none;
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  z-index: 20;
   height: 34px;
-  padding: 0 16px;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--hairline);
-  display: flex;
+  max-width: calc(100% - 32px);
+  padding: 0 12px;
+  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-float);
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  pointer-events: none;
 }
 
 .spinner {
@@ -926,8 +953,8 @@ select {
 }
 
 .progress-track {
-  flex: 1;
-  max-width: 240px;
+  width: 120px;
+  flex: none;
   height: 4px;
   background: var(--bg-muted);
   border-radius: 999px;
@@ -942,6 +969,7 @@ select {
 }
 
 .split-panes {
+  position: relative;
   flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
@@ -1567,9 +1595,20 @@ select {
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 960px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 36px;
+    padding: 36px 0 56px;
+  }
+
+  .hero-copy {
+    max-width: 560px;
+  }
+
   .hero-title {
-    font-size: 64px;
+    font-size: 60px;
   }
 }
 
@@ -1587,21 +1626,21 @@ select {
   }
 
   .hero {
-    padding: 48px 0 56px;
+    gap: 28px;
+    padding: 24px 0 44px;
   }
 
   .hero-title {
-    margin-bottom: 18px;
+    margin-bottom: 16px;
     font-size: 46px;
   }
 
   .hero-lede {
-    margin-bottom: 28px;
+    margin-bottom: 24px;
     font-size: 17px;
   }
 
   .upload-bar {
-    flex-direction: column;
     align-items: stretch;
     gap: 12px;
   }
@@ -1616,58 +1655,48 @@ select {
   }
 
   .landing-section {
-    padding-top: 52px;
+    padding-top: 48px;
   }
 
   .landing-section + .landing-section {
-    margin-top: 56px;
+    margin-top: 52px;
   }
 
   .section-head {
-    margin-bottom: 28px;
+    margin-bottom: 24px;
   }
 
   .section-title {
-    font-size: 30px;
+    font-size: 28px;
   }
 
   .section-desc {
     font-size: 15px;
   }
 
-  .product-frame {
-    padding: 10px;
-    border-radius: 18px;
-  }
-
   .hero-preview {
-    grid-template-columns: minmax(0, 1fr);
     border-radius: 12px;
   }
 
   .preview-image-well {
-    height: 200px;
+    height: 196px;
     padding: 14px;
-    border-right: 0;
-    border-bottom: 1px solid var(--hairline);
   }
 
   .preview-sample-img {
-    max-height: 170px;
+    max-height: 168px;
   }
 
   .preview-md-list {
-    height: 240px;
+    height: 224px;
     padding: 14px 16px;
     font-size: 11px;
     line-height: 18px;
   }
 
   .preview-footer-bar {
-    height: auto;
-    min-height: 56px;
+    min-height: 54px;
     padding: 10px;
-    flex-wrap: wrap;
   }
 
   .preview-tab,
@@ -1700,7 +1729,7 @@ select {
     background: var(--bg-surface);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
   }
 
   .mobile-file-name {
@@ -1716,6 +1745,19 @@ select {
 
   .toolbar {
     display: none;
+  }
+
+  .progress-bar {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .split-panes[data-mobile-tab="text"] > .progress-bar {
+    top: 56px;
+  }
+
+  .progress-track {
+    width: 96px;
   }
 
   .split-panes {

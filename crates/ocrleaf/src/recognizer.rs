@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 
 use crate::bitmap::BitPage;
 use crate::decode::CANDIDATES;
+use crate::decode::digits::DIGITS;
 use crate::features::FEATURE_DIM;
 use crate::features::FIT;
 use crate::features::Feature;
@@ -987,10 +988,9 @@ impl<'a> Matcher<'a> {
         self.class_or_none('_')
     }
 
-    /// The class of the digit zero. The classes are sorted by character, so the other nine
-    /// follow it.
-    pub(crate) fn zero(&self) -> u32 {
-        self.templates.lower_bound('0') as u32
+    /// The class of each digit by its value, or `u32::MAX` for one the templates lack.
+    pub(crate) fn numerals(&self) -> [u32; DIGITS] {
+        ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'].map(|digit| self.class_or_none(digit))
     }
 
     fn class_or_none(&self, wanted: char) -> u32 {

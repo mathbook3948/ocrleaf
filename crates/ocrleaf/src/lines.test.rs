@@ -613,3 +613,15 @@ fn finals_that_reach_into_the_tall_syllables_above_them_stay_in_their_line() {
     assert_eq!((first.bounds.y0, first.bounds.y1), (223.0, 264.0));
     assert_eq!(lines.iter().filter(|l| l.bounds.x0 < 500.0).count(), 1);
 }
+
+#[test]
+fn two_lines_of_a_cell_set_solid_stay_two_lines() {
+    let mut parts = Vec::new();
+    for row in 0..2 {
+        parts.extend((0..3).map(|at| {
+            let (x, y) = (403 + at * 42, 223 + row * 43);
+            component(x, y, x + 36, y + 41)
+        }));
+    }
+    assert_eq!(build(&parts, &[]).len(), 2);
+}

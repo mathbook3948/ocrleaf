@@ -586,7 +586,8 @@ impl<'a> Engine<'a> {
     }
 
     fn take_digits(&mut self, reading: &Reading, scored: &[Scored], options: &ReadOptions) -> bool {
-        let classes = (self.recognizer.zero(), self.recognizer.underscore());
+        let numerals = self.recognizer.numerals();
+        let classes = (&numerals, self.recognizer.underscore());
         let known = &options.page_digits;
         let (shown, doubtful) = digit_widths(reading, scored, &self.kinds, classes, known);
         self.gaps.digits.add(&shown);
@@ -638,7 +639,7 @@ impl<'a> Engine<'a> {
             dashes: self.recognizer.dashes(),
             asterisk: self.recognizer.asterisk(),
             underscore: self.recognizer.underscore(),
-            zero: self.recognizer.zero(),
+            numerals: self.recognizer.numerals(),
             digits: DigitWidths::default(),
             above: None,
         };
@@ -718,7 +719,7 @@ impl<'a> Engine<'a> {
             dashes: self.recognizer.dashes(),
             asterisk: self.recognizer.asterisk(),
             underscore: self.recognizer.underscore(),
-            zero: self.recognizer.zero(),
+            numerals: self.recognizer.numerals(),
             digits: options.page_digits,
             above: options.above,
         }

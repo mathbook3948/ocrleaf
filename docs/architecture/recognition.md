@@ -44,7 +44,7 @@ Recognition must work with no trained model, in a small and bounded memory, and 
 - A letter, or a gap wider than every gap beside the dashes of the number so far that is not between two digits, ends such a number, so ranges listed after commas are no number in three parts.
 - Forbidding the farther dash after a digit, in place of its own distance, was measured and left out, since the model then read another dash such as U+2010 or read the digit after it as a letter.
 - An en dash after a letter is so read as a hyphen wherever the corpus shows none in its place, which costs less than a hyphen read as an en dash inside an address or a compound word.
-- An asterisk is judged by the raised place of the template fonts or by the middle of a syllable cell, whichever is nearer, since Korean fonts set it in the middle and it was turned away there by its place alone.
+- An asterisk is judged by the raised place of the template fonts or by the middle of a syllable cell, which runs from 0.12 em under the baseline to 0.88 em over it, whichever is nearer, since Korean fonts set it in the middle and it was turned away there by its place alone.
 - The capital `I` and the small `l` are one stem in a sans face, so on a line that is not set in cells the capital ranks one step behind a small `l` that leads the candidates, since the nearer template took `Items` as `ltems` against the language model.
 - A capital `I` that leads keeps its lead, since the language model leans to the small letter and read `GCl` for a column name in capitals.
 - The two stay apart where another class leads the candidates, since a blurred `f` otherwise read as the small `l` at the distance of the capital, such as `alter` for `after`.

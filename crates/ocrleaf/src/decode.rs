@@ -1,5 +1,6 @@
 use crate::bigram_file::Bigrams;
 use crate::bigram_file::DecodeParams;
+use crate::decode::digits::DIGITS;
 use crate::decode::digits::DigitWidths;
 use crate::decode::spacing::MARK_HEIGHT_PERCENT;
 use crate::decode::spacing::Measure;
@@ -269,8 +270,8 @@ pub(crate) struct Linker<'a> {
     pub(crate) asterisk: u32,
     /// The class of the underscore, which parts the words of a name.
     pub(crate) underscore: u32,
-    /// The class of the digit zero, which the other nine follow.
-    pub(crate) zero: u32,
+    /// The class of each digit by its value.
+    pub(crate) numerals: [u32; DIGITS],
     /// How wide the page draws its digits.
     pub(crate) digits: DigitWidths,
     /// The class the line above ended with, when the line may go on with its last word.
@@ -310,12 +311,10 @@ impl Linker<'_> {
     }
 
     fn digit_cost(&self, class: u32, recognition: Option<&Recognition>) -> i64 {
-        recognition
-            .filter(|_| kind_at(self.kinds, class) == Kind::AsciiDigit)
-            .map_or(0, |found| {
-                self.digits
-                    .cost(class.wrapping_sub(self.zero) as usize, found.ink)
-            })
+        let value = self.numerals.iter().position(|&held| held == class);
+        value
+            .zip(recognition)
+            .map_or(0, |(digit, found)| self.digits.cost(digit, found.ink))
     }
 
     fn stands_apart(&self, class: u32) -> bool {

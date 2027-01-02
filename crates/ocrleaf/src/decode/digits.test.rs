@@ -54,7 +54,8 @@ fn read(text: &[(char, i32)], known: &DigitWidths) -> (DigitWidths, bool) {
             },
         });
     }
-    let classes = (class_of('0'), class_of('_'));
+    let digits: [u32; DIGITS] = std::array::from_fn(|value| value as u32);
+    let classes = (&digits, class_of('_'));
     digit_widths(&reading, &scored, &kinds, classes, known)
 }
 

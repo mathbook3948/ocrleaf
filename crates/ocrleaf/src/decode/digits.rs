@@ -4,7 +4,8 @@ use crate::decode::kind_at;
 use crate::recognizer::InkBox;
 use crate::script::Kind;
 
-const DIGITS: usize = 10;
+/// How many digits there are.
+pub(crate) const DIGITS: usize = 10;
 const WIDTH_WEIGHT: i64 = 50_000;
 
 /// How wide a page draws each digit, in thousandths of its height, from the numbers it has shown.
@@ -55,13 +56,13 @@ impl DigitWidths {
 
 /// What the digits of a reading say: the widths of those in a number of at least two values that
 /// touches no letter and no underscore, which shape and neighbours both speak for, and whether a
-/// digit beside a letter or an underscore is one that `known` has no width of. `zero` is the
-/// class of the digit zero, which the other nine follow.
+/// digit beside a letter or an underscore is one that `known` has no width of. `digits`
+/// holds the class of each digit by its value.
 pub(crate) fn digit_widths(
     reading: &Reading,
     scored: &[Scored],
     kinds: &[Kind],
-    (zero, underscore): (u32, u32),
+    (digits, underscore): (&[u32; DIGITS], u32),
     known: &DigitWidths,
 ) -> (DigitWidths, bool) {
     let class_at = |at: usize| reading.chars.get(at).map(|&(class, _)| class);
@@ -84,7 +85,10 @@ pub(crate) fn digit_widths(
         let named = names(at) || from.checked_sub(1).is_some_and(names);
         let varied = (from..at).any(|other| class_at(other) != class_at(from));
         for place in from..at {
-            let digit = (reading.chars[place].0 - zero) as usize;
+            let class = reading.chars[place].0;
+            let Some(digit) = digits.iter().position(|&held| held == class) else {
+                continue;
+            };
             if named {
                 doubtful |= known.mean(digit).is_none();
                 continue;

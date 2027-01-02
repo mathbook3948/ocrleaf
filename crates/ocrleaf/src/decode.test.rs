@@ -245,7 +245,7 @@ fn linker_with<'a>(
         dashes: [u32::MAX; 2],
         asterisk: u32::MAX,
         underscore: u32::MAX,
-        zero: 0,
+        numerals: [u32::MAX; DIGITS],
         digits: DigitWidths::default(),
         above: None,
     }
@@ -651,7 +651,7 @@ fn kinded<'a>(spacing: Spacing) -> Linker<'a> {
         dashes: [u32::MAX; 2],
         asterisk: u32::MAX,
         underscore: u32::MAX,
-        zero: 0,
+        numerals: [u32::MAX; DIGITS],
         digits: DigitWidths::default(),
         above: None,
     }
@@ -2591,6 +2591,7 @@ fn a_letter_as_wide_as_no_digit_of_the_page_is_not_read_as_one() {
     let mut digits = DigitWidths::default();
     let plain = Linker {
         kinds: &[Kind::AsciiDigit, Kind::AsciiLetter],
+        numerals: [0; DIGITS],
         ..linker(None, None)
     };
     assert_eq!(beam(&weights(), &plain, &[item], 1).chars[0].0, 0);

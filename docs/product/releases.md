@@ -17,7 +17,7 @@ The crate is developed and released from its own repository, and users depend on
 - The crates.io token is the `CARGO_REGISTRY_TOKEN` secret of the `release` environment, which needs a reviewer's approval, and only the step that uploads sets it.
 - A job without the token packages the crate and builds it from its packaged files, and the publish job installs only the pinned Rust toolchain and uploads the package unbuilt, so no dependency's build script runs on the runner that holds the token.
 - `CHANGELOG.md` keeps an `Unreleased` section, and each user-visible change adds a line to it in the same pull request.
-- A `feat` or breaking commit adds that line in the same commit, unless it changes only the xtask crate, the docs, the guards, the skills, the CI workflows, or `mise.toml`.
+- A `feat` or breaking commit adds that line in the same commit, unless it changes only the xtask crate, `crates/ocrleaf-wasm/`, `web/`, `wrangler.jsonc`, the docs, the guards, the skills, the CI workflows, or `mise.toml`.
 - Cutting a release renames `Unreleased` to the new version, which becomes the GitHub release notes, and opens a new empty `Unreleased` above it.
 - The crate keeps a byte-identical copy of the workspace README, not a symlink, and a check fails when the copy differs.
 
